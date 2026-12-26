@@ -37,7 +37,7 @@
   "map.vs.surface.title": "La surface de la route comme une aire, étendue depuis les lignes OSM sur le nuage de points (orange), par-dessus le nuage de points : angles des carrefours et élargissements compris",
   "map.vs.pointcloud.title": "L'intensité du sol dans le nuage de points LiDAR le long de la route à découvert : l'asphalte est sombre, l'herbe et le gravier clairs",
   "map.vs.3d.title": "Le terrain du Stage IR en 3D avec l'imagerie aérienne : tourner autour ou rouler",
-  "map.v3.orbit.title": "Souris : glisser à gauche tourne autour du point visé, glisser à droite déplace, la molette zoome vers le curseur ; un double-clic centre sur un point. Conduite parcourt la spéciale",
+  "map.v3.orbit.title": "Souris : glisser avec le bouton gauche tourne autour du point visé, glisser avec le bouton droit déplace, la molette zoome vers le curseur ; un double-clic centre sur un point. Conduite parcourt la spéciale",
   "map.v3.orbit": "Orbite",
   "map.v3.drive.title": "Rouler le long de l'axe à hauteur des yeux (Espace : lecture / pause)",
   "map.v3.drive": "Conduite",
