@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **7 · Menu, + Your own image… for the logo and the door banner failed with many files**: an image with a space, an
+  accent, a parenthesis or an apostrophe in its name or in its folder's (`Screenshot 1.png`, `C:\Users\Ana López\…`) ended in
+  "reading the image failed". Any name works now, WebP too, and an image whose extension is not what it is. A phone's photo
+  is put in upright. A file that is not an image, or is damaged, says so by its name.
+- 7 · Menu: a stage's picture chosen and not saved yet was lost when the stage or the location was renamed before Save.
+- 7 · Menu: Save pressed while the logo's and the plates' previews were being drawn, just after an image was chosen, ended
+  in "The previews could not be drawn", and they stayed so with another image.
+- 7 · Menu: a 16-bit grey image came out nearly white as the location's tile or a stage's picture.
+
 ## [0.13.0] - 2026-12-26
 
 ### Added
