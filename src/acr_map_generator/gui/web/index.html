@@ -585,6 +585,12 @@
     <p id="st-builder-warning" class="warning small" hidden></p>
     <p id="st-install-error" class="error small" hidden></p>
     <div class="actions"><button type="button" id="st-builder-change" data-i18n="settings.change">Change…</button></div>
+    <label data-i18n="pack.key.heading">Author's key</label>
+    <p id="st-key-state" class="small"></p>
+    <p class="muted small" data-i18n="pack.key.help">Each pack is signed with your key, so people know that a new version is yours. Keep a backup off this PC: without the key you cannot update your packs from another PC. Give it to no one.</p>
+    <p id="st-key-error" class="error small" hidden></p>
+    <p id="st-key-pass-row" class="small" hidden><span id="st-key-pass-what"></span> <input type="password" id="st-key-pass" autocomplete="off"><button type="button" id="st-key-pass-ok" data-i18n="pack.key.ok">OK</button></p>
+    <div class="actions"><button type="button" id="st-key-restore" data-i18n="pack.key.restore">Use a key from a backup…</button><button type="button" id="st-key-make" data-i18n="pack.key.make">Make the key</button><button type="button" id="st-key-backup" data-i18n="pack.key.backup">Back up the key…</button></div>
     <label data-i18n="settings.updates">Updates</label>
     <label><input type="checkbox" id="st-check-updates"> <span data-i18n="settings.updates.check">Check for a new version when the app starts</span></label>
     <p class="muted small" data-i18n="settings.updates.help">The app asks GitHub for the latest release and shows a link to it at the top when it is newer. Nothing is downloaded or installed, and nothing about you or your projects is sent.</p>
@@ -624,9 +630,7 @@
     </div>
     <div class="pk-key">
       <p id="pk-key-state" class="small"></p>
-      <p class="muted small" data-i18n="pack.key.help">Each pack is signed with your key, so people know that a new version is yours. Keep a backup off this PC: without the key you cannot update your packs from another PC. Give it to no one.</p>
-      <label id="pk-pass-row" class="small" hidden><span id="pk-pass-what"></span> <input type="password" id="pk-pass" autocomplete="off"><button type="button" id="pk-pass-ok" data-i18n="pack.key.ok">OK</button></label>
-      <p><button type="button" id="pk-backup" data-i18n="pack.key.backup">Back up the key…</button> <button type="button" id="pk-restore" data-i18n="pack.key.restore">Use a key from a backup…</button></p>
+      <p><button type="button" id="pk-key" data-i18n="pack.key.manage">Author's key…</button></p>
     </div>
     <div class="actions"><button id="pk-close" value="cancel" formnovalidate data-i18n="pack.close">Close</button><button type="button" id="pk-stop" hidden data-i18n="map.cancel">Cancel</button><button type="button" id="pk-export" class="primary" data-i18n="pack.export">Export…</button></div>
   </form>

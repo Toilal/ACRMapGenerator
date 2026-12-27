@@ -1,7 +1,7 @@
 "use strict";
 // --- Export a pack (8 · Install): the project's built stages in one signed file, for others to install and drive
 // (export/stage_pack.py, docs/acrmgpack.md) ---
-const pack = { plan: null, job: null, timer: null, off: new Set(), asking: "" }; // off: the stages unticked, by id
+const pack = { plan: null, job: null, timer: null, off: new Set() }; // off: the stages unticked, by id
 
 // a problem in the app's language ({code, stage, values, text}); one without a code as it came
 function packProblem(p) {
@@ -24,7 +24,6 @@ pack.open = async function () {
   pack.job = null; // what an earlier export wrote is not this one's
   pack.off = new Set();
   $("pk-email").checked = false;
-  pack.ask("");
   pack.draw();
   if (!$("pack-dialog").open) $("pack-dialog").showModal();
 };
@@ -77,11 +76,8 @@ pack.draw = function () {
     $("pk-private").textContent = r.private.length ? t("pack.private", { files: r.private.join(", ") }) : "";
   }
   const k = p.key;
-  const state = k.fingerprint ? `${t("pack.key.state", { key: k.fingerprint })} · ${t(k.backed_up ? "pack.key.backedUp" : "pack.key.notBackedUp")}` : t("pack.key.none");
-  $("pk-key-state").textContent = k.error || state;
-  $("pk-key-state").className = `small ${k.error ? "error" : k.fingerprint && !k.backed_up ? "warning" : ""}`;
-  $("pk-backup").disabled = running || !!k.error;
-  $("pk-restore").disabled = running;
+  drawKeyState("pk-key-state", k);
+  $("pk-key").disabled = running;
   $("pk-stop").hidden = !running;
   $("pk-close").disabled = running;
   $("pk-export").disabled = anyJob() || !!p.problem || !!k.error || !pack.chosen().length;
@@ -135,41 +131,72 @@ pack.poll = async function () {
   pack.jobChanged();
 };
 
-// the key's password, asked in the dialog: "backup" (a new one, may be empty) or "restore" (the file's); "" closes it
-pack.ask = function (what, file) {
-  pack.asking = what;
-  $("pk-pass").value = "";
-  $("pk-pass-row").hidden = !what;
+// --- the author's key (Settings): made, backed up, taken from a backup (core/signing.py) ---
+const authorKey = { state: null, asking: "" }; // asking: what the password asked for is for, "backup" or "restore"
+
+// the key's state as a line, here and in Settings
+function drawKeyState(id, k) {
+  const state = k.fingerprint ? `${t("pack.key.state", { key: k.fingerprint })} · ${t(k.backed_up ? "pack.key.backedUp" : "pack.key.notBackedUp")}` : t("pack.key.none");
+  $(id).textContent = k.error || state;
+  $(id).className = `small ${k.error ? "error" : k.fingerprint && !k.backed_up ? "warning" : ""}`;
+}
+
+authorKey.show = async function () {
+  authorKey.ask("");
+  try {
+    authorKey.draw(await api("key_state"));
+  } catch (e) {
+    authorKey.fail(e);
+  }
+};
+
+authorKey.draw = function (k) {
+  authorKey.state = k;
+  $("st-key-error").hidden = true;
+  drawKeyState("st-key-state", k);
+  $("st-key-make").hidden = !!(k.fingerprint || k.error);
+  $("st-key-backup").hidden = !k.fingerprint;
+  if (pack.plan) {
+    pack.plan.key = k; // the export dialog under Settings
+    pack.draw();
+  }
+};
+
+authorKey.fail = function (e) {
+  $("st-key-error").textContent = e.message;
+  $("st-key-error").hidden = false;
+  reportError(e.message);
+};
+
+// the password: "backup" a new one (may be empty), "restore" the file's; "" closes it
+authorKey.ask = function (what, file) {
+  authorKey.asking = what;
+  $("st-key-pass").value = "";
+  $("st-key-pass-row").hidden = !what;
   if (!what) return;
-  $("pk-pass-what").textContent = what === "backup" ? t("pack.key.newPassword") : t("pack.key.password", { file });
-  $("pk-pass").focus();
+  $("st-key-pass-what").textContent = what === "backup" ? t("pack.key.newPassword") : t("pack.key.password", { file });
+  $("st-key-pass").focus();
 };
 
-pack.keyDone = function (r, says) {
-  if (!r) return; // no file chosen
-  if (r.password) return pack.ask("restore", r.file);
-  pack.ask("");
-  pack.plan.key = r;
-  pack.draw();
-  setStatus(says(r));
-};
-
-pack.answer = async function () {
-  const password = $("pk-pass").value;
+authorKey.run = async function (says, call, ...args) {
   try {
-    if (pack.asking === "backup") pack.keyDone(await api("key_backup", password), () => t("pack.key.saved"));
-    else pack.restore(password);
+    const r = await api(call, ...args);
+    if (!r) return; // no file chosen
+    if (r.password) return authorKey.ask("restore", r.file);
+    authorKey.ask("");
+    authorKey.draw(r);
+    setStatus(t(says(r)));
   } catch (e) {
-    pack.fail(e);
+    authorKey.fail(e);
   }
 };
 
-pack.restore = async function (password) {
-  try {
-    pack.keyDone(await api("key_restore", password), (r) => t(r.restored ? "pack.key.restored" : "pack.key.same"));
-  } catch (e) {
-    pack.fail(e);
-  }
+authorKey.make = () => authorKey.run(() => "pack.key.made", "key_make");
+authorKey.restore = (password) => authorKey.run((r) => (r.restored ? "pack.key.restored" : "pack.key.same"), "key_restore", password);
+authorKey.answer = function () {
+  const password = $("st-key-pass").value;
+  if (authorKey.asking === "restore") return authorKey.restore(password);
+  return authorKey.run(() => "pack.key.saved", "key_backup", password);
 };
 
 window.addEventListener("pywebviewready", () => {
@@ -177,13 +204,15 @@ window.addEventListener("pywebviewready", () => {
   $("pk-export").onclick = () => pack.export();
   $("pk-stop").onclick = () => window.pywebview.api.pack_cancel();
   $("pk-show").onclick = () => api("pack_show").catch(pack.fail);
-  $("pk-backup").onclick = () => pack.ask("backup");
-  $("pk-restore").onclick = () => pack.restore(null);
-  $("pk-pass-ok").onclick = () => pack.answer();
-  $("pk-pass").onkeydown = (e) => {
+  $("pk-key").onclick = () => state.showSettings();
+  $("st-key-make").onclick = () => authorKey.make();
+  $("st-key-backup").onclick = () => authorKey.ask("backup");
+  $("st-key-restore").onclick = () => authorKey.restore(null);
+  $("st-key-pass-ok").onclick = () => authorKey.answer();
+  $("st-key-pass").onkeydown = (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault(); // not the dialog's own button
-    pack.answer();
+    authorKey.answer();
   };
   // Esc does not close it while a pack is written (its Cancel stops that first)
   $("pack-dialog").addEventListener("cancel", (e) => pack.job && pack.job.running && e.preventDefault());

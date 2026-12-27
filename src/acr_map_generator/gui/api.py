@@ -1929,6 +1929,22 @@ class Api:
         return _open_path(Path(self._pack.result["path"]), folder=True)
 
     @_safe
+    def key_state(self) -> dict:
+        """The author's key, for Settings (stage_pack.key_state)."""
+        from ..export.stage_pack import key_state
+
+        return key_state()
+
+    @_safe
+    def key_make(self) -> dict:
+        """Make the author's key when there is none (the first export does it too); its state."""
+        from ..core import signing
+        from ..export.stage_pack import key_state
+
+        signing.ensure_key()
+        return key_state()
+
+    @_safe
     def key_backup(self, password: str = "") -> dict | None:
         """The author's key (made when there is none) into a file the user chooses; its state. None: no file chosen."""
         import webview

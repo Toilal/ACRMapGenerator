@@ -213,9 +213,9 @@ below are for.
 Every pack is signed by its author. ACRMG signs at the export, acrmgHub checks the signature before it installs, and a
 pack without one, or with a wrong one, is refused.
 
-- ACRMG makes the author's key at the first export and asks to save a backup of it, with a password when the author gives
-  one. The **private key** stays on the author's PC (`%LOCALAPPDATA%\ACRMapGenerator\keys\author.pem`) and in that
-  backup: it is never sent anywhere, and never in a pack.
+- ACRMG makes the author's key in Settings, or at the first export, and asks to save a backup of it, with a password
+  when the author gives one. The **private key** stays on the author's PC
+  (`%LOCALAPPDATA%\ACRMapGenerator\keys\author.pem`) and in that backup: it is never sent anywhere, and never in a pack.
 - `pack.sig` (64 KB at most) holds the signature and the **public key**, so a pack is checked without a network
   connection. The signature is over the exact bytes of `pack.json`, and so over the whole pack, since the hash of every
   file is in there. What is signed also names its purpose, a pack: a signature made for something else, such as
