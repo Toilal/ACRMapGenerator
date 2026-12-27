@@ -21,10 +21,11 @@ class PackJob(Job):
         folder: Path,
         email: bool = False,
         access: str = stage_pack.FREE,
+        pass_on: bool = False,
         log: Callable[[str], None] | None = None,
     ):
         super().__init__(log)
-        self.what = (project, stage_ids, folder, email, access)
+        self.what = (project, stage_ids, folder, email, access, pass_on)
         self.progress: list[int] | None = None  # bytes written, of all; None while the files are read
         self.result: dict | None = None
         self.problem: dict | None = None

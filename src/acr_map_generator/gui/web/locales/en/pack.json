@@ -7,6 +7,8 @@
   "pack.access.free": "Everyone",
   "pack.access.supporter": "Only those who support ACRMG with a donation",
   "pack.sealed": "The stages in the file are encrypted: only ACRMG Hub opens them, for those people. Its licence is \"Personal use only\": nobody may pass on the pack or the game files made from it. Not for a stage made from another author's design, unless they agree.",
+  "pack.passOn": "Whoever gets the pack may pass it on to others ({{licence}})",
+  "pack.passOn.title": "Without it, the pack is for their own use. Needed for a stage made from another author's design whose licence asks for it, as CC BY-SA does.",
   "pack.email": "Put my email in the pack, for all to see",
   "pack.export": "Export…",
   "pack.close": "Close",

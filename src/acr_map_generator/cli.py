@@ -177,7 +177,9 @@ def cmd_pack(args):
             if s["problem"] and not args.stages:
                 print(f"left out: {s['name']}: {s['problem']['text']}")
         chosen = [ids[s] for s in args.stages] or [s["id"] for s in found["stages"] if not s["problem"]]
-        r = stage_pack.export(project, chosen, args.out, email=args.email, access=args.access or found["access"])
+        r = stage_pack.export(
+            project, chosen, args.out, email=args.email, access=args.access or found["access"], pass_on=args.pass_on
+        )
     except ValueError as e:
         sys.exit(str(e))
     for p in r["private"]:
@@ -320,6 +322,11 @@ def main() -> None:
         "--access",
         choices=("free", "supporter"),
         help="whom ACRMG Hub gives it to: everyone, or those who support ACRMG (default: as last time, at first free)",
+    )
+    p.add_argument(
+        "--pass-on",
+        action="store_true",
+        help="whoever gets it may give it to others, under the project's licence (default: for their own use)",
     )
     p.add_argument("--key-backup", type=Path, metavar="FILE", help="save a backup of the author's key there too")
     p.set_defaults(func=cmd_pack)

@@ -238,7 +238,7 @@ def _authors(project: Path) -> dict:
 def plan(project: Path) -> dict:
     """What the export would find: {problem (of the project: nothing can be exported), author, email (whether the author
     gave one), key (the author's key: fingerprint or None, and whether it is backed_up), licence, stages: [{id, folder, name, problem, stale (changed since its build), bytes (unpacked)}], revision (the last exported, 0: none), access (whom that one was for), supporter (whether one can be made
-    for those who support ACRMG)}."""
+    for those who support ACRMG), pass_on (whether the last one may be passed on)}."""
     from ..install.stage_spec import ir_folder
 
     rows = []
@@ -269,6 +269,7 @@ def plan(project: Path) -> dict:
         "stages": rows,
         "revision": rec["revision"] if rec else 0,
         "supporter": bool(sealing.site_key()),
+        "pass_on": bool(rec and rec.get("pass_on") is True),
         "access": rec["access"] if rec and rec.get("access") in ACCESS else FREE,
     }
 
@@ -484,10 +485,12 @@ def export(
     folder: Path,
     email: bool = False,
     access: str = FREE,
+    pass_on: bool = False,
     progress: Callable[[int, int], None] = lambda done, total: None,
 ) -> dict:
     """Write <folder>/<location>-v<revision>.acrmgpack with these stages of the project. email: with the author's, in
-    pack.json and the credits. access: one of ACCESS, whom the author shares it with. progress(bytes done, of all). Returns {path, revision, bytes, sha256, new_key (the
+    pack.json and the credits. access: one of ACCESS, whom the author shares it with. pass_on: whoever gets it
+    may give it to others, under the project's licence (never of a pack for supporters); else it is for their own use. progress(bytes done, of all). Returns {path, revision, bytes, sha256, new_key (the
     author's key was made now: ask to back it up), private (pictures left out), logo (whether its preview could be drawn), same (the pack was there already),
     stages: [{id, revision}]}. PackError says what is missing."""
     from ..install.stage_spec import ir_folder
@@ -505,7 +508,8 @@ def export(
     if not chosen or len(chosen) != len(set(stage_ids)):
         raise PackError("no_stages")
     location, meta = read_location(project), read_project_meta(project)
-    licence_name = meta["licence"] if access == FREE else PERSONAL
+    pass_on = pass_on and access == FREE
+    licence_name = meta["licence"] if pass_on else PERSONAL
     files: dict[str, Path | bytes] = {}
     pictures, private = _pictures(project, location)
     files.update(pictures)
@@ -585,7 +589,8 @@ def export(
     # the pack is there: now its revisions are taken
     for (_, path, rec), c in zip(records, contents, strict=True):
         share.exported(path, rec, c)
-    kept = {k: v for k, v in loc_rec.items() if k != "access"} | ({"access": access} if access != FREE else {})
+    kept = {k: v for k, v in loc_rec.items() if k not in ("access", "pass_on")}
+    kept |= ({"access": access} if access != FREE else {}) | ({"pass_on": True} if pass_on else {})
     share.exported(share.location_share(project), kept, content)
     with open(out, "rb") as f:
         sha = hashlib.file_digest(f, "sha256").hexdigest()

@@ -166,6 +166,19 @@ def test_whom_it_is_for_is_kept_for_the_next_export(project, tmp_path, site):
         place(access="other")
 
 
+def test_a_pack_is_for_ones_own_use_unless_its_author_says_otherwise(project, tmp_path, site):
+    def licence(**kw):
+        files = _open(stage_pack.export(project, ["x_t"], tmp_path, **kw))
+        name = json.loads(files["pack.json"])["licence"]["name"]
+        assert name.encode() in files["stages/t/CREDITS.md"]
+        return name
+
+    design = stage_mod.read_project_meta(project)["licence"]
+    assert design != PERSONAL and licence() == PERSONAL
+    assert licence(pass_on=True) == design and stage_pack.plan(project)["pass_on"] is True
+    assert licence(pass_on=True, access="supporter") == PERSONAL and stage_pack.plan(project)["pass_on"] is False
+
+
 def test_no_pack_for_supporters_before_the_site_has_a_key(project, tmp_path, monkeypatch):
     monkeypatch.delenv(sealing.VARIABLE, raising=False)
     monkeypatch.setattr(sealing, "SITE_KEY", "")
