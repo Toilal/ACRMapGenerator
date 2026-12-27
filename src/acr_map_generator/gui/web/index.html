@@ -68,6 +68,8 @@
     <span class="sep"></span>
     <button id="uninstall-all" title="Take every stage of this project out of the game (other projects' stay)" data-i18n-title="install.uninstallAll.title" disabled data-i18n="install.uninstallAll">Uninstall all</button>
     <button id="install-check" title="Whether the install is still current: the other stage mods it is stacked on unchanged since (after installing, updating or removing another stage mod, or a game update: install again)" data-i18n-title="install.check.title" data-i18n="install.check">Check</button>
+    <span class="sep"></span>
+    <button id="pack-open" title="The project's built stages in one file, for others to install and drive" data-i18n-title="pack.open.title" disabled data-i18n="pack.open">Export a pack…</button>
   </div>
 </div>
 <div id="file-warnings" hidden></div>
@@ -603,6 +605,32 @@
     </div>
   </form>
 </dialog>
+<dialog id="pack-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 data-i18n="pack.heading">Export a stage pack</h2>
+    <p class="muted small" data-i18n="pack.help">One file (.acrmgpack) with the stages ticked, for others to install and drive with acrmgHub. They cannot open or change the stages in it.</p>
+    <p id="pk-problem" class="error small" hidden></p>
+    <div id="pk-stages"></div>
+    <label id="pk-email-row" class="small"><input type="checkbox" id="pk-email"> <span data-i18n="pack.email">Put my email in the pack, for all to see</span></label>
+    <div id="pk-progress" hidden><div class="bar"><span id="pk-bar"></span></div><span id="pk-progress-text" class="muted small"></span></div>
+    <p id="pk-error" class="error small" hidden></p>
+    <div id="pk-result" hidden>
+      <p><b id="pk-done"></b></p>
+      <p class="small"><code id="pk-path"></code></p>
+      <p class="small muted">SHA-256 <code id="pk-sha"></code></p>
+      <p id="pk-private" class="small warning" hidden></p>
+      <p id="pk-nologo" class="small warning" hidden data-i18n="pack.noLogo">The logo's picture for lists of packs could not be drawn: that needs PowerShell 7, as Install does.</p>
+      <p><button type="button" id="pk-show" data-i18n="pack.show">Show in its folder</button></p>
+    </div>
+    <div class="pk-key">
+      <p id="pk-key-state" class="small"></p>
+      <p class="muted small" data-i18n="pack.key.help">Each pack is signed with your key, so people know that a new version is yours. Keep a backup off this PC: without the key you cannot update your packs from another PC. Give it to no one.</p>
+      <label id="pk-pass-row" class="small" hidden><span id="pk-pass-what"></span> <input type="password" id="pk-pass" autocomplete="off"><button type="button" id="pk-pass-ok" data-i18n="pack.key.ok">OK</button></label>
+      <p><button type="button" id="pk-backup" data-i18n="pack.key.backup">Back up the key…</button> <button type="button" id="pk-restore" data-i18n="pack.key.restore">Use a key from a backup…</button></p>
+    </div>
+    <div class="actions"><button id="pk-close" value="cancel" formnovalidate data-i18n="pack.close">Close</button><button type="button" id="pk-stop" hidden data-i18n="map.cancel">Cancel</button><button type="button" id="pk-export" class="primary" data-i18n="pack.export">Export…</button></div>
+  </form>
+</dialog>
 <dialog id="move-dialog" class="small-dialog">
   <form method="dialog">
     <h2 data-i18n="map.mv.heading">The projects go with it</h2>
@@ -717,6 +745,7 @@
 <script src="play.js"></script>
 <script src="weather.js"></script>
 <script src="logo.js"></script>
+<script src="pack.js"></script>
 <script src="menu.js"></script>
 <script src="pictures.js"></script>
 <script src="notes.js"></script>

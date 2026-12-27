@@ -434,6 +434,7 @@ function updateInstallButtons() {
   $("install-all").disabled = busy || !ready || !rows.some((s) => !s.renamed && (s.state === "none" || s.state === "outdated"));
   $("uninstall-all").disabled = busy || !rows.some(isIn);
   $("install-check").disabled = busy || !inst.states || !inst.states.requirements.find((q) => q.key === "game").ok;
+  $("pack-open").disabled = busy || !(state.file && state.file.project);
   $("install-cancel").hidden = !running;
   $("install-wait").hidden = !busy || running;
   for (const b of document.querySelectorAll("#inst-reqs button, #inst-lost button")) b.disabled = busy;

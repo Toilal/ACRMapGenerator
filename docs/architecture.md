@@ -111,6 +111,7 @@ src/acr_map_generator/
                      too, round its own ([[variants]] replay)
     facades.py       the building boxes' façade atlas (render/facades.dds, procedural) and their acr_facade
     package.py       stage package; images.py menu images; gltf.py minimal glb writer
+    stage_pack.py    a location's built stages as one signed file to share (docs/acrmgpack.md); pack_zip.py its ZIP writer
     kml.py           the built stages out to a clean KML (refined centre lines, start, finish, stop) to share
   pipeline.py      ordered build steps with fingerprints (the API for the CLI and a future web UI)
   native_terrain_texturing.py  [native_ground]: the ground in the game's own textures instead of the aerial imagery
@@ -123,7 +124,8 @@ src/acr_map_generator/
                    timing, where the start goes; the IR, point cloud, terrain, surface, canopy, land cover, road edges),
                    scene3d.py (the 3D view's scene), ground_look.py (its Ground look colours), pacenotes.py (the
                    calls for the map, their edits and versions),
-                   replay.py (the replay's cameras, placed again at each change by hand)
+                   replay.py (the replay's cameras, placed again at each change by hand),
+                   pack_job.py (PackJob: 8 · Install's Export a pack in a background thread)
   install/         8 · Install: the ACR mod built by builder/ and installed in the game; folders.py (the game, the
                    builder's work folder, ~mods), stage_spec.py (a stage's ACR id, sky, weather, road look, the spec's
                    arguments), needs.py (what the builder needs), status.py (what is installed; out of date when its

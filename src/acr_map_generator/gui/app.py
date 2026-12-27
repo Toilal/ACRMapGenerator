@@ -96,10 +96,11 @@ def wait_for_port(port: int, seconds: float = 3.0) -> bool:
 
 
 def closing_need(api) -> dict | None:
-    """What closing would stop or lose (#542): {"running", "installing": a build or an install going on, "edited":
+    """What closing would stop or lose (#542): {"running", "installing": a build or an install going on, "packing": a stage pack being written, "edited":
     1 · Route's edits not saved, "drafts": {"pacenotes", "terrain": stage ids, "menu"}}; None when nothing."""
     job = getattr(api, "_job", None)
     inst = getattr(api, "_install", None)
+    pack = getattr(api, "_pack", None)
     session = getattr(api, "_session", None)
     edited = list(session.edited) if session else []
     if session is not None and getattr(session, "location_edited", False):
@@ -111,11 +112,20 @@ def closing_need(api) -> dict | None:
     need = {
         "running": bool(job and job.running),
         "installing": bool(inst and inst.running),
+        "packing": bool(pack and pack.running),
         "edited": edited,
         "drafts": {k: drafts.get(k, d) for k, d in (("pacenotes", []), ("terrain", []), ("menu", False))},
     }
     d = need["drafts"]
-    if need["running"] or need["installing"] or edited or d["pacenotes"] or d["terrain"] or d["menu"]:
+    if (
+        need["running"]
+        or need["installing"]
+        or need["packing"]
+        or edited
+        or d["pacenotes"]
+        or d["terrain"]
+        or d["menu"]
+    ):
         return need
     return None
 

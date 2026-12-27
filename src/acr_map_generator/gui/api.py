@@ -160,6 +160,8 @@ class Api:
         self._job = None  # the running or last BuildJob
         self._may_close = False  # the page answered the close question: the window closes without asking again
         self._ask_natively = False  # the page did not answer it: the next close asks with the system's box
+        self._pack = None  # the running or last builds.pack_job.PackJob (8 · Install, Export a pack)
+        self._key_file: Path | None = None  # a key's backup chosen that asks for its password
         self._install = None  # the running or last install.InstallJob (8 · Install)
         self._files = None  # the local file server (map overlays, 3D view, voices): _file_server()
         self._errors = []  # list[str]: errors since the Log last read them, a project open or not (error_lines)
@@ -1549,6 +1551,8 @@ class Api:
             what = "a build or a fetch is running"
         elif self._install and self._install.running:
             what = "an install is running"
+        elif self._pack and self._pack.running:
+            what = "a stage pack is being written"
         else:
             return None
         return f"{what[0].upper() + what[1:] if capital else what}: {doing} once it is done"
@@ -1868,6 +1872,107 @@ class Api:
         """Stop the install's step (the install into ~mods itself, once started, is let finish)."""
         if self._install:
             self._install.cancel()
+
+    # --- Export a pack (8 · Install): the project's built stages in one signed file (export/stage_pack.py) ---
+
+    def _project_folder(self) -> Path:
+        from ..core import stage as stage_mod
+
+        if self._session is None or not stage_mod.is_project(self._session.save_path.parent):
+            raise RuntimeError("not a project yet: Save first")
+        return self._session.save_path.parent
+
+    @_safe
+    def pack_plan(self) -> dict:
+        """What a stage pack of the open project would have, as it is saved (stage_pack.plan), and the job."""
+        from ..export import stage_pack
+
+        return {**stage_pack.plan(self._project_folder()), "job": self.pack_status()}
+
+    @_safe
+    def pack_export(self, stage_ids: list, email: bool = False) -> dict | None:
+        """Write the pack with these stages into a folder the user chooses (in the background; see pack_status). None:
+        no folder chosen."""
+        import webview
+
+        from ..builds.pack_job import PackJob
+        from ..core import paths
+
+        busy = self._busy_with("export")
+        if busy:
+            raise RuntimeError(busy)
+        project = self._project_folder()
+        last = Path(paths.load_settings().get("pack_folder") or Path.home())
+        start = last if last.is_dir() else Path.home()
+        chosen = self._window.create_file_dialog(webview.FileDialog.FOLDER, directory=str(start))
+        if not chosen:
+            return None
+        folder = Path(chosen if isinstance(chosen, str) else chosen[0])
+        s = paths.load_settings()
+        s["pack_folder"] = str(folder)
+        paths.save_settings(s)
+        self._pack = PackJob(project, list(stage_ids), folder, bool(email), log=self._log()).start()
+        return self._pack.snapshot()
+
+    def pack_status(self) -> dict | None:
+        return self._pack.snapshot() if self._pack else None
+
+    def pack_cancel(self) -> None:
+        if self._pack:
+            self._pack.cancel()
+
+    @_safe
+    def pack_show(self) -> dict:
+        """The pack written last, shown in its folder."""
+        if not (self._pack and self._pack.result):
+            raise RuntimeError("no pack written yet")
+        return _open_path(Path(self._pack.result["path"]), folder=True)
+
+    @_safe
+    def key_backup(self, password: str = "") -> dict | None:
+        """The author's key (made when there is none) into a file the user chooses; its state. None: no file chosen."""
+        import webview
+
+        from ..core import signing
+        from ..export.stage_pack import key_state
+
+        signing.ensure_key()
+        chosen = self._window.create_file_dialog(
+            webview.FileDialog.SAVE,
+            directory=str(Path.home()),
+            save_filename="acrmg-author-key.pem",
+            file_types=("Key (*.pem)",),
+        )
+        if not chosen:
+            return None
+        signing.backup(Path(chosen if isinstance(chosen, str) else chosen[0]), password)
+        return key_state()
+
+    @_safe
+    def key_restore(self, password: str | None = None) -> dict | None:
+        """The key of a backup file the user chooses, as this PC's: its state, with "restored" (False: it was this PC's
+        already). {"password": True}: the file has a password (or it was a wrong one): asked again with it, for the same
+        file. None: no file chosen."""
+        import webview
+
+        from ..core import signing
+        from ..export.stage_pack import key_state
+
+        if self._pack and self._pack.running:
+            raise RuntimeError("a stage pack is being written")
+        if password is None or self._key_file is None:
+            chosen = self._window.create_file_dialog(
+                webview.FileDialog.OPEN, directory=str(Path.home()), file_types=("Key (*.pem)", "All files (*.*)")
+            )
+            if not chosen:
+                return None
+            self._key_file, password = Path(chosen if isinstance(chosen, str) else chosen[0]), ""
+        try:
+            restored = signing.restore(self._key_file, password)
+        except signing.PasswordNeeded:
+            return {"password": True, "file": self._key_file.name}
+        self._key_file = None
+        return {**key_state(), "restored": restored}
 
     # --- Test play (8 · Install): the game opened straight at an installed stage (install/play.py) ---
 
