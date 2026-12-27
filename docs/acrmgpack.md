@@ -34,9 +34,10 @@ stages/<stage>/               a stage's Stage IR, one folder a stage
   menu/art.png                the stage's own picture
 ```
 
-- `pack.json` is the first entry, so what a pack is can be shown after reading only its start.
+- `pack.json` is the first entry, at the very start of the file, so what a pack is can be shown after reading only its
+  start. Its local header has its sizes: no data descriptor.
 - `pack.json` and each `CREDITS.md` are compressed with Deflate, so any ZIP program opens them. The other files use
-  LZMA (ZIP method 14). A reader takes Stored, Deflate and LZMA, and no other method.
+  LZMA (ZIP method 14), with a dictionary of 8 MiB. A reader takes Stored, Deflate and LZMA, and no other method.
 - ZIP64 is used where the size asks for it. No encryption, no split archives, no entries for folders.
 
 The export takes every stage that has a Stage IR, and says which ones it left out. What differs from the Stage IR
@@ -219,6 +220,10 @@ pack, with the reason. It unpacks into a new temporary folder, moved into place 
 - A path has the characters `A-Z a-z 0-9 _ - . /` only, no empty, `.` or `..` part, no part that ends in a dot, no
   Windows device name (`con`, `nul`, `com1`, ...), and 200 characters at most. No two paths differ only in case.
 - No links or other special entries.
+- An entry's name, method and sizes are the same in its local header and in the central directory, and no entry has a
+  data descriptor: every reader sees the same pack.
+- An LZMA entry's dictionary is 64 MiB at most, read from its properties before unpacking: the entry decides how much
+  memory unpacking takes, and Python's `zipfile` sets no limit.
 - The sizes are counted while unpacking, not taken from the ZIP's headers. There must be room on the disk first.
 
 | Limit | |
