@@ -18,8 +18,8 @@ for both and for any site that lists packs.
 
 ## The file
 
-A ZIP file named `<location>-r<revision>.acrmgpack`, e.g. `corsica-r3.acrmgpack`. The name is only for people: a reader
-takes nothing from it.
+A ZIP file named `<location>-v<revision>.acrmgpack`, e.g. `corsica-v3.acrmgpack`. The name is only for people: a reader
+takes nothing from it. People see the revision as the version ("version 3"); in `pack.json`, `version` is the format's.
 
 ```
 pack.json                     what the pack is, and the hash of every other file
