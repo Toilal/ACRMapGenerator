@@ -49,7 +49,8 @@ Stage IR folders:
 - The pictures are those 8 · Install would use at that moment, since a new picture needs no new Build. The location's
   are in the pack once, and the installer puts them in each stage's `menu/`. `stage.json`'s `menu` is not used.
 - Pictures from `local/` are private and never go in. The export says which ones it left out.
-- `CREDITS.md` is written again from the project as it is now, as Install does.
+- `CREDITS.md` is written again from the project as it is now, as Install does, with the author's email only when it is
+  ticked at the export (off by default): a pack is public.
 
 Every other file is copied byte for byte.
 
@@ -114,7 +115,7 @@ UTF-8 JSON, 8 MB at most. An example, shortened:
 | `made_with`, `made_at` | the app that wrote the pack, and when (UTC) |
 | `revision` | the pack's revision ([below](#ids-and-revisions)) |
 | `location` | the location in the game's menu: its `uid`, `id`, `name`, `country` (ISO 3166-1 alpha-2), optional `description`, and `settings` |
-| `authors` | who made it, at least one: `name`, and `email` and `url` when the project has them, as in `CREDITS.md`. A list, so that whoever changes the stages later can be added |
+| `authors` | who made it, at least one: `name`, `url` when the project has one, and `email` only when the author ticks it at the export. A list, so that whoever changes the stages later can be added |
 | `licence` | the stage design's licence. A pack is not written without one |
 | `terms` | the terms of use |
 | `stages` | the stages, in the project's order, at least one |
