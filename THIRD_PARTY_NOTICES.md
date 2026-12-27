@@ -48,9 +48,10 @@ Installed by `uv` from PyPI; none of their code is copied into this repository.
 | [lazrs](https://github.com/laz-rs/laz-rs-python) | 0.9.0 | MIT | decompressing LiDAR point cloud chunks (COPC/LAZ) |
 | [Requests](https://requests.readthedocs.io) | 2.34.2 | Apache-2.0 | HTTP downloads |
 | [pydantic](https://github.com/pydantic/pydantic) (+ pydantic-core 2.50.4) | 2.14.3 | MIT | stage file schema |
+| [cryptography](https://github.com/pyca/cryptography) | 51.0.1 | Apache-2.0 OR BSD-3-Clause | the author's key and the signature of a stage pack |
 
 Native libraries inside the binary wheels: rasterio's wheels bundle **GDAL 3.12.2** (MIT) and its dependencies;
-pyproj's wheels bundle **PROJ 9.8.1** (MIT). Their licence files ship inside the wheels.
+pyproj's wheels bundle **PROJ 9.8.1** (MIT); cryptography's wheels bundle **OpenSSL** (Apache-2.0). Their licence files ship inside the wheels.
 
 ## GUI (optional, `--extra gui`)
 
