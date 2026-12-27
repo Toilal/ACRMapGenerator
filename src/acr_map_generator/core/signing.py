@@ -22,6 +22,15 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 from . import paths
 
 FOLDER = ".keys"  # in the work folder
+WARNING = "DO NOT SHARE.txt"  # beside the key, for whoever opens the folder
+WARNING_TEXT = """Never share this folder, or any file in it, with anyone.
+No comparta nunca esta carpeta ni sus archivos con nadie.
+이 폴더와 안의 파일을 절대 다른 사람과 공유하지 마세요.
+
+author.pem is your private key: ACR Map Generator signs your stage packs with it. Whoever has it can publish packs as
+you. Do not upload it, send it or put it in a bug report; nobody needs it to install your packs or to help you.
+Without it you cannot update your packs: keep a backup off this PC (Settings, Author's key).
+"""
 SCHEMA, VERSION, ALGORITHM = "acrmg/signature", 1, "ed25519"
 PACK = b"acrmg-pack-v1\n"  # before what is signed: a signature made for something else never counts as a pack's
 SIG_MAX = 64 * 1024  # bytes of a pack.sig
@@ -116,6 +125,7 @@ def _put(key: Ed25519PrivateKey, password: str) -> None:
     _write_new(key_path(), _pem(key, password))
     _password = password
     _public_path().write_bytes(base64.b64encode(_public(key)))
+    key_path().with_name(WARNING).write_text(WARNING_TEXT, encoding="utf-8")
     _remember(_public(key))
 
 

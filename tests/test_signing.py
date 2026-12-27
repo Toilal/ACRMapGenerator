@@ -27,6 +27,7 @@ def _changed(sig: bytes, **keys) -> bytes:
 
 def test_the_key_is_made_once(key):
     assert not signing.ensure_key() and signing.public_key() == key
+    assert "Never share" in signing.key_path().with_name(signing.WARNING).read_text(encoding="utf-8")
     assert len(base64.b64decode(key)) == 32 and len(signing.fingerprint(key)) == 19
 
 

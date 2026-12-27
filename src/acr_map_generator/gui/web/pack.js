@@ -185,7 +185,7 @@ authorKey.password = (heading, help, { fresh = false, wrong = false } = {}) =>
     $("key-heading").textContent = heading;
     $("key-help").textContent = help;
     $("key-pass").value = $("key-again").value = "";
-    $("key-again-row").hidden = !fresh;
+    $("key-again-row").hidden = $("key-never").hidden = !fresh;
     says(wrong ? "pack.key.wrong" : "");
     $("key-ok").onclick = (e) => {
       e.preventDefault(); // Enter too: it presses this button

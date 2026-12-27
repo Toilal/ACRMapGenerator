@@ -587,7 +587,8 @@
     <div class="actions"><button type="button" id="st-builder-change" data-i18n="settings.change">Change…</button></div>
     <label data-i18n="pack.key.heading">Author's key</label>
     <p id="st-key-state" class="small"></p>
-    <p class="muted small" data-i18n="pack.key.help">Each pack is signed with your key, so people know that a new version is yours. Keep a backup off this PC: without the key you cannot update your packs from another PC. Give it to no one.</p>
+    <p class="muted small" data-i18n="pack.key.help">Each pack is signed with your key, so people know that a new version is yours. Keep a backup off this PC: without the key you cannot update your packs from another PC.</p>
+    <p class="warning small"><b data-i18n="pack.key.never">Never share the .keys folder or its backup with anyone: whoever has the key can publish packs as you.</b></p>
     <p class="small"><code id="st-key-folder"></code></p>
     <p id="st-key-error" class="error small" hidden></p>
     <div class="actions"><button type="button" id="st-key-restore" data-i18n="pack.key.restore">Use a key from a backup…</button><button type="button" id="st-key-make" data-i18n="pack.key.make">Make the key</button><button type="button" id="st-key-backup" data-i18n="pack.key.backup">Back up the key…</button></div>
@@ -639,6 +640,7 @@
   <form method="dialog">
     <h2 id="key-heading"></h2>
     <p id="key-help" class="muted small"></p>
+    <p id="key-never" class="warning small"><b data-i18n="pack.key.never">Never share the .keys folder or its backup with anyone: whoever has the key can publish packs as you.</b></p>
     <label class="small"><span data-i18n="pack.key.password">Password</span> <input type="password" id="key-pass" autocomplete="off"></label>
     <label id="key-again-row" class="small"><span data-i18n="pack.key.again">The same again</span> <input type="password" id="key-again" autocomplete="off"></label>
     <p id="key-error" class="error small" hidden></p>

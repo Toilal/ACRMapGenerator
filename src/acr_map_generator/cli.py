@@ -165,7 +165,9 @@ def cmd_pack(args):
         if signing.locked() or not signing.has_key():
             _author_key(signing)
         if args.key_backup:
-            print(f"the author's key: {signing.backup(args.key_backup)}. Whoever has this file can sign as you")
+            print(
+                f"the author's key: {signing.backup(args.key_backup)}. Never share it: whoever has it can sign as you"
+            )
         found = stage_pack.plan(project)
         ids = {s["folder"]: s["id"] for s in found["stages"]}
         unknown = [s for s in args.stages if s not in ids]
