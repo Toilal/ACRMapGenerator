@@ -135,6 +135,24 @@ def cmd_list(args: argparse.Namespace) -> None:
         )
 
 
+def _author_key(signing) -> None:
+    """Make the author's key, or unlock it: the password is asked for in a terminal only."""
+    from getpass import getpass
+
+    ask = sys.stdin.isatty()
+    if signing.has_key():
+        if not ask:
+            sys.exit("the author's key has a password: run this in a terminal, which asks for it")
+        signing.unlock(getpass("Password of your key: "))
+        return
+    if signing.missing():
+        signing.ensure_key()  # says that it is gone
+    password = getpass("A password for your new key (empty: none): ") if ask else ""
+    if password and getpass("The same again: ") != password:
+        sys.exit("the two passwords are not the same: no key was made")
+    signing.ensure_key(password)
+
+
 def cmd_pack(args):
     from .core import signing
     from .core.stage import is_project, project_dir
@@ -144,8 +162,9 @@ def cmd_pack(args):
     if not is_project(project):
         sys.exit(f"no project {args.project!r}")
     try:
+        if signing.locked() or not signing.has_key():
+            _author_key(signing)
         if args.key_backup:
-            signing.ensure_key()
             print(f"the author's key: {signing.backup(args.key_backup)}. Whoever has this file can sign as you")
         found = stage_pack.plan(project)
         ids = {s["folder"]: s["id"] for s in found["stages"]}

@@ -90,6 +90,7 @@ pack.fail = function (e) {
 };
 
 pack.export = async function () {
+  if (!(await authorKey.ready())) return;
   let j;
   try {
     j = await api("pack_export", pack.chosen(), $("pk-email").checked && !!pack.plan.email);
@@ -125,24 +126,25 @@ pack.poll = async function () {
     setBusy(-1);
     if (j.result) setStatus(t(j.result.same ? "pack.done.same" : "pack.done", { revision: j.result.revision, size: fmtBytes(j.result.bytes) }));
     try {
-      pack.plan = await api("pack_plan"); // the key made now, whether it is backed up
+      pack.plan = await api("pack_plan");
     } catch (_) {}
+    if (j.result && !pack.plan.key.backed_up) setTimeout(() => confirm(t("pack.key.backup.ask")) && authorKey.backup(), 300);
   }
   pack.jobChanged();
 };
 
 // --- the author's key (Settings): made, backed up, taken from a backup (core/signing.py) ---
-const authorKey = { state: null, asking: "" }; // asking: what the password asked for is for, "backup" or "restore"
+const authorKey = { state: null };
 
 // the key's state as a line, here and in Settings
 function drawKeyState(id, k) {
-  const state = k.fingerprint ? `${t("pack.key.state", { key: k.fingerprint })} · ${t(k.backed_up ? "pack.key.backedUp" : "pack.key.notBackedUp")}` : t("pack.key.none");
+  const named = k.fingerprint ? t("pack.key.state", { key: k.fingerprint }) : t("pack.key.locked");
+  const state = k.missing ? t("pack.key.missing", { key: k.missing, folder: k.folder }) : k.fingerprint || k.locked ? `${named} · ${t(k.backed_up ? "pack.key.backedUp" : "pack.key.notBackedUp")}` : t("pack.key.none");
   $(id).textContent = k.error || state;
-  $(id).className = `small ${k.error ? "error" : k.fingerprint && !k.backed_up ? "warning" : ""}`;
+  $(id).className = `small ${k.error ? "error" : k.missing || (k.fingerprint && !k.backed_up) ? "warning" : ""}`;
 }
 
 authorKey.show = async function () {
-  authorKey.ask("");
   try {
     authorKey.draw(await api("key_state"));
   } catch (e) {
@@ -154,8 +156,9 @@ authorKey.draw = function (k) {
   authorKey.state = k;
   $("st-key-error").hidden = true;
   drawKeyState("st-key-state", k);
-  $("st-key-make").hidden = !!(k.fingerprint || k.error);
+  $("st-key-make").hidden = !!(k.fingerprint || k.locked || k.error);
   $("st-key-backup").hidden = !k.fingerprint;
+  $("st-key-folder").textContent = k.fingerprint || k.locked ? k.folder : "";
   if (pack.plan) {
     pack.plan.key = k; // the export dialog under Settings
     pack.draw();
@@ -165,38 +168,89 @@ authorKey.draw = function (k) {
 authorKey.fail = function (e) {
   $("st-key-error").textContent = e.message;
   $("st-key-error").hidden = false;
+  if (pack.plan) $("pk-error").textContent = e.message;
+  if (pack.plan) $("pk-error").hidden = false;
   reportError(e.message);
 };
 
-// the password: "backup" a new one (may be empty), "restore" the file's; "" closes it
-authorKey.ask = function (what, file) {
-  authorKey.asking = what;
-  $("st-key-pass").value = "";
-  $("st-key-pass-row").hidden = !what;
-  if (!what) return;
-  $("st-key-pass-what").textContent = what === "backup" ? t("pack.key.newPassword") : t("pack.key.password", { file });
-  $("st-key-pass").focus();
-};
+// a password asked for: of the new key, twice (may be empty), else of one there is. null: cancelled
+authorKey.password = (heading, help, { fresh = false, wrong = false } = {}) =>
+  new Promise((done) => {
+    const d = $("key-dialog");
+    let answer = null;
+    const says = (key) => {
+      $("key-error").hidden = !key;
+      $("key-error").textContent = key ? t(key) : "";
+    };
+    $("key-heading").textContent = heading;
+    $("key-help").textContent = help;
+    $("key-pass").value = $("key-again").value = "";
+    $("key-again-row").hidden = !fresh;
+    says(wrong ? "pack.key.wrong" : "");
+    $("key-ok").onclick = (e) => {
+      e.preventDefault(); // Enter too: it presses this button
+      if (fresh && $("key-pass").value !== $("key-again").value) return says("pack.key.notSame");
+      answer = $("key-pass").value;
+      d.close();
+    };
+    $("key-cancel").onclick = () => d.close();
+    d.addEventListener(
+      "close",
+      () => {
+        $("key-pass").value = $("key-again").value = "";
+        done(answer);
+      },
+      { once: true },
+    );
+    d.showModal();
+    $("key-pass").focus();
+  });
 
-authorKey.run = async function (says, call, ...args) {
+// a call that may want a password: asked until it is right. The key's state; null: cancelled, or failed (said)
+authorKey.run = async function (heading, first, withPassword) {
   try {
-    const r = await api(call, ...args);
-    if (!r) return; // no file chosen
-    if (r.password) return authorKey.ask("restore", r.file);
-    authorKey.ask("");
-    authorKey.draw(r);
-    setStatus(t(says(r)));
+    let r = await first();
+    for (let wrong = false; r && r.password; wrong = true) {
+      const p = await authorKey.password(heading, r.file || "", { wrong });
+      if (p === null) return null;
+      r = await withPassword(p);
+    }
+    if (r) authorKey.draw(r);
+    return r;
   } catch (e) {
     authorKey.fail(e);
+    return null;
   }
 };
 
-authorKey.make = () => authorKey.run(() => "pack.key.made", "key_make");
-authorKey.restore = (password) => authorKey.run((r) => (r.restored ? "pack.key.restored" : "pack.key.same"), "key_restore", password);
-authorKey.answer = function () {
-  const password = $("st-key-pass").value;
-  if (authorKey.asking === "restore") return authorKey.restore(password);
-  return authorKey.run(() => "pack.key.saved", "key_backup", password);
+authorKey.make = async function () {
+  const gone = (authorKey.state || pack.plan.key).missing;
+  if (gone && !confirm(t("pack.key.missing.ask", { key: gone }))) return null;
+  const p = await authorKey.password(t("pack.key.make"), t("pack.key.make.help"), { fresh: true });
+  if (p === null) return null;
+  const r = await authorKey.run("", () => api("key_make", p, !!gone));
+  if (r) setStatus(t("pack.key.made"));
+  return r;
+};
+
+authorKey.backup = async function () {
+  const r = await authorKey.run("", () => api("key_backup"));
+  if (r) setStatus(t(r.same_drive ? "pack.key.saved.sameDrive" : "pack.key.saved"));
+  if (r && r.same_drive) alert(t("pack.key.saved.sameDrive"));
+};
+
+authorKey.restore = async function () {
+  const again = (p) => api("key_restore", p);
+  const r = await authorKey.run(t("pack.key.restore"), () => again(null), again);
+  if (r) setStatus(t(r.restored ? "pack.key.restored" : "pack.key.same"));
+};
+
+// before a pack is signed: the key made when there is none, its password once while the app runs
+authorKey.ready = async function () {
+  const k = (authorKey.state = pack.plan.key);
+  if (!k.fingerprint && !k.locked) return !!(await authorKey.make());
+  if (!k.locked) return true;
+  return !!(await authorKey.run(t("pack.key.unlock"), async () => ({ password: true }), (p) => api("key_unlock", p)));
 };
 
 window.addEventListener("pywebviewready", () => {
@@ -206,14 +260,8 @@ window.addEventListener("pywebviewready", () => {
   $("pk-show").onclick = () => api("pack_show").catch(pack.fail);
   $("pk-key").onclick = () => state.showSettings();
   $("st-key-make").onclick = () => authorKey.make();
-  $("st-key-backup").onclick = () => authorKey.ask("backup");
-  $("st-key-restore").onclick = () => authorKey.restore(null);
-  $("st-key-pass-ok").onclick = () => authorKey.answer();
-  $("st-key-pass").onkeydown = (e) => {
-    if (e.key !== "Enter") return;
-    e.preventDefault(); // not the dialog's own button
-    authorKey.answer();
-  };
+  $("st-key-backup").onclick = () => authorKey.backup();
+  $("st-key-restore").onclick = () => authorKey.restore();
   // Esc does not close it while a pack is written (its Cancel stops that first)
   $("pack-dialog").addEventListener("cancel", (e) => pack.job && pack.job.running && e.preventDefault());
 });

@@ -10,6 +10,11 @@ from acr_map_generator.core import signing
 PACK = b'{"schema": "acrmg/pack"}'
 
 
+@pytest.fixture(autouse=True)
+def _no_password(monkeypatch):
+    monkeypatch.setattr(signing, "_password", "")
+
+
 @pytest.fixture
 def key():
     assert signing.ensure_key()
@@ -82,8 +87,12 @@ def test_what_is_no_signature_file_is_refused(sig):
 
 @pytest.mark.parametrize("password", ["", "비밀 word"])
 def test_the_backup_gives_the_key_back(key, tmp_path, password):
+    signing.key_path().unlink()
+    signing.ensure_key(password, another=True)
+    key = signing.public_key()
     assert not signing.backed_up()
-    f = signing.backup(tmp_path / "key.pem", password)
+    f = signing.backup(tmp_path / "key.pem")
+    assert f.read_bytes() == signing.key_path().read_bytes()
     assert signing.backed_up() and not signing.restore(f, password)
     signing.key_path().unlink()
     if password:
@@ -94,15 +103,88 @@ def test_the_backup_gives_the_key_back(key, tmp_path, password):
     assert signing.restore(f, password) and signing.public_key() == key and signing.backed_up()
 
 
+def test_a_key_with_a_password_is_asked_for_once(monkeypatch, tmp_path):
+    monkeypatch.setattr(signing, "_password", "")
+    signing.ensure_key("비밀 word")
+    key = signing.public_key()
+    assert b"ENCRYPTED" in signing.key_path().read_bytes() and not signing.locked()
+    monkeypatch.setattr(signing, "_password", "")  # the app started again
+    assert signing.locked() and signing.public_key() == key  # named while it is locked, and backed up
+    signing.backup(tmp_path / "key.pem")
+    for call in (lambda: signing.sign_pack(PACK), signing.ensure_key, lambda: signing.unlock("other")):
+        with pytest.raises(signing.PasswordNeeded):
+            call()
+    signing.unlock("비밀 word")
+    assert not signing.locked() and signing.check_pack(signing.sign_pack(PACK), PACK) == key
+
+
+def test_a_locked_key_without_its_public_half(monkeypatch):
+    from acr_map_generator.export.stage_pack import key_state
+
+    signing.ensure_key("a")
+    signing.key_path().with_suffix(".pub").unlink()
+    monkeypatch.setattr(signing, "_password", "")
+    k = key_state()
+    assert (k["fingerprint"], k["locked"], k["missing"], k["error"]) == (None, True, None, None)
+    signing.unlock("a")
+    monkeypatch.setattr(signing, "_password", "")
+    assert key_state()["fingerprint"]
+
+
 def test_restoring_keeps_the_key_that_was_here(key, tmp_path):
     f = signing.backup(tmp_path / "key.pem")
     signing.key_path().unlink()
-    signing.ensure_key()
+    with pytest.raises(signing.SigningError, match="not in"):  # it is missed, not replaced
+        signing.ensure_key()
+    assert signing.missing() == key and not signing.has_key()
+    signing.ensure_key(another=True)
     other = signing.public_key()
     assert not signing.backed_up()  # the backup is of the first one
     assert signing.restore(f) and signing.public_key() == key
-    kept = [p for p in signing.key_path().parent.iterdir() if p != signing.key_path()]
+    kept = list(signing.key_path().parent.glob("author-*.pem"))
     assert len(kept) == 1 and signing._public(signing._read(kept[0])) == base64.b64decode(other)
+
+
+@pytest.mark.parametrize("mode", ["move", "copy"])
+def test_the_key_goes_with_the_work_folder(key, tmp_path, mode):
+    from conftest import make_project
+
+    from acr_map_generator.core import relocate
+
+    make_project(tmp_path / "projects" / "x")
+    old = signing.key_path()
+    assert old == tmp_path / ".keys" / "author.pem"
+    relocate.change_work_dir(str(tmp_path / "new"), mode)
+    assert signing.key_path() == tmp_path / "new" / ".keys" / "author.pem" and signing.public_key() == key
+    assert old.exists() == (mode == "copy") and old.parent.exists() == (mode == "copy")
+
+
+def test_a_work_folder_with_a_key_keeps_it(key, tmp_path, monkeypatch):
+    from acr_map_generator.core import relocate
+
+    old = signing.key_path()
+    kept = old.read_bytes()
+    there = tmp_path / "new" / ".keys" / "author.pem"
+    signing._write_new(there, signing._pem(signing.Ed25519PrivateKey.generate()))
+    its = there.read_bytes()
+    assert "key of its own" in relocate.change_work_dir(str(tmp_path / "new"))["notes"][0]
+    assert there.read_bytes() == its and old.read_bytes() == kept and signing.public_key() != key
+
+
+def test_a_failed_move_leaves_the_key(key, tmp_path, monkeypatch):
+    from conftest import make_project
+
+    from acr_map_generator.core import relocate
+
+    make_project(tmp_path / "projects" / "x")
+
+    def fails(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(relocate, "transfer", fails)
+    with pytest.raises(OSError):
+        relocate.change_work_dir(str(tmp_path / "new"), "move")
+    assert signing.public_key() == key and not (tmp_path / "new" / ".keys" / "author.pem").exists()
 
 
 def test_a_key_of_another_kind_is_refused(tmp_path):

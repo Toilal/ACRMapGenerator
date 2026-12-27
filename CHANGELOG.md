@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Export stage packs** (#243): **Export a pack…** in 8 · Install, or `acr-map-generator pack`, puts the built stages you pick in
   one file (`.acrmgpack`), with their variants, credits, the location's logo and tile. Each stage needs its pacenotes. The
   aerial photo is left out where the ground is in the game's own textures, which makes the file much smaller. The pack is
-  signed with your own key, made in Settings or at the first export: keep a backup of it (Settings, **Back up the key…**), as only that key can update
+  signed with your own key, made in Settings or at the first export, with a password if you want one, and kept in the work folder's `.keys`: keep a backup of it (Settings, **Back up the key…**), as only that key can update
   your packs. Your email is in the pack only when you tick it. Nothing installs a pack yet: acrmgHub, the app for that, is
   to come ([format](docs/acrmgpack.md)).
 

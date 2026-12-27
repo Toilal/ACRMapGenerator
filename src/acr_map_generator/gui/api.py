@@ -1936,23 +1936,36 @@ class Api:
         return key_state()
 
     @_safe
-    def key_make(self) -> dict:
-        """Make the author's key when there is none (the first export does it too); its state."""
+    def key_make(self, password: str = "", another: bool = False) -> dict:
+        """Make the author's key when there is none, with this password (empty: none); its state. another: in place of
+        one that is gone (signing.missing)."""
         from ..core import signing
         from ..export.stage_pack import key_state
 
-        signing.ensure_key()
+        signing.ensure_key(password, another)
         return key_state()
 
     @_safe
-    def key_backup(self, password: str = "") -> dict | None:
-        """The author's key (made when there is none) into a file the user chooses; its state. None: no file chosen."""
+    def key_unlock(self, password: str) -> dict:
+        """The password of the author's key, for as long as the app runs; its state. {"password": True}: a wrong one."""
+        from ..core import signing
+        from ..export.stage_pack import key_state
+
+        try:
+            signing.unlock(password)
+        except signing.PasswordNeeded:
+            return {"password": True}
+        return key_state()
+
+    @_safe
+    def key_backup(self) -> dict | None:
+        """The author's key into a file the user chooses; its state, with "same_drive" (True: the backup is on the drive
+        the key itself is on). None: no file chosen."""
         import webview
 
         from ..core import signing
         from ..export.stage_pack import key_state
 
-        signing.ensure_key()
         chosen = self._window.create_file_dialog(
             webview.FileDialog.SAVE,
             directory=str(Path.home()),
@@ -1961,8 +1974,8 @@ class Api:
         )
         if not chosen:
             return None
-        signing.backup(Path(chosen if isinstance(chosen, str) else chosen[0]), password)
-        return key_state()
+        saved = signing.backup(Path(chosen if isinstance(chosen, str) else chosen[0]))
+        return {**key_state(), "same_drive": saved.stat().st_dev == signing.key_path().stat().st_dev}
 
     @_safe
     def key_restore(self, password: str | None = None) -> dict | None:

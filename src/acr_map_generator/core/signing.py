@@ -1,7 +1,8 @@
 """The author's key and the signature every stage pack has (docs/acrmgpack.md, "Signature").
 
-The key is Ed25519, one for all the packs made on this PC, in the app data folder (keys/author.pem). It is made at the
-first export and goes nowhere but into the backup its owner saves. A signature shows that two packs are by the same key:
+The key is Ed25519, one for all the packs, in the work folder beside Projects (.keys/author.pem), with a password when its
+owner gave one: asked for once while the app runs. It goes nowhere but into the backup its owner saves, which is the
+same file with the same password. Its public half is beside it (author.pub), so the key can be named while it is locked. A signature shows that two packs are by the same key:
 whoever has the key can sign as its owner, and without it no pack of theirs can be updated under it."""
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 
 from . import paths
 
+FOLDER = ".keys"  # in the work folder
 SCHEMA, VERSION, ALGORITHM = "acrmg/signature", 1, "ed25519"
 PACK = b"acrmg-pack-v1\n"  # before what is signed: a signature made for something else never counts as a pack's
 SIG_MAX = 64 * 1024  # bytes of a pack.sig
@@ -35,13 +37,21 @@ class PasswordNeeded(SigningError):
 
 # --- the key ---
 
+_password = ""  # of the author's key, as given while the app runs; never written anywhere
+
 
 def key_path() -> Path:
-    return paths.app_data_dir() / "keys" / "author.pem"
+    from . import stage
+
+    return stage.PROJECTS_DIR.parent / FOLDER / "author.pem"
 
 
 def has_key() -> bool:
     return key_path().is_file()
+
+
+def _public_path() -> Path:
+    return key_path().with_suffix(".pub")
 
 
 def _read(path: Path, password: str = "") -> Ed25519PrivateKey:
@@ -80,17 +90,70 @@ def _write_new(path: Path, data: bytes) -> None:
         os.fsync(f.fileno())
 
 
-def ensure_key() -> bool:
-    """Make the author's key when there is none; True when it was made now. One that is there but cannot be read is an
-    error, never replaced."""
-    if has_key():
-        _read(key_path())
-        return False
+def _own() -> Ed25519PrivateKey:
+    """The author's key. PasswordNeeded: unlock() first."""
     try:
-        _write_new(key_path(), _pem(Ed25519PrivateKey.generate()))
+        return _read(key_path(), _password)
+    except PasswordNeeded:
+        raise PasswordNeeded("the author's key has a password") from None
+
+
+def _remember(public: bytes) -> None:
+    """Which key is the author's, in the settings: a key that is not in its folder one day is then missed (missing)."""
+    s, text = paths.load_settings(), base64.b64encode(public).decode("ascii")
+    if s.get("author_key") != text:
+        s["author_key"] = text
+        paths.save_settings(s)
+
+
+def missing() -> str | None:
+    """The public key of the author's key when it was here and is not any more (another drive, a folder moved by hand)."""
+    return None if has_key() else paths.load_settings().get("author_key")
+
+
+def _put(key: Ed25519PrivateKey, password: str) -> None:
+    global _password
+    _write_new(key_path(), _pem(key, password))
+    _password = password
+    _public_path().write_bytes(base64.b64encode(_public(key)))
+    _remember(_public(key))
+
+
+def ensure_key(password: str = "", another: bool = False) -> bool:
+    """Make the author's key when there is none, with a password when one is given; True when it was made now. One that
+    is there but cannot be read is an error, never replaced (PasswordNeeded: it is locked), and so is one that was here
+    and is gone, unless `another` is wanted in its place."""
+    if has_key():
+        _remember(_public(_own()))
+        return False
+    if missing() and not another:
+        raise SigningError(
+            f"your key {fingerprint(missing())} is not in {key_path().parent} any more: put it back there, or use its "
+            "backup or make another key in Settings"
+        )
+    try:
+        _put(Ed25519PrivateKey.generate(), password)
     except FileExistsError:  # another window of the app was quicker
         return False
     return True
+
+
+def locked() -> bool:
+    """Whether the author's key has a password that was not given yet."""
+    try:
+        if has_key():
+            _own()
+    except PasswordNeeded:
+        return True
+    return False
+
+
+def unlock(password: str) -> None:
+    """Take the key's password for as long as the app runs. PasswordNeeded: it is a wrong one."""
+    global _password
+    key = _read(key_path(), password)
+    _password = password
+    _public_path().write_bytes(base64.b64encode(_public(key)))
 
 
 def _public(key: Ed25519PrivateKey | Ed25519PublicKey) -> bytes:
@@ -99,8 +162,17 @@ def _public(key: Ed25519PrivateKey | Ed25519PublicKey) -> bytes:
 
 
 def public_key() -> str:
-    """The author's public key, base64, as in pack.sig."""
-    return base64.b64encode(_public(_read(key_path()))).decode("ascii")
+    """The author's public key, base64, as in pack.sig; of a locked key, as written beside it."""
+    try:
+        return base64.b64encode(_public(_own())).decode("ascii")
+    except PasswordNeeded:
+        try:
+            text = _public_path().read_text(encoding="ascii").strip()
+            if len(base64.b64decode(text, validate=True)) == 32:
+                return text
+        except (OSError, ValueError):
+            pass
+        raise
 
 
 def fingerprint(public: str) -> str:
@@ -109,22 +181,44 @@ def fingerprint(public: str) -> str:
     return " ".join(h[i : i + 4] for i in range(0, 16, 4))
 
 
+def copy_keys(old_work: Path, new_work: Path) -> list[tuple[Path, Path]]:
+    """The keys of a work folder copied into another one (core/relocate.py): [(old, new)]. None when that one has the
+    author's key of its own: it is the one used there, and nothing is written over it."""
+    src, dst = Path(old_work) / FOLDER, Path(new_work) / FOLDER
+    if not src.is_dir() or (dst / "author.pem").exists():
+        return []
+    done = []
+    try:
+        for p in sorted(src.iterdir()):
+            if p.is_file() and not (dst / p.name).exists():
+                _write_new(dst / p.name, p.read_bytes())
+                done.append((p, dst / p.name))
+    except OSError:
+        for _, p in done:
+            p.unlink(missing_ok=True)
+        raise
+    return done
+
+
 # --- its backup ---
 
 
-def backup(dst: Path, password: str = "") -> Path:
-    """The key into a file its owner keeps, with a password when one is given; the app then knows it is backed up."""
-    dst = Path(dst)
-    key = _read(key_path())
+def backup(dst: Path) -> Path:
+    """The key's file as it is, with its password when it has one, where its owner keeps it; the app then knows it is
+    backed up."""
+    dst, data = Path(dst), key_path().read_bytes()
+    if dst.resolve() == key_path().resolve():
+        raise SigningError("that is the key itself: save the backup somewhere else")
+    public = public_key()
     tmp = dst.with_name(dst.name + ".part")
     tmp.unlink(missing_ok=True)
-    _write_new(tmp, _pem(key, password))
-    if _public(_read(tmp, password)) != _public(key):
+    _write_new(tmp, data)
+    if tmp.read_bytes() != data:
         tmp.unlink()
         raise SigningError(f"{dst} was not written properly: save the backup somewhere else")
     tmp.replace(dst)
     s = paths.load_settings()
-    s["key_backup"] = public_key()
+    s["key_backup"] = public
     paths.save_settings(s)
     return dst
 
@@ -135,18 +229,21 @@ def backed_up() -> bool:
 
 
 def restore(src: Path, password: str = "") -> bool:
-    """The key of a backup file as this PC's; False when it is this PC's already. Another one that was here is kept
+    """The key of a backup file as this PC's, with the file's password; False when it is this PC's already. Another one that was here is kept
     beside it (author-<date>.pem), never lost. PasswordNeeded: ask for the password, then again."""
-    key = _read(Path(src), password)
+    try:
+        key, password = _read(Path(src)), ""  # it has none, whatever was given
+    except PasswordNeeded:
+        key = _read(Path(src), password)
     here = key_path()
     if has_key():
         try:
-            if _public(_read(here)) == _public(key):
+            if base64.b64decode(public_key()) == _public(key):
                 return False
         except SigningError:
             pass  # damaged: that is what the backup is for
         here.rename(here.with_name(f"author-{datetime.now(UTC):%Y%m%d-%H%M%S-%f}.pem"))
-    _write_new(here, _pem(key))
+    _put(key, password)
     s = paths.load_settings()
     s["key_backup"] = public_key()
     paths.save_settings(s)
@@ -158,7 +255,7 @@ def restore(src: Path, password: str = "") -> bool:
 
 def sign_pack(pack_json: bytes) -> bytes:
     """The pack.sig of these exact bytes of pack.json, by the author's key."""
-    key = _read(key_path())
+    key = _own()
     doc = {
         "schema": SCHEMA,
         "version": VERSION,

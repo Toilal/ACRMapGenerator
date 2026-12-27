@@ -588,8 +588,8 @@
     <label data-i18n="pack.key.heading">Author's key</label>
     <p id="st-key-state" class="small"></p>
     <p class="muted small" data-i18n="pack.key.help">Each pack is signed with your key, so people know that a new version is yours. Keep a backup off this PC: without the key you cannot update your packs from another PC. Give it to no one.</p>
+    <p class="small"><code id="st-key-folder"></code></p>
     <p id="st-key-error" class="error small" hidden></p>
-    <p id="st-key-pass-row" class="small" hidden><span id="st-key-pass-what"></span> <input type="password" id="st-key-pass" autocomplete="off"><button type="button" id="st-key-pass-ok" data-i18n="pack.key.ok">OK</button></p>
     <div class="actions"><button type="button" id="st-key-restore" data-i18n="pack.key.restore">Use a key from a backup…</button><button type="button" id="st-key-make" data-i18n="pack.key.make">Make the key</button><button type="button" id="st-key-backup" data-i18n="pack.key.backup">Back up the key…</button></div>
     <label data-i18n="settings.updates">Updates</label>
     <label><input type="checkbox" id="st-check-updates"> <span data-i18n="settings.updates.check">Check for a new version when the app starts</span></label>
@@ -633,6 +633,16 @@
       <p><button type="button" id="pk-key" data-i18n="pack.key.manage">Author's key…</button></p>
     </div>
     <div class="actions"><button id="pk-close" value="cancel" formnovalidate data-i18n="pack.close">Close</button><button type="button" id="pk-stop" hidden data-i18n="map.cancel">Cancel</button><button type="button" id="pk-export" class="primary" data-i18n="pack.export">Export…</button></div>
+  </form>
+</dialog>
+<dialog id="key-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 id="key-heading"></h2>
+    <p id="key-help" class="muted small"></p>
+    <label class="small"><span data-i18n="pack.key.password">Password</span> <input type="password" id="key-pass" autocomplete="off"></label>
+    <label id="key-again-row" class="small"><span data-i18n="pack.key.again">The same again</span> <input type="password" id="key-again" autocomplete="off"></label>
+    <p id="key-error" class="error small" hidden></p>
+    <div class="actions"><button type="button" id="key-cancel" data-i18n="map.cancel">Cancel</button><button id="key-ok" class="primary" data-i18n="pack.key.ok">OK</button></div>
   </form>
 </dialog>
 <dialog id="move-dialog" class="small-dialog">

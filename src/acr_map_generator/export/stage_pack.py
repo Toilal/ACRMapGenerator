@@ -254,12 +254,18 @@ def plan(project: Path) -> dict:
 
 
 def key_state() -> dict:
-    """The author's key for the page: {fingerprint (None: none yet, or one that cannot be read), backed_up, error}."""
+    """The author's key for the page: {fingerprint (None: none yet, or one that cannot be read), locked
+    (its password was not given yet), backed_up, missing (the fingerprint of the key that was here and is gone), folder,
+    error}."""
+    gone = signing.missing()
+    at = {"folder": str(signing.key_path().parent), "missing": signing.fingerprint(gone) if gone else None}
     try:
         f = signing.fingerprint(signing.public_key()) if signing.has_key() else None
-        return {"fingerprint": f, "backed_up": signing.backed_up(), "error": None}
+        return {"fingerprint": f, "locked": signing.locked(), "backed_up": signing.backed_up(), "error": None, **at}
+    except signing.PasswordNeeded:  # its public half is gone: named again once it is unlocked
+        return {"fingerprint": None, "locked": True, "backed_up": False, "error": None, **at}
     except signing.SigningError as e:
-        return {"fingerprint": None, "backed_up": False, "error": str(e)}
+        return {"fingerprint": None, "locked": False, "backed_up": False, "error": str(e), **at}
 
 
 def _project_problem(project: Path, author: dict) -> PackError | None:

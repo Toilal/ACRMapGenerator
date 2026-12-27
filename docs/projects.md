@@ -42,6 +42,11 @@ When the old work folder has projects, the app asks whether to **move** them to 
 them (all of each project, builds included); nothing is changed when that fails half-way. The command line reads the
 same setting.
 
+Its `.keys` folder holds your author's key, which signs the stage packs you export ([acrmgpack.md](acrmgpack.md)). It
+is never part of a project or a pack. It goes along when Settings changes the work folder; a new one that has a key of
+its own keeps that. Give the key a password when others can read the folder (a shared PC, a synced folder), and never
+share the folder.
+
 A project opened from another folder works where it is, and the app remembers it.
 
 **From 0.5.0:** projects used to go in the work folder itself, and Settings chose that folder (the projects folder).
@@ -52,6 +57,7 @@ when it opens, whether to move them into its `Projects`.
 
 ```
 ACR Map Generator/              the work folder
+  .keys/                        your author's key: author.pem, and author.pub, its public half
   Projects/                     the projects folder
     la_fauge/                     a project (folder name = location id)
       la_fauge.acrmg                the project file: [location] id, menu name, country; [author]; [install]; app_version
