@@ -7,8 +7,6 @@
   "pack.access.free": "누구나",
   "pack.access.supporter": "ACRMG를 후원한 사람만",
   "pack.sealed": "파일 속 스테이지는 암호화되어, 후원한 사람이 ACRMG Hub로만 열 수 있습니다. 라이선스는 \"Personal use only\"(개인 사용만)가 되어, 팩이나 설치된 게임 파일(pak)을 다른 사람에게 넘기거나 다시 올릴 수 없습니다. 다른 제작자의 디자인으로 만든 스테이지는 그 제작자가 동의해야 이렇게 내보낼 수 있습니다.",
-  "pack.passOn": "받은 사람이 팩을 다른 사람에게 다시 나눠 줘도 됨 ({{licence}})",
-  "pack.passOn.title": "끄면 받은 사람 본인만 쓸 수 있습니다. 다른 제작자의 디자인으로 만든 스테이지는 그 라이선스가 요구하면(CC BY-SA 등) 켜야 합니다.",
   "pack.email": "팩에 내 이메일 넣기 (누구나 볼 수 있음)",
   "pack.export": "내보내기…",
   "pack.close": "닫기",

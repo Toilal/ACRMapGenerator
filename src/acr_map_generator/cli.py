@@ -326,7 +326,8 @@ def main() -> None:
     p.add_argument(
         "--pass-on",
         action="store_true",
-        help="whoever gets it may give it to others, under the project's licence (default: for their own use)",
+        help="whoever gets it may give it to others, under the project's licence: for a stage made from another author's "
+        "CC BY-SA design (default: for their own use)",
     )
     p.add_argument("--key-backup", type=Path, metavar="FILE", help="save a backup of the author's key there too")
     p.set_defaults(func=cmd_pack)

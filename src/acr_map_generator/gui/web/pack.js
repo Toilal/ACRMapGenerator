@@ -24,7 +24,6 @@ pack.open = async function () {
   pack.job = null; // what an earlier export wrote is not this one's
   pack.off = new Set();
   $("pk-email").checked = false;
-  $("pk-pass-on").checked = pack.plan.pass_on;
   for (const r of document.getElementsByName("pk-access")) {
     r.checked = r.value === (pack.plan.supporter ? pack.plan.access : "free");
     r.onchange = () => pack.draw();
@@ -64,9 +63,6 @@ pack.draw = function () {
   $("pk-email-row").hidden = !p.email;
   $("pk-email").disabled = running;
   $("pk-access").disabled = running;
-  $("pk-pass-on").disabled = running;
-  $("pk-pass-on-row").hidden = !p.licence || p.licence === "Personal use only" || pack.access() !== "free";
-  $("pk-pass-on-text").textContent = t("pack.passOn", { licence: p.licence });
   $("pk-access").hidden = !p.supporter;
   $("pk-sealed").hidden = !p.supporter || pack.access() === "free";
   $("pk-progress").hidden = !running;
@@ -106,7 +102,7 @@ pack.export = async function () {
   if (!(await authorKey.ready())) return;
   let j;
   try {
-    j = await api("pack_export", pack.chosen(), $("pk-email").checked && !!pack.plan.email, pack.access(), pack.access() === "free" && $("pk-pass-on").checked);
+    j = await api("pack_export", pack.chosen(), $("pk-email").checked && !!pack.plan.email, pack.access(), pack.plan.pass_on);
   } catch (e) {
     return pack.fail(e);
   }

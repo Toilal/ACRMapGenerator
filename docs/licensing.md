@@ -104,8 +104,9 @@ It covers what the author made. The open data the stage is made from keeps its o
 share the stage elsewhere and in other ways. A stage made from another author's design needs their agreement: a design
 under CC BY-SA 4.0 may only be passed on under that licence.
 
-Every stage pack has this licence, also one for everyone, unless its author lets others pass it on at the export: then it
-has the project's. One that is only for those who support ACRMG always has it. The project's own licence is that of the
+Every stage pack has this licence, also one for everyone, unless its author lets others pass it on at the export
+(`acr-map-generator pack --pass-on`, kept for the next exports in the app): then it has the project's. A stage made from
+another author's design under CC BY-SA 4.0 needs that. One that is only for those who support ACRMG always has it. The project's own licence is that of the
 design, for whoever gets the project itself.
 
 ## Stage definitions (CC BY-SA 4.0)

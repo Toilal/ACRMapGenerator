@@ -7,8 +7,6 @@
   "pack.access.free": "Todos",
   "pack.access.supporter": "Solo quienes apoyan ACRMG con una donación",
   "pack.sealed": "Los tramos del archivo van cifrados: solo ACRMG Hub los abre, para esas personas. Su licencia es \"Personal use only\": nadie puede pasar a otros el pack ni los archivos del juego hechos con él. No es para un tramo hecho a partir del diseño de otro autor, salvo que esté de acuerdo.",
-  "pack.passOn": "Quien reciba el pack puede pasarlo a otros ({{licence}})",
-  "pack.passOn.title": "Sin esto, el pack es para su propio uso. Hace falta en un tramo hecho a partir del diseño de otro autor cuya licencia lo pida, como CC BY-SA.",
   "pack.email": "Poner mi correo en el pack, a la vista de todos",
   "pack.export": "Exportar…",
   "pack.close": "Cerrar",
