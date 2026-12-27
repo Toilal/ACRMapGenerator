@@ -1298,6 +1298,13 @@ class Session:
 
         return view(self._roadside_stage(key), drive or None)
 
+    def rally_scene(self, key: str, drive: str | None = None) -> dict:
+        """The stage's rally day as rally_view has it, for the 3D view: on the ground of the last build
+        (builds.rally_scene)."""
+        from .builds import rally_scene
+
+        return rally_scene(self._roadside_stage(key), drive or None)
+
     def set_rally(self, key: str, change: dict, drive: str | None = None) -> dict:
         """Set some of the stage's [rally] keys (core.rally.SETTINGS, and objects: the whole list as edited on the map,
         None: nothing placed) into its Terrain draft; the view after. drive: a variant's own items (objects only: the

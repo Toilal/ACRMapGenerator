@@ -272,6 +272,7 @@
   "map.v3.cannotShow": "No se puede mostrar: {{error}}",
   "map.v3.noneBuilt": "Aún no hay ningún tramo con Build hecho: haz Build de uno (Build all los hace todos).",
   "map.v3.older": "Este es el último Build: lo que hayas cambiado desde entonces se ve aquí cuando se haga Build del tramo otra vez (Build).",
+  "map.v3.older.rally": "Este es el último Build con los elementos de rally como están ahora: tus otros cambios se ven aquí cuando se haga Build del tramo otra vez (Build).",
   "map.v3.noIr": "Aún no hay Stage IR: haz Build del tramo (su último paso, stage_ir, lo crea).",
   "map.v3.loadingImagery": "Cargando la foto aérea{{what}}…",
   "map.v3.loadingTerrain": "Cargando el terreno{{what}}…",

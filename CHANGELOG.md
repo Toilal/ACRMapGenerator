@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **The 3D view of 3 · Props shows the rally items as they are now** (#420), saved or not, without a build: signs, tape,
+  barriers, vehicles and spectators stand on the last build's ground just as the next build will place them, and each
+  change, By rules and Ctrl+Z show at once. With a variant picked, its own items on its own road. They are still changed
+  on the map. 2 · Terrain's 3D view shows them too; the guardrails, trees and the ground are the last build's, as before.
+
+### Fixed
+
+- **The map's buttons lay over the 3D view** after going between 2 · Terrain and 3 · Props with 3D on, and a variant
+  picked there kept the road of the one before it.
+
 ## [0.13.0] - 2026-12-26
 
 ### Added
