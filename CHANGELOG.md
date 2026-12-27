@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Build writes the builder's level into the Stage IR** (#243), for the stage packs to come. The Stage IR of every stage made
+  before is out of date once: the next Build writes it again, without downloading anything.
+
 ## [0.13.0] - 2026-12-26
 
 ### Added

@@ -165,8 +165,9 @@ key it does not know.
 Names are not enough: two people may both make "Corsica SS1", and both stages must fit in one game.
 
 - **`uid`**: a random UUID (version 4, lowercase, with hyphens; a reader takes no other form), one for the location and
-  one for each stage. They are made at the first export, kept in the project and the stage file, and never change. A copy
-  of a project or of a stage gets new ones.
+  one for each stage. They are made at the first export, kept in the project (`share.json`, and `<stage>.share.json` beside
+  each stage file) and never change, also when the project or a stage is renamed. A copy of a project or of a stage gets
+  new ones, where ACRMG sees both.
 - **`revision`**: a whole number from 1, one for the pack and one for each stage. The export raises it when the content
   differs from the last export's. A published revision never changes: a fix is a new one.
 
@@ -306,9 +307,9 @@ checks the two files by the same rules; the pack's own files are checked by acrm
 
 A pack that cannot be installed properly is refused, with a reason a player can act on.
 
-The builder has a **level**, a whole number raised with each change of the Stage IR that matters to it. Build writes the
-level into `stage.json`; a Stage IR from before that is built again before its export. In `pack.json`, a stage's
-`builder` has:
+The builder has a **level**, a whole number raised with each change of the Stage IR that matters to it. Build writes it
+into `stage.json` (`builder`); a Stage IR from before that is built again before its export. In `stage.json` and in
+`pack.json`, a stage's `builder` has:
 
 - `made_for`: the level its Stage IR was made for;
 - `needs`: the lowest level that still builds it properly.
