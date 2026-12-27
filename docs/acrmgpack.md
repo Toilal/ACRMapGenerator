@@ -23,7 +23,7 @@ takes nothing from it. People see the revision as the version ("version 3"); in 
 
 ```
 pack.json                     what the pack is, and the hash of every other file
-pack.sig                      optional: the author's signature (see "Signature")
+pack.sig                      the author's signature (see "Signature")
 location/                     the location's own pictures, those it has: logo.png, plate.png, tile.png
 stages/<stage>/               a stage's Stage IR, one folder a stage
   stage.json
@@ -198,16 +198,24 @@ below are for.
 
 ## Signature
 
-Signing is optional, and a pack without a signature installs all the same. ACRMG signs at the export, with a private key
-that stays on the author's PC; acrmgHub checks the signature and shows the result.
+Every pack is signed by its author. ACRMG signs at the export, acrmgHub checks the signature before it installs, and a
+pack without one, or with a wrong one, is refused.
 
-- `pack.sig` holds the signature and the public key. It is over the exact bytes of `pack.json`, and so over the whole
-  pack, since the hash of every file is in there.
-- A signature shows that the same key signed two packs, not who a person is.
+- ACRMG makes the author's key at the first export and asks to save a backup of it. The **private key** stays on the
+  author's PC and in that backup: it is never sent anywhere, and never in a pack.
+- `pack.sig` (64 KB at most) holds the signature and the **public key**, so a pack is checked without a network
+  connection. The signature is over the exact bytes of `pack.json`, and so over the whole pack, since the hash of every
+  file is in there.
+- A signature shows that the same key signed two packs, not who a person is. When a new version of a location is signed
+  with another key than the one installed, acrmgHub says so and asks first.
 
-**Not settled yet:** the algorithm, what `pack.sig` looks like, and what happens when a key is lost or stolen. They are
-settled before the first ACRMG release that exports packs, which signs them too. A reader that does not know signatures
-yet accepts the entry (64 KB at most) and ignores it.
+An author can change to a new key. After a **loss**, the old public key is kept as a former one, and what it signed stays
+good. After a **theft**, it is marked as revoked where the author's packs are listed, with the author logged in there: the
+key alone is not enough for that. ACRMG can sign a finished pack again with the new key: only `pack.sig` changes, so the
+stages, their revisions and what is installed stay as they are.
+
+**Not settled yet:** the algorithm, what `pack.sig` looks like, and whether packs signed with a revoked key must be signed
+again. They are settled before the first ACRMG release that exports packs.
 
 ## Checks
 
@@ -216,10 +224,11 @@ pack, with the reason. It unpacks into a new temporary folder, moved into place 
 
 **The archive**
 
-- Entries are `pack.json`, optionally `pack.sig`, and exactly the files in `files`: none missing, none more, none twice.
+- Entries are `pack.json`, `pack.sig`, and exactly the files in `files`: none missing, none more, none twice.
   Each is in `location/` or in the folder of a stage in `stages`.
 - A path has the characters `A-Z a-z 0-9 _ - . /` only, no empty, `.` or `..` part, no part that ends in a dot, no
   Windows device name (`con`, `nul`, `com1`, ...), and 200 characters at most. No two paths differ only in case.
+- The signature is there and is right for this `pack.json`.
 - No links or other special entries.
 - An entry's name, method and sizes are the same in its local header and in the central directory, and no entry has a
   data descriptor: every reader sees the same pack.
