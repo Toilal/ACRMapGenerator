@@ -153,7 +153,7 @@ def _kept_scene(st, path: Path, drive: str | None) -> dict | None:
 
     def stamp(name: str) -> list | None:
         try:
-            s = (folder / name).stat()
+            s = os.stat(os.path.normpath(folder / name))  # without its "..": on Linux they need the folder there
         except OSError:
             return None  # not there: it may come
         return [s.st_size, s.st_mtime_ns]
