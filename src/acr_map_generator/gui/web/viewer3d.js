@@ -73,10 +73,14 @@ function init() {
   wirePivot(canvas);
   new ResizeObserver(resize).observe(v3.box);
   wireHud();
+  // what the page's own controls change (a box, a button, a key)
+  for (const e of ["pointerdown", "pointerup", "click", "input", "change", "keydown", "wheel"])
+    document.addEventListener(e, wake, { capture: true, passive: true });
   requestAnimationFrame(tick);
 }
 
 function resize() {
+  wake();
   const w = v3.box.clientWidth,
     h = v3.box.clientHeight;
   if (!w || !h) return;
@@ -88,6 +92,7 @@ function resize() {
 // the HUD's line: a key (map.json) and what goes in it, kept to draw it again in another language
 let statusShown = null;
 function status(key, opts) {
+  wake();
   statusShown = key ? [key, opts] : null;
   document.getElementById("v3-status").textContent = key ? t(key, opts) : "";
 }
@@ -99,6 +104,7 @@ async function show(keys, drive = null) {
   if (keys.length !== 1) drive = null;
   if (!v3.renderer) init();
   v3.visible = true;
+  wake();
   v3.box.hidden = false;
   resize();
   const id = keys.join("\n") + (drive ? `\n@${drive}` : "");
@@ -514,6 +520,7 @@ function groundColours(g, code, ng, cover, gates) {
 // the ground: the game's Ground look as plain colours, or the aerial imagery. Each stage starts as its own setting
 // (2 · Terrain); a button shows every stage the other way, until the view loads again
 function applyGround() {
+  wake();
   const native = v3.groundChoice ?? v3.groundOwn;
   document.querySelectorAll("#v3-ground button").forEach((b) => b.classList.toggle("on", (b.dataset.look === "native") === native));
   if (v3.root) v3.root.traverse((o) => {
@@ -665,6 +672,7 @@ async function addRoadside(rs, parent, loader) {
     }
   }
   if (day.children.length) document.getElementById("v3-rally").hidden = false;
+  wake();
 }
 
 // the trees and buildings the Stage IR places, as simple shapes (builds.ir_scenery): a conifer a cone, a broadleaf a
@@ -1198,6 +1206,7 @@ function ownCar() {
 // Cameras: the car seen from a replay camera, the lens zoomed on it as the game does (the car about the same size at any
 // distance, within the lens's ends). null: the view as it was before
 function tv(shot) {
+  wake();
   v3.tv = shot;
   if (shot || !v3.orbit) return;
   v3.camera.fov = v3.orbit.fov;
@@ -1261,6 +1270,7 @@ function placeCar(follow = true) {
 }
 // the bar, the timeline, the labels and the cards, where the car is
 function hud() {
+  wake();
   if (window.viewer3d.onMove) window.viewer3d.onMove(v3.drive.s - (v3.notes.shift || 0)); // the timeline follows
   document.getElementById("v3-pos").value = Math.round(v3.drive.s);
   const kmh = v3.drive.playing ? ` · ${Math.round(v3.drive.v * 3.6)} km/h` : "";
@@ -1479,6 +1489,7 @@ function setNotes(view) {
 }
 
 function applyNotes() {
+  wake();
   const N = v3.notes;
   if (N.group) {
     N.group.parent && N.group.parent.remove(N.group);
@@ -2037,6 +2048,62 @@ function here() {
   return { s, xz: [p.x, p.z], call: call ? call.c : null };
 }
 
+// Drawn only when something is new: the view or the car moved, or what changes the scene said so (wake); once a second
+// in any case, so nothing left unsaid stays unseen for long
+const AWAKE = 300; // ms each frame is drawn after wake, and the next one however late it comes
+const seen = { woken: false, until: 0, at: 0, view: "" }; // at, view: when the last frame was drawn, and from where
+const wake = () => {
+  seen.woken = true;
+  seen.until = performance.now() + AWAKE;
+};
+const viewNow = () => {
+  const c = v3.camera;
+  return [...c.position, ...c.quaternion, c.fov, c.aspect, v3.drive.s].map((x) => x.toFixed(5)).join();
+};
+
+// A graphics card that takes long for a frame draws fewer pixels while the view moves, and all of them once it rests.
+// By the time the card itself says it took (the frames a second also drop in a covered window); no such clock: always
+// whole
+const SHARES = [1, 0.75, 0.5]; // of the pixels of each side
+const SLOW = 22, // ms of a frame: one step down
+  QUICK = 16, // what one would take a step up, by its pixels: one step up
+  FRAMES = 6, // in a row, for a step: a card at rest takes long for its first ones
+  REST = 200; // ms without moving until it is drawn whole
+const card = { step: 0, drawn: 0, moved: -Infinity, slow: 0, quick: 0, clock: undefined, query: null };
+function drawShare(step) {
+  if (step === card.drawn) return;
+  card.drawn = step;
+  v3.renderer.setPixelRatio(window.devicePixelRatio * SHARES[step]); // empties the canvas: draw right after
+}
+// ms: what the card took for a frame drawn at the share of now
+function cardTook(ms) {
+  const { step } = card;
+  card.slow = step + 1 < SHARES.length && ms > SLOW ? card.slow + 1 : 0;
+  card.quick = step > 0 && ms * (SHARES[step - 1] / SHARES[step]) ** 2 < QUICK ? card.quick + 1 : 0;
+  if (card.slow < FRAMES && card.quick < FRAMES) return;
+  card.step += card.slow ? 1 : -1;
+  card.slow = card.quick = 0;
+}
+// draw(), and what it takes the card, known some frames later: one frame at a time
+function timed(draw) {
+  const gl = v3.renderer.getContext();
+  if (card.clock === undefined) card.clock = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+  if (!card.clock) return draw();
+  if (!card.query) {
+    card.query = gl.createQuery();
+    gl.beginQuery(card.clock.TIME_ELAPSED_EXT, card.query);
+    draw();
+    gl.endQuery(card.clock.TIME_ELAPSED_EXT);
+    return;
+  }
+  if (gl.getQueryParameter(card.query, gl.QUERY_RESULT_AVAILABLE)) {
+    if (!gl.getParameter(card.clock.GPU_DISJOINT_EXT)) cardTook(gl.getQueryParameter(card.query, gl.QUERY_RESULT) / 1e6);
+    gl.deleteQuery(card.query);
+    card.query = null;
+  }
+  draw();
+}
+
 function tick(t) {
   requestAnimationFrame(tick);
   const dt = Math.max(0, Math.min(0.1, (t - v3.last) / 1000)); // a frame's time can come before the last one
@@ -2068,6 +2135,19 @@ function tick(t) {
     v3.controls.update();
     drawCar();
   }
+  const now = viewNow();
+  if (now !== seen.view) card.moved = t;
+  const moving = t - card.moved < REST,
+    step = moving ? card.step : 0;
+  if (now === seen.view && step === card.drawn && !seen.woken && t > seen.until && t - seen.at < 1000) return;
+  seen.woken = false;
+  seen.view = now;
+  seen.at = t;
+  drawShare(step);
+  if (moving) timed(drawView);
+  else drawView(); // at rest the card runs slower: says nothing of how it moves
+}
+function drawView() {
   v3.renderer.render(v3.scene, v3.camera);
   if (v3.drive.on && MM.on && v3.line) drawMinimap();
 }
@@ -2113,6 +2193,7 @@ function edgesShown() {
   return typeof view === "undefined" || view.roadEdges !== false;
 }
 function applyEdges() {
+  wake();
   const box = document.querySelector("#v3-edges input");
   if (box) box.checked = edgesShown();
   if (v3.root) v3.root.traverse((o) => o.name === "edges" && (o.visible = edgesShown()));
@@ -2139,6 +2220,7 @@ function roadsideShown() {
   return boxShown("mapProps");
 }
 function applyRoadside() {
+  wake();
   const box = document.querySelector("#v3-roadside input");
   if (box) box.checked = roadsideShown();
   if (v3.root) v3.root.traverse((o) => o.name === "roadside" && (o.visible = roadsideShown()));
@@ -2149,6 +2231,7 @@ function rallyShown() {
   return boxShown("mapRally");
 }
 function applyRally() {
+  wake();
   const box = document.querySelector("#v3-rally input");
   if (box) box.checked = rallyShown();
   if (v3.root) v3.root.traverse((o) => o.name === "rally" && (o.visible = rallyShown()));
@@ -2159,6 +2242,7 @@ function sceneryShown() {
   return boxShown("mapScenery");
 }
 function applyScenery() {
+  wake();
   const box = document.querySelector("#v3-scenery input");
   if (box) box.checked = sceneryShown();
   if (v3.root) v3.root.traverse((o) => o.name === "scenery" && (o.visible = sceneryShown()));
@@ -2325,5 +2409,6 @@ window.viewer3d = {
   stale: () => (v3.key = null), // a build ended: the next show() loads the stage again
   space: () => (plays() ? togglePlay() : null),
   state: v3, // for checks
+  card, // for checks
   acr: { voices: ACR.voices, clips: acrClips }, // for checks
 };
