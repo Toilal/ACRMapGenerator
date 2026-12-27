@@ -134,6 +134,7 @@ src/acr_map_generator/
                    installed again),
                    jobs.py (InstallJob: the builder's scripts one after the other; a failed one says why, from the
                    builder's FAIL lines or its error: failure_reasons),
+                   lock.py (one install at a time, of this app or ACRMG Hub),
                    play.py (Test play: the session chosen, its pak made by builder/scripts/play-session.ps1 and linked
                    into ~mods only while the game opens), gamewatch.py (whether the game runs, holds a file open)
   job.py           Job, the background job BuildJob and InstallJob share (state, step, cancel, snapshot)
@@ -141,7 +142,8 @@ src/acr_map_generator/
                    shared by the CLI and the GUI; analyses and OSM roads cached per stage
   cli.py           command line
   gui/             desktop GUI (optional extra `gui`): app.py opens a pywebview window on web/index.html,
-                   api.py is what the page calls (plain data in and out, errors as {"error": ...});
+                   api.py is what the page calls (plain data in and out, errors as {"error": ...}), common.py its part
+                   that ACRMG Hub has too (the shared settings, the install job);
                    web/ is plain HTML/CSS/JS with Leaflet, three.js and i18next vendored in web/vendor/ (no build step);
                    its scripts share one global scope, loaded in index.html's order (app.js lists them);
                    handover.py gives a file opened while the app is open to that window (Windows, a named pipe);

@@ -2,7 +2,7 @@
   "pack.open": "Export a pack…",
   "pack.open.title": "The project's built stages in one file, for others to install and drive",
   "pack.heading": "Export a stage pack",
-  "pack.help": "One file (.acrmgpack) with the stages ticked, for others to install and drive with acrmgHub. They cannot open or change the stages in it.",
+  "pack.help": "One file (.acrmgpack) with the stages ticked, for others to install and drive with ACRMG Hub. They cannot open or change the stages in it.",
   "pack.email": "Put my email in the pack, for all to see",
   "pack.export": "Export…",
   "pack.close": "Close",

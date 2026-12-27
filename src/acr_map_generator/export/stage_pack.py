@@ -119,6 +119,7 @@ def _ir(path: str, mtime: int) -> dict:
         "splits": sum(t["type"] == "time" for t in d["timing"]),
         "pacenotes": corners,
         "line": _line(d["centreline"][a : b + 1], origin),
+        "to_stop": _to_stop(d, b, origin),
         "elevation": _elevation(at, [p[1] for p in d["centreline"][a : b + 1]]),
         "variants": d.get("variants") or [],
     }
@@ -148,6 +149,19 @@ def _line(points: list, origin: dict) -> list[list[float]]:
         tol *= 1.5
         out = thin(line, tol)
     return [[round(x, 6), round(y, 6)] for x, y in out]
+
+
+def _to_stop(d: dict, finish: int, origin: dict) -> list[list[float]] | None:
+    """The road from the finish gate to the stop (its trigger, export/stage_ir.py), whose place is the last point; None
+    for a stage without one."""
+    stop = next((t for t in d.get("triggers") or [] if str(t.get("name")).startswith("EndSequenceTrigger")), None)
+    if stop is None:
+        return None
+    gates = d["gates"]
+    road = [
+        d["centreline"][i] for i in range(finish, len(gates)) if i == finish or gates[i]["distance"] < stop["distance"]
+    ]
+    return _line([*road, stop["position"]], origin)
 
 
 def _elevation(at: list[float], z: list[float]) -> dict:
@@ -415,18 +429,21 @@ def _stage_entry(st: Stage, ir: Path) -> dict:
         "start": d["line"][0],
         "finish": d["line"][-1],
         "line": d["line"],
+        "to_stop": d["to_stop"],
         "elevation": d["elevation"],
         "variants": [],
         "open_data": credits.open_data(manifest.load(st.area).get("layers") or {}),
         "settings": _stage_settings(st),
     }
     for v in d["variants"]:
-        line = _ir_of(ir / v["file"])["line"]
+        of = _ir_of(ir / v["file"])
+        line, to_stop = of["line"], of["to_stop"]
         out["variants"].append(
             {k: v[k] for k in ("name", "label", "reverse", "length_m")}
             | {"start": line[0], "finish": line[-1], "line": line}
+            | ({"to_stop": to_stop} if to_stop else {})
         )
-    return {k: v for k, v in out.items() if v or k not in ("code", "difficulty")}
+    return {k: v for k, v in out.items() if v or k not in ("code", "difficulty", "to_stop")}
 
 
 def _content(*parts) -> str:

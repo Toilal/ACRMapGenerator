@@ -118,18 +118,23 @@ def menu_text(project: Path, attributions: list[str]) -> str:
     the project's description, who made it (as CREDITS.md: name, email, url), the tool, then the open data's credit
     (attributions: its stages' Stage IRs' sources.attribution), short and sorted, so the stages' order changes nothing
     (the full credit is in CREDITS.md). One paragraph: the game's box is not known to break lines."""
+    return info_text(read_project_meta(project).get("description") or "", [read_location_author(project)], attributions)
+
+
+def info_text(description: str, authors: list[dict], attributions: list[str]) -> str:
+    """menu_text's words, from what a project or a stage pack gives of them."""
 
     def sentence(s: str) -> str:
         s = " ".join(s.split())
         return s if not s or s[-1] in ".!?…" else s + "."
 
     parts = []
-    meta = read_project_meta(project)
-    if meta.get("description"):
-        parts.append(sentence(meta["description"]))
-    author = read_location_author(project)
-    if author.get("name"):
-        parts.append(sentence("Made by " + " — ".join(author[k] for k in ("name", "email", "url") if author.get(k))))
+    if description:
+        parts.append(sentence(description))
+    for author in authors:
+        if author.get("name"):
+            who = " — ".join(author[k] for k in ("name", "email", "url") if author.get(k))
+            parts.append(sentence("Made by " + who))
     parts.append(sentence(manifest.TOOL_CREDIT))
     data = sorted({s for s in (short_attribution(str(a)) for a in attributions if a) if s})
     if data:

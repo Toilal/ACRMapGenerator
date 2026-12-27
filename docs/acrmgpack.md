@@ -1,6 +1,6 @@
 # Stage pack format (`.acrmgpack`)
 
-> **Status: draft, version 1.** ACRMG writes it (`acr-map-generator pack <project>`); nothing reads it yet.
+> **Status: draft, version 1.** ACRMG writes it (`acr-map-generator pack <project>`) and ACRMG Hub (`acrmg-hub`) checks and installs it.
 
 A pack is one location with its stages in one file, to download, install and drive. It holds each stage's
 [Stage IR](stage-ir.md), who made it, the licences, and a hash of every file. There are no game files in it: the stages
@@ -13,7 +13,7 @@ are built on the player's PC with their own copy of the game (#243).
 - It is data. Nothing in it is ever run.
 - It installs without a network connection and without any site.
 
-**ACR Map Generator (ACRMG) writes packs; acrmgHub reads and installs them.** This page is the format's one reference,
+**ACR Map Generator (ACRMG) writes packs; ACRMG Hub reads and installs them.** This page is the format's one reference,
 for both and for any site that lists packs.
 
 ## The file
@@ -96,6 +96,7 @@ UTF-8 JSON, 8 MB at most. An example, shortened:
       "splits": 2,
       "start": [9.1712, 42.1650], "finish": [9.2051, 42.1934],
       "line": [[9.1712, 42.1650], [9.1720, 42.1661]],
+      "to_stop": [[9.2051, 42.1934], [9.2070, 42.1941]],
       "elevation": {"min_m": 561.0, "max_m": 910.0, "profile": [[0, 640.2], [21.2, 641.0]]},
       "variants": [
         {
@@ -142,8 +143,9 @@ UTF-8 JSON, 8 MB at most. An example, shortened:
 | `splits` | how many split times it has |
 | `start`, `finish` | `[lon, lat]`, WGS 84 |
 | `line` | the road from start to finish, `[lon, lat]`, 500 points at most |
+| `to_stop` | optional: the road from the finish to the stop, as `line`; its last point is the stop |
 | `elevation` | lowest and highest point, and the height along the road: `[metres from the start, metres above sea level]`, 500 points at most |
-| `variants` | the other ways to drive it, each with its own `start`, `finish` and `line`; `[]` without any |
+| `variants` | the other ways to drive it, each with its own `start`, `finish`, `line` and `to_stop`; `[]` without any |
 | `authors` | optional: its own, when they are not the pack's |
 | `open_data` | the open data it is made from, as in `CREDITS.md`: `attribution`, `title`, `used_for`, and `licence` and `url` where known |
 | `settings` | what its install needs that is not in the Stage IR |
@@ -182,12 +184,14 @@ Names are not enough: two people may both make "Corsica SS1", and both stages mu
   differs from the last export's. A published revision never changes: a fix is a new one.
 
 The game's internal names of an installed pack are the usual ones plus `x` and the first 8 digits of the uid:
-`AcrMgCorsicaSS8x5b0c3c0e`, in the location `AcrMgCorsicaxc1f0a5de`. The menu does not show them. Should two still be
-the same, the installer says so before it installs anything.
+`AcrMgCorsicaSS8x5b0c3c0e`, in the location `AcrMgCorsicaxc1f0a5de`. The menu does not show them. So a pack's
+location is listed beside one of the same name from a project of your own, or from another author. While both are in the game,
+the project's has "(dev)" after its name in the menu. The game does not show
+a pack's version: ACRMG Hub does. Should two ids still be the same, the installer says so before it installs anything.
 
 When a location is there already, the installer compares each stage by its uid:
 
-| The stage in the pack | acrmgHub |
+| The stage in the pack | ACRMG Hub |
 |---|---|
 | a higher revision | offers the update; only these stages are built again |
 | the same revision, same files | leaves it |
@@ -210,7 +214,7 @@ below are for.
 
 ## Signature
 
-Every pack is signed by its author. ACRMG signs at the export, acrmgHub checks the signature before it installs, and a
+Every pack is signed by its author. ACRMG signs at the export, ACRMG Hub checks the signature before it installs, and a
 pack without one, or with a wrong one, is refused.
 
 - ACRMG makes the author's key in Settings, or at the first export, with a password when the author gives one, and asks
@@ -222,7 +226,7 @@ pack without one, or with a wrong one, is refused.
   registering a key on a site, never counts as a pack's, nor the other way round.
 - A signature shows that the same key signed two packs. It shows neither who a person is nor who made the stages first:
   anyone can sign a pack again with a key of their own. When a new version of a location is signed with another key than
-  the one installed, acrmgHub says so and asks first.
+  the one installed, ACRMG Hub says so and asks first.
 
 An author can change to a new key, in ACRMG:
 
@@ -240,7 +244,7 @@ pack, ACRMG compares the two.
 A pack that is not listed anywhere can be signed again only in its file, which must then be passed on again. A listed
 pack's file is never changed: its hash would no longer be the listed one.
 
-For a listed pack, acrmgHub takes the site's signature over the one in the file. It refuses a pack whose only signature
+For a listed pack, ACRMG Hub takes the site's signature over the one in the file. It refuses a pack whose only signature
 is by a revoked key. Whether a key is revoked can only be known with a network connection: without one, the signature in
 the file counts.
 
@@ -262,7 +266,7 @@ reader does not know is refused as made with a newer app.
 
 ## Checks
 
-acrmgHub makes all of them, wherever a pack came from, before it uses anything of it. The first that fails refuses the
+ACRMG Hub makes all of them, wherever a pack came from, before it uses anything of it. The first that fails refuses the
 pack, with the reason. It unpacks into a new temporary folder, moved into place only once everything has passed.
 
 **The archive**
@@ -272,7 +276,9 @@ pack, with the reason. It unpacks into a new temporary folder, moved into place 
 - A path has the characters `A-Z a-z 0-9 _ - . /` only, no empty, `.` or `..` part, no part that ends in a dot, no
   Windows device name (`con`, `nul`, `com1`, ...), and 200 characters at most. No two paths differ only in case.
 - The signature is there and is right for this `pack.json`.
-- No links or other special entries.
+- No links or other special entries, no comments, and no extra fields but ZIP64's.
+- The entries follow one another from the first byte of the file, then the directory, then its end: nothing between,
+  before or after them.
 - An entry's name, method and sizes are the same in its local header and in the central directory, and no entry has a
   data descriptor: every reader sees the same pack.
 - An LZMA entry's dictionary is 64 MiB at most, read from its properties before unpacking: the entry decides how much
@@ -293,7 +299,7 @@ pack, with the reason. It unpacks into a new temporary folder, moved into place 
 |---|---|
 | `.json` | parses as UTF-8 JSON |
 | `.glb` | glTF 2.0 binary with its buffers inside: no `uri` |
-| `.dds` | DDS header; the size fits its width, height, format and mip levels |
+| `.dds` | BC1 (`DXT1`), the only format a Stage IR has; the size fits its width, height and mip levels |
 | `.png` | decodes; 8192 pixels a side at most |
 | `preview/logo.png`, `preview/tile.jpg` | PNG, JPEG; 1 MB and 2048 pixels a side at most. The only files in `preview/`, and the only `.jpg` |
 | `CREDITS.md` | UTF-8 text, 256 KB at most; every stage has one |
@@ -314,7 +320,10 @@ numbers, not an archive.
   only when they start with `https://` or `http://`.
 
 A site that lists packs needs only `pack.json`, `pack.sig`, the pictures of `preview/`, and the whole pack's hash and
-size, not the pack itself. It checks these files by the same rules, the pictures against their hashes in `pack.json`; the pack's own files are checked by acrmgHub, before it installs.
+size, not the pack itself. It checks these files by the same rules, the pictures against their hashes in `pack.json`; the pack's own files are checked by ACRMG Hub, before it installs.
+
+ACRMG Hub trusts such a site no more than a pack. What it says of a pack is checked as a `pack.json` is; the file must
+have the size and SHA-256 listed, and is then checked as any other. Links and redirects are followed over https only.
 
 ## Older and newer versions
 
@@ -327,9 +336,9 @@ into `stage.json` (`builder`); a Stage IR from before that is built again before
 - `made_for`: the level its Stage IR was made for;
 - `needs`: the lowest level that still builds it properly.
 
-| The pack | acrmgHub says |
+| The pack | ACRMG Hub says |
 |---|---|
-| `version` higher than it knows, or `needs` higher than its builder's level | made with a newer app: update acrmgHub |
+| `version` higher than it knows, or `needs` higher than its builder's level | made with a newer app: update ACRMG Hub |
 | `made_for` lower than the oldest level its builder still reads | made with an old app (which one): ask its author for a new version |
 
 Old packs are read for as long as possible: that oldest level is raised only when a change to the builder leaves no other
@@ -337,9 +346,16 @@ way. `version` goes up only for a change an older reader would get wrong; a new 
 
 ## Installing
 
-ACRMG installs the stages of your own projects, acrmgHub those of packs, and both do it through one shared install
+ACRMG installs the stages of your own projects, ACRMG Hub those of packs, and both do it through one shared install
 manager: one record of what is installed, one builder work folder, one file prefix (`zz_acrmg`). Installing from one app
 leaves the other's stages in the game. The record says where each stage came from, a project or a pack.
+Only one of them installs at a time: the other says so.
+
+When a pack changes the location itself (its name, logo, tile or text), the stages of it installed before get that too,
+without being built again.
+
+ACRMG Hub keeps the installed stages' files in a folder its user chooses, and with them the location's last `pack.json` and
+previews, to show what is in the game without the pack's file.
 
 ## Sizes
 

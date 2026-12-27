@@ -118,6 +118,19 @@ def test_the_pack_is_as_the_format_has_it(project, tmp_path):
     assert hashlib.sha256(open(r["path"], "rb").read()).hexdigest() == r["sha256"]
 
 
+def test_the_road_from_the_finish_to_the_stop(project, tmp_path):
+    ir = _ir("i", "n")
+    ir["centreline"] += [[50.0, 505.0, 0.0], [60.0, 506.0, 9.0], [70.0, 507.0, 0.0]]
+    ir["gates"] += [{"distance": d} for d in (50.0, 60.0, 70.0)]
+    ir["triggers"] = [{"name": "EndSequenceTriggerBox", "distance": 65.0, "position": [65.0, 506.5, 4.0]}]
+    build(project, "t", **{k: ir[k] for k in ("centreline", "gates", "triggers")})
+    with_stop, without = json.loads(_open(stage_pack.export(project, ["x_t", "x_t2"], tmp_path / "out"))["pack.json"])[
+        "stages"
+    ]
+    assert with_stop["to_stop"][0] == with_stop["finish"] and len(with_stop["to_stop"]) == 4
+    assert with_stop["to_stop"][-1][0] > with_stop["finish"][0] and "to_stop" not in without
+
+
 def test_the_authors_email_only_when_asked(project, tmp_path):
     for ask in (False, True):
         r = stage_pack.export(project, ["x_t"], tmp_path / str(ask), email=ask)

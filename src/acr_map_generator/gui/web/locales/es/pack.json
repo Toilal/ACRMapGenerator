@@ -2,7 +2,7 @@
   "pack.open": "Exportar un pack…",
   "pack.open.title": "Los tramos construidos del proyecto en un solo archivo, para que otros los instalen y conduzcan",
   "pack.heading": "Exportar un pack de tramos",
-  "pack.help": "Un archivo (.acrmgpack) con los tramos marcados, para que otros los instalen y conduzcan con acrmgHub. No pueden abrir ni cambiar los tramos que contiene.",
+  "pack.help": "Un archivo (.acrmgpack) con los tramos marcados, para que otros los instalen y conduzcan con ACRMG Hub. No pueden abrir ni cambiar los tramos que contiene.",
   "pack.email": "Poner mi correo en el pack, a la vista de todos",
   "pack.export": "Exportar…",
   "pack.close": "Cerrar",

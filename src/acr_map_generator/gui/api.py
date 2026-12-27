@@ -7,13 +7,13 @@ import base64
 import json
 import os
 import time
-import traceback
 from pathlib import Path
 
 from .. import logo_style, weather
 from ..core.stage import ADVANCED_RANGES, load_stage, stage_exists
 from ..core.surfaces import ROAD_AUTO, ROAD_LOOKS, SURFACES, looks_for
 from ..session import Session
+from .common import AppApi, _app_info, _language, _safe, _theme
 
 PROJECT_FILES = ("ACR Map Generator projects (*.acrmg)",)
 ROUTE_FILES = ("Route files (*.kml;*.kmz;*.gpx;*.geojson)",)  # imported as a new project
@@ -57,53 +57,6 @@ def gui_color(name: str) -> str:
     return GUI_CATEGORY_COLORS.get(s.category, "#2e7dff") if s else "#2e7dff"
 
 
-def _safe(fn):
-    def call(self, *args):
-        try:
-            return fn(self, *args)
-        except Exception as e:  # shown in the page; the traceback to the console and, short, to the app's Log
-            traceback.print_exc()
-            msg = e.args[0] if isinstance(e, KeyError) and e.args else str(e)
-            self._errors.extend(error_lines(fn.__name__, e))
-            return {"error": msg or type(e).__name__}
-
-    call.__name__ = fn.__name__
-    call.__doc__ = fn.__doc__
-    return call
-
-
-def error_lines(call: str, e: BaseException, frames: int = 4) -> list[str]:
-    """An error of a call from the page, for the app's Log (what a bug report pastes): the call, the last frames as
-    file name, line and function (no folders: the user's name stays out of a report), the error's type and message."""
-    tb = traceback.extract_tb(e.__traceback__)[-frames:]
-    where = [f"  at {Path(f.filename).name}:{f.lineno} {f.name}" for f in tb]
-    return [f"error in {call}: {type(e).__name__}: {e}", *where]
-
-
-def _app_info() -> dict:
-    """Name, version, summary, author (no email), repository and licence, from the package's metadata."""
-    from importlib import metadata
-
-    try:
-        md = metadata.metadata("acr-map-generator")
-        version = metadata.version("acr-map-generator")
-    except metadata.PackageNotFoundError:  # running from a source tree that is not installed
-        return {"name": "ACR Map Generator", "version": "", "repository": REPOSITORY}
-    urls = dict(u.split(", ", 1) for u in md.get_all("Project-URL") or [] if ", " in u)
-    author = md.get("Author") or (md.get("Author-email") or "").split("<")[0].strip()
-    return {
-        "name": "ACR Map Generator",
-        "version": version,
-        "summary": md.get("Summary", ""),
-        "author": author,
-        "repository": urls.get("Repository", REPOSITORY),
-        "license": md.get("License-Expression") or md.get("License", ""),
-    }
-
-
-REPOSITORY = "https://github.com/icq4ever/ACRMapGenerator"
-
-
 def _open_path(path: Path, folder: bool = False) -> dict:
     """A file the app wrote opened with the system's app for it, or with folder its folder shown (the file selected
     on Windows)."""
@@ -122,39 +75,12 @@ def _open_path(path: Path, folder: bool = False) -> dict:
     return {"path": str(path)}
 
 
-LOCALES = Path(__file__).parent / "web" / "locales"  # the app's text, a folder per language (gui/web/i18n.js)
-LANGUAGE_SETTING = "language"  # settings.json: the code of the app's language (English when not set)
-
-
-def languages() -> list[str]:
-    """The codes of the languages the app's text is in: a folder each in gui/web/locales, with its app.json."""
-    return sorted(p.parent.name for p in LOCALES.glob("*/app.json"))
-
-
-def _language() -> str:
-    """The app's language as chosen in Settings; English when none is chosen or the app no longer has it."""
-    from ..core import paths
-
-    code = paths.load_settings().get(LANGUAGE_SETTING)
-    return code if code in languages() else "en"
-
-
 WELCOME_SETTING = "welcome_seen"  # settings.json: the app's version whose welcome card was shown (Api.welcome)
-THEME_SETTING = "theme"  # settings.json: the app's colours, one of THEMES (the system's when not set)
-THEMES = ("system", "light", "dark")
 
 
-def _theme() -> str:
-    """The app's colours as chosen in Settings; the system's when none is chosen."""
-    from ..core import paths
-
-    theme = paths.load_settings().get(THEME_SETTING)
-    return theme if theme in THEMES else "system"
-
-
-class Api:
+class Api(AppApi):
     def __init__(self, initial_file: str | None = None):
-        self._window = None  # set by app.py; underscore: not exposed to the page
+        super().__init__()
         self._session: Session | None = None
         self._initial = initial_file
         self._job = None  # the running or last BuildJob
@@ -162,9 +88,7 @@ class Api:
         self._ask_natively = False  # the page did not answer it: the next close asks with the system's box
         self._pack = None  # the running or last builds.pack_job.PackJob (8 · Install, Export a pack)
         self._key_file: Path | None = None  # a key's backup chosen that asks for its password
-        self._install = None  # the running or last install.InstallJob (8 · Install)
         self._files = None  # the local file server (map overlays, 3D view, voices): _file_server()
-        self._errors = []  # list[str]: errors since the Log last read them, a project open or not (error_lines)
 
     def _opts(self, opts: dict | None) -> dict:
         opts = opts or {}
@@ -189,13 +113,6 @@ class Api:
             "language": _language(),  # the app's text in it (gui/web/i18n.js)
             "debug": os.environ.get("ACRMG_GUI_DEBUG") == "1",
         }
-
-    def open_url(self, url: str) -> None:
-        """A web link in the system browser (not in the app's window); http(s) only."""
-        import webbrowser
-
-        if str(url).startswith(("https://", "http://")):
-            webbrowser.open(url)
 
     @_safe
     def choose_file(self) -> str | None:
@@ -332,32 +249,6 @@ class Api:
         update.set_enabled(bool(on))
         return self.settings()
 
-    @_safe
-    def set_language(self, code: str) -> dict:
-        """Settings: the language of the app's text (one the app has a folder for, gui/web/locales/<code>/), kept
-        for the next start; the page changes to it at once itself (i18n.js setLanguage)."""
-        from ..core import paths
-
-        code = str(code)
-        if code not in languages():
-            raise ValueError(f"no such language: {code!r} (the app has {', '.join(languages())})")
-        s = paths.load_settings()
-        s[LANGUAGE_SETTING] = code
-        paths.save_settings(s)
-        return self.settings()
-
-    @_safe
-    def set_theme(self, theme: str) -> dict:
-        """Settings: the app's colours (THEMES), kept for the next start; the page changes to them itself (theme.js)."""
-        from ..core import paths
-
-        if theme not in THEMES:
-            raise ValueError(f"no such theme: {theme!r} ({', '.join(THEMES)})")
-        s = paths.load_settings()
-        s[THEME_SETTING] = theme
-        paths.save_settings(s)
-        return self.settings()
-
     def settings(self) -> dict:
         from ..core import paths, update
         from ..core import stage as stage_mod
@@ -371,85 +262,6 @@ class Api:
             "projects_dir": str(stage_mod.PROJECTS_DIR),
             **self._install_settings(),
         }
-
-    def _install_settings(self) -> dict:
-        """The game's folder and the builder's work folder (8 · Install), as chosen and as found."""
-        from .. import install
-        from ..core import paths
-
-        s = paths.load_settings()
-        game = install.game_dir()
-        work = install.work_dir()
-        return {
-            "acr_dir": str(game) if game else "",
-            "acr_dir_chosen": bool(s.get("acr_dir")),
-            "builder_work": str(work) if work else "",
-            "builder_work_problem": install.work_problem(work, game) or "",
-        }
-
-    @_safe
-    def choose_acr_dir(self) -> dict | None:
-        """The Assetto Corsa Rally folder, chosen by the user (the folder with acr/ in it)."""
-        import webview
-
-        from .. import install
-
-        game = install.game_dir()
-        chosen = self._window.create_file_dialog(webview.FileDialog.FOLDER, directory=str(game or Path.home()))
-        if not chosen:
-            return None
-        return self.set_acr_dir(chosen if isinstance(chosen, str) else chosen[0])
-
-    @_safe
-    def set_acr_dir(self, folder: str | None) -> dict:
-        """The game's folder (None: found in the Steam libraries again)."""
-        from ..codriver import BANK
-        from ..core import paths
-
-        s = paths.load_settings()
-        if folder:
-            if not (Path(folder) / BANK).exists():
-                raise ValueError(f"{folder} is not an Assetto Corsa Rally folder (no {BANK.parts[0]}/Content in it)")
-            s["acr_dir"] = str(Path(folder).resolve())
-        else:
-            s.pop("acr_dir", None)
-        paths.save_settings(s)
-        return self.settings()
-
-    @_safe
-    def choose_builder_work(self) -> dict | None:
-        """The builder's work folder, chosen by the user: on the game's drive."""
-        import webview
-
-        from .. import install
-
-        work, game = install.work_dir(), install.game_dir()
-        start = work.parent if work else Path(Path(game).resolve().anchor) if game else Path.home()
-        chosen = self._window.create_file_dialog(webview.FileDialog.FOLDER, directory=str(start))
-        if not chosen:
-            return None
-        return self.set_builder_work(chosen if isinstance(chosen, str) else chosen[0])
-
-    @_safe
-    def set_builder_work(self, folder: str | None) -> dict:
-        """The builder's work folder (None: none chosen). It must be on the game's drive (the builder hard-links the
-        game's files) and outside the app's folder. What is in the old one (tools, mappings, builds) stays there."""
-        from .. import install
-        from ..core import paths
-
-        if self._install and self._install.running:
-            raise RuntimeError("an install is running: change the folder once it is done")
-        s = paths.load_settings()
-        if folder:
-            work = Path(folder).resolve()
-            problem = install.work_problem(work, install.game_dir())
-            if problem:
-                raise ValueError(problem)
-            s["builder_work"] = str(work)
-        else:
-            s.pop("builder_work", None)
-        paths.save_settings(s)
-        return self.settings()
 
     @_safe
     def choose_work_dir(self) -> dict | None:
@@ -1847,31 +1659,8 @@ class Api:
         self._install = install.check_job(log=self._log()).start()
         return self._install.snapshot()
 
-    @_safe
-    def install_fix(self, what: str) -> dict:
-        """Make a missing piece the builder needs: "mappings" or "extract" (install.fix_job)."""
-        from .. import install
-
-        self._busy()
-        self._install = install.fix_job(what, log=self._log()).start()
-        return self._install.snapshot()
-
     def _log(self):
         return self._session.log.append if self._session else print
-
-    def game_running(self) -> bool:
-        """Whether the game is open: the page asks again and again while 8 · Install is shown."""
-        from .. import install
-
-        return install.game_running()
-
-    def install_status(self) -> dict | None:
-        return self._install.snapshot() if self._install else None
-
-    def install_cancel(self) -> None:
-        """Stop the install's step (the install into ~mods itself, once started, is let finish)."""
-        if self._install:
-            self._install.cancel()
 
     # --- Export a pack (8 · Install): the project's built stages in one signed file (export/stage_pack.py) ---
 
@@ -2327,12 +2116,6 @@ class Api:
         from .speech import stop
 
         stop()
-
-    def page_error(self, message: str) -> None:
-        """An error the page shows (a script's, or a call's it reports), printed to the console (where the GUI was
-        started) and kept for the app's Log."""
-        print(f"[page] {message}", flush=True)
-        self._errors.append(f"[page] {message}")
 
     @_safe
     def log(self) -> dict:
