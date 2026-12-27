@@ -204,8 +204,8 @@ that stays on the author's PC; acrmgHub checks the signature and shows the resul
 - A signature shows that the same key signed two packs, not who a person is.
 
 **Not settled yet:** the algorithm, what `pack.sig` looks like, and what happens when a key is lost or stolen. They are
-settled, and signing is in both apps, before packs are listed publicly. Until then no pack has a `pack.sig`; a reader
-from before then accepts the entry (64 KB at most) and ignores it.
+settled before the first ACRMG release that exports packs, which signs them too. A reader that does not know signatures
+yet accepts the entry (64 KB at most) and ignores it.
 
 ## Checks
 
