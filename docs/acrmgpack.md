@@ -35,9 +35,10 @@ stages/<stage>/               a stage's Stage IR, one folder a stage
   menu/art.png                the stage's own picture
 ```
 
-- `pack.json` is the first entry, at the very start of the file, so what a pack is can be shown after reading only its
-  start. Its local header has its sizes: no data descriptor.
-- `pack.json` and each `CREDITS.md` are compressed with Deflate, so any ZIP program opens them. The other files use
+- `pack.json` is the first entry, at the very start of the file, and `pack.sig` the second, right after it. So what a pack
+  is can be shown, and its signature checked, after reading only the start. Their local headers have their sizes: no data
+  descriptor.
+- `pack.json`, `pack.sig` and each `CREDITS.md` are compressed with Deflate, so any ZIP program opens them. The other files use
   LZMA (ZIP method 14), with a dictionary of 8 MiB. A reader takes Stored, Deflate and LZMA, and no other method.
 - ZIP64 is used where the size asks for it. No encryption, no split archives, no entries for folders.
 
@@ -205,8 +206,10 @@ pack without one, or with a wrong one, is refused.
   author's PC and in that backup: it is never sent anywhere, and never in a pack.
 - `pack.sig` (64 KB at most) holds the signature and the **public key**, so a pack is checked without a network
   connection. The signature is over the exact bytes of `pack.json`, and so over the whole pack, since the hash of every
-  file is in there.
-- A signature shows that the same key signed two packs, not who a person is. When a new version of a location is signed
+  file is in there. What is signed also names its purpose, a pack: a signature made for something else, such as
+  registering a key on a site, never counts as a pack's, nor the other way round.
+- A signature shows that the same key signed two packs. It shows neither who a person is nor who made the stages first:
+  anyone can sign a pack again with a key of their own. When a new version of a location is signed
   with another key than the one installed, acrmgHub says so and asks first.
 
 An author can change to a new key. After a **loss**, the old public key is kept as a former one, and what it signed stays
@@ -224,7 +227,7 @@ pack, with the reason. It unpacks into a new temporary folder, moved into place 
 
 **The archive**
 
-- Entries are `pack.json`, `pack.sig`, and exactly the files in `files`: none missing, none more, none twice.
+- Entries are `pack.json`, `pack.sig`, in that order, and exactly the files in `files`: none missing, none more, none twice.
   Each is in `location/` or in the folder of a stage in `stages`.
 - A path has the characters `A-Z a-z 0-9 _ - . /` only, no empty, `.` or `..` part, no part that ends in a dot, no
   Windows device name (`con`, `nul`, `com1`, ...), and 200 characters at most. No two paths differ only in case.
