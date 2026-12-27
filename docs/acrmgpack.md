@@ -1,6 +1,6 @@
 # Stage pack format (`.acrmgpack`)
 
-> **Status: draft, version 1.** Nothing reads or writes it yet.
+> **Status: draft, version 1.** ACRMG writes it (`acr-map-generator pack <project>`); nothing reads it yet.
 
 A pack is one location with its stages in one file, to download, install and drive. It holds each stage's
 [Stage IR](stage-ir.md), who made it, the licences, and a hash of every file. There are no game files in it: the stages
@@ -50,7 +50,8 @@ variant has pacenotes: one without is not exported. What differs from the Stage 
   are in the pack once, and the installer puts them in each stage's `menu/`. `stage.json`'s `menu` is not used.
 - Pictures from `local/` are private and never go in. The export says which ones it left out.
 - `CREDITS.md` is written again from the project as it is now, as Install does, with the author's email only when it is
-  ticked at the export (off by default): a pack is public.
+  ticked at the export (off by default): a pack is public. The app's version is in `pack.json` only, so that a new version
+  of the app does not make a new revision of every stage.
 
 Every other file is copied byte for byte.
 

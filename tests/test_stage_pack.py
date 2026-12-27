@@ -1,0 +1,260 @@
+"""Export of a stage pack (export/stage_pack.py, export/pack_zip.py; the format: docs/acrmgpack.md)."""
+
+import hashlib
+import io
+import json
+import shutil
+import struct
+import zipfile
+
+import pytest
+
+from acr_map_generator.core import ir_level, share, signing
+from acr_map_generator.core import stage as stage_mod
+from acr_map_generator.export import menu_images, pack_zip, stage_pack
+
+AUTHOR = {"name": "Someone", "email": "someone@example.org", "url": "https://example.org"}
+
+
+def _ir(ir_id, name, tokens=("corner",), variants=()):
+    n = 5
+    timing = [
+        {"type": t, "gate": g, "distance": 10.0 * g} for t, g in (("start", 1), ("time", 2), ("time", 3), ("finish", 4))
+    ]
+    return {
+        "schema": "acrxs/stage-ir",
+        "version": 2,
+        "builder": ir_level.written(),
+        "id": ir_id,
+        "name": name,
+        "location": {"id": "x", "name": "La Fauge", "country": "FR"},
+        "length_m": 30.0,
+        "coordinates": {"origin": {"crs": "EPSG:2154", "easting": 900000.0, "northing": 6400000.0}},
+        "centreline": [[10.0 * i, 500.0 + i, 0.0] for i in range(n)],
+        "gates": [{"distance": 10.0 * i} for i in range(n)],
+        "timing": timing,
+        "pacenotes": {"tokens": [{"kind": t} for t in tokens]},
+        "surface_mix": {"Tarmac": 100},
+        "difficulty": {"level": 7, "band": "Medium", "width_m": None, "corners_per_km": 9.1, "changes": 0},
+        "variants": list(variants),
+    }
+
+
+@pytest.fixture
+def project(example_location, tmp_path, monkeypatch):
+    """The project x with its stages t and t2 built (a small Stage IR each)."""
+    monkeypatch.setattr(menu_images, "LOCAL", tmp_path / "local")
+    folder = example_location()
+    p = folder.parent
+    other = p / "t2"
+    shutil.copytree(folder, other)
+    for f in list(other.iterdir()):
+        f.rename(f.with_name("t2" + f.name[1:]))
+    stage_mod.set_location_author(p, AUTHOR)
+    stage_mod.set_project_licence(p, "CC BY-SA 4.0")
+    for s in ("t", "t2"):
+        build(p, s)
+    return p
+
+
+def build(p, s, **changes):
+    from acr_map_generator.builds.view_cache import ir_paths
+
+    st = stage_mod.load_stage(f"x_{s}")
+    path = ir_paths(st)[0]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ir = {**_ir(path.parent.name, st.config.stage.name), **changes}
+    ir["location"]["country"] = st.config.location.country
+    path.write_text(json.dumps(ir), encoding="utf-8")
+    (path.parent / "collision.glb").write_bytes(b"glTF" + bytes(1000))
+    (path.parent / "roadside.geojson").write_text("{}", encoding="utf-8")
+    (path.parent / "CREDITS.md").write_text("old", encoding="utf-8")
+    (path.parent / "menu").mkdir(exist_ok=True)
+    (path.parent / "menu" / "logo.png").write_bytes(b"old")
+    return path
+
+
+def _open(r):
+    with zipfile.ZipFile(r["path"]) as z:
+        return {n: z.read(n) for n in z.namelist()}
+
+
+def test_the_pack_is_as_the_format_has_it(project, tmp_path):
+    (project / "logo.png").write_bytes(b"logo")
+    (project / "t" / "t.art.png").write_bytes(b"art")
+    r = stage_pack.export(project, ["x_t", "x_t2"], tmp_path / "out")
+    assert r["path"].endswith("x-v1.acrmgpack") and r["new_key"] and not r["same"] and not r["private"]
+    files = _open(r)
+    names = list(files)
+    assert names[:2] == ["pack.json", "pack.sig"] and names[2:] == sorted(names[2:])
+    assert set(names[2:]) == {
+        "location/logo.png",
+        "stages/t/CREDITS.md",
+        "stages/t/collision.glb",
+        "stages/t/menu/art.png",
+        "stages/t/stage.json",
+        "stages/t2/CREDITS.md",
+        "stages/t2/collision.glb",
+        "stages/t2/stage.json",
+    }
+    d = json.loads(files["pack.json"])
+    assert signing.check_pack(files["pack.sig"], files["pack.json"]) == signing.public_key()
+    assert {f["path"]: (f["size"], f["sha256"]) for f in d["files"]} == {
+        n: (len(b), hashlib.sha256(b).hexdigest()) for n, b in files.items() if n not in ("pack.json", "pack.sig")
+    }
+    assert (d["schema"], d["version"], d["revision"]) == ("acrmg/pack", 1, 1)
+    assert share.UID.fullmatch(d["location"]["uid"]) and d["location"]["settings"]["weather"] != "auto"
+    s = d["stages"][0]
+    assert (s["folder"], s["revision"], s["splits"], s["variants"]) == ("t", 1, 2, [])
+    assert s["builder"] == ir_level.written() and "width_m" not in s["difficulty"]
+    assert s["start"] == s["line"][0] and s["elevation"]["profile"] == [[0, 501], [10, 502], [20, 503], [30, 504]]
+    assert hashlib.sha256(open(r["path"], "rb").read()).hexdigest() == r["sha256"]
+
+
+def test_the_authors_email_only_when_asked(project, tmp_path):
+    for ask in (False, True):
+        r = stage_pack.export(project, ["x_t"], tmp_path / str(ask), email=ask)
+        files = _open(r)
+        for n in ("pack.json", "stages/t/CREDITS.md"):
+            assert (b"someone@example.org" in files[n]) is ask
+            assert b"Someone" in files[n]
+
+
+def test_private_pictures_stay_out_and_are_named(project, tmp_path):
+    local = tmp_path / "local" / "locations" / "x"
+    local.mkdir(parents=True)
+    for n in ("logo.png", "t.art.png"):
+        (local / n).write_bytes(b"private")
+    (project / "logo.png").write_bytes(b"own")
+    r = stage_pack.export(project, ["x_t"], tmp_path / "out")
+    assert sorted(r["private"]) == sorted(str(local / n) for n in ("logo.png", "t.art.png"))
+    files = _open(r)
+    assert files["location/logo.png"] == b"own" and "stages/t/menu/art.png" not in files
+
+
+def test_only_the_stage_changed_gets_a_new_revision(project, tmp_path):
+    ids, out = ["x_t", "x_t2"], tmp_path / "out"
+    first = stage_pack.export(project, ids, out)
+    again = stage_pack.export(project, ids, out)
+    assert again["same"] and again["sha256"] == first["sha256"] and not again["new_key"]
+    build(project, "t2", length_m=31.0)
+    r = stage_pack.export(project, ids, out)
+    assert r["path"].endswith("x-v2.acrmgpack") and [s["revision"] for s in r["stages"]] == [1, 2]
+    one, two = (json.loads(_open(x)["pack.json"]) for x in (first, r))
+    assert one["location"]["uid"] == two["location"]["uid"]
+    assert [s["uid"] for s in one["stages"]] == [s["uid"] for s in two["stages"]]
+
+
+def test_a_damaged_pack_there_is_written_again(project, tmp_path):
+    r = stage_pack.export(project, ["x_t"], tmp_path)
+    with open(r["path"], "r+b") as f:
+        f.seek(-400, io.SEEK_END)
+        f.write(b"\0" * 8)
+    again = stage_pack.export(project, ["x_t"], tmp_path)
+    assert not again["same"] and again["revision"] == 1 and len(_open(again)) == 5
+
+
+@pytest.mark.parametrize(
+    "changes, says",
+    [
+        ({"builder": None}, "once more"),
+        ({"pacenotes": {"tokens": []}}, "no pacenotes"),
+        ({"pacenotes": None}, "no pacenotes"),
+        ({"name": "Another"}, "another name"),
+        ({"variants": [{"name": "gone", "label": "Gone", "file": "variants/gone/stage.json"}]}, "variants changed"),
+        ({"gates": []}, "build the stage again"),
+    ],
+)
+def test_a_stage_that_cannot_go_in_says_why(project, tmp_path, changes, says):
+    build(project, "t", **changes)
+    rows = {s["id"]: s["problem"] for s in stage_pack.plan(project)["stages"]}
+    assert says in rows["x_t"] and rows["x_t2"] is None
+    with pytest.raises(stage_pack.PackError, match=says):
+        stage_pack.export(project, ["x_t"], tmp_path / "out")
+    assert not (tmp_path / "out").exists() and not signing.has_key()
+    stage_pack.export(project, ["x_t2"], tmp_path / "out")  # the other one can be shared meanwhile
+
+
+def test_a_stage_not_built_and_a_project_without_a_licence(project):
+    shutil.rmtree(project / "t" / "stage_ir")
+    assert "not built" in stage_pack.plan(project)["stages"][0]["problem"]
+    assert stage_pack.plan(project)["problem"] is None
+    stage_mod.set_project_licence(project, "")
+    assert "licence" in stage_pack.plan(project)["problem"]
+
+
+def test_a_strange_file_in_a_stage_ir_is_not_shared(project, tmp_path):
+    f = build(project, "t").with_name("notes.txt")
+    f.write_text("mine", encoding="utf-8")
+    assert "notes.txt" in stage_pack.plan(project)["stages"][0]["problem"]
+    with pytest.raises(stage_pack.PackError, match="notes.txt"):
+        stage_pack.export(project, ["x_t"], tmp_path / "out")
+
+
+def test_a_stop_leaves_no_pack_and_takes_no_revision(project, tmp_path):
+    def stop(done, total):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        stage_pack.export(project, ["x_t"], tmp_path / "out", progress=stop)
+    assert list((tmp_path / "out").iterdir()) == []
+    assert share.read(share.location_share(project))["revision"] == 0
+
+
+# --- the ZIP ---
+
+FILES = [("a.json", pack_zip.DEFLATE, b"{}" * 50), ("b/c.bin", pack_zip.LZMA, bytes(range(256)) * 90), ("d", 14, b"")]
+
+
+def _zip(entries, big=pack_zip._MAX32) -> bytes:
+    f = io.BytesIO()
+    pack_zip.write(f, entries, big=big)
+    return f.getvalue()
+
+
+@pytest.mark.parametrize("big", [pack_zip._MAX32, 60])  # 60: ZIP64, as past 4 GB
+def test_python_reads_the_zip(big):
+    b = _zip(FILES, big)
+    with zipfile.ZipFile(io.BytesIO(b)) as z:
+        assert [(i.filename, i.compress_type, z.read(i)) for i in z.infolist()] == FILES
+    assert (b"PK\x06\x06" in b) is (big == 60)
+
+
+def test_the_local_headers_have_what_the_directory_has():
+    b = _zip(FILES)
+    with zipfile.ZipFile(io.BytesIO(b)) as z:
+        for i in z.infolist():
+            sig, _, flags, method, _, _, crc, packed, size, n, extra = struct.unpack_from(
+                "<4s5H3L2H", b, i.header_offset
+            )
+            assert (sig, flags & 8, extra) == (b"PK\x03\x04", 0, 0)
+            assert (method, crc, packed, size) == (i.compress_type, i.CRC, i.compress_size, i.file_size)
+            if method == pack_zip.LZMA:
+                assert struct.unpack_from("<BBHBI", b, i.header_offset + 30 + n) == (9, 4, 5, 0x5D, 8 << 20)
+        assert z.infolist()[0].header_offset == 0
+    assert b == _zip(FILES)  # the same files, the same bytes
+
+
+def test_many_files_keep_their_order():
+    many = [(f"f{i:03}", pack_zip.LZMA, bytes([i % 256]) * (i * 7 % 5000)) for i in range(200)]
+    with zipfile.ZipFile(io.BytesIO(_zip(many))) as z:
+        assert [(n, z.read(n)) for n in z.namelist()] == [(n, b) for n, _, b in many]
+
+
+def test_the_pack_command(project, tmp_path, monkeypatch, capsys):
+    from acr_map_generator import cli
+
+    def run(*args):
+        monkeypatch.setattr("sys.argv", ["acr-map-generator", "pack", "x", *args])
+        cli.main()
+        return capsys.readouterr().out
+
+    build(project, "t2", builder=None)
+    out = run("--out", str(tmp_path / "out"))
+    assert "left out" in out and "once more" in out and "no backup" in out
+    assert (tmp_path / "out" / "x-v1.acrmgpack").is_file()
+    out = run("t", "--out", str(tmp_path / "out"), "--key-backup", str(tmp_path / "key.pem"))
+    assert "there already" in out and "no backup" not in out and signing.backed_up()
+    for bad, says in (("t9", "no stage t9"), ("t2", "once more")):
+        with pytest.raises(SystemExit, match=says):
+            run(bad)

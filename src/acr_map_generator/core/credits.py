@@ -36,9 +36,9 @@ def _author(stage: Stage, project: Path) -> dict:
     return {k: v for k, v in (("name", s.author), ("email", s.author_email), ("url", s.author_url)) if v}
 
 
-def _open_data(layers: dict) -> list[str]:
-    """One item per attribution (layers that share one are listed together): the attribution, the data and what it
-    is used for, the licence and its link."""
+def open_data(layers: dict) -> list[dict]:
+    """The open data of a stage, one item per attribution (layers that share one are listed together): {attribution,
+    title, used_for, licence?, url?}."""
     by: dict[str, dict] = {}
     for kind, layer in layers.items():
         attribution = layer.get("attribution")
@@ -52,12 +52,21 @@ def _open_data(layers: dict) -> list[str]:
         use = USES.get(kind, kind.replace("_", " "))
         if use not in e["uses"]:
             e["uses"].append(use)
+    return [
+        {"attribution": attribution, "title": ", ".join(sorted(e["titles"])), "used_for": e["uses"]}
+        | {k: e[k] for k in ("licence", "url") if e[k]}
+        for attribution, e in sorted(by.items())
+    ]
+
+
+def _open_data(layers: dict) -> list[str]:
+    """open_data as CREDITS.md lists it: the attribution, the data and what it is used for, the licence and its link."""
     out = []
-    for attribution, e in sorted(by.items()):
-        item = f"- **{attribution}**  \n  {', '.join(sorted(e['titles']))}: used for {', '.join(e['uses'])}."
-        if e["licence"] or e["url"]:
+    for e in open_data(layers):
+        item = f"- **{e['attribution']}**  \n  {e['title']}: used for {', '.join(e['used_for'])}."
+        if "licence" in e or "url" in e:
             item += "  \n  " + " ".join(
-                x for x in (f"Licence: {e['licence']}." if e["licence"] else "", e["url"] or "") if x
+                x for x in (f"Licence: {e['licence']}." if "licence" in e else "", e.get("url", "")) if x
             )
         out.append(item)
     return out
@@ -128,14 +137,17 @@ def menu_text(project: Path, attributions: list[str]) -> str:
     return " ".join(p for p in parts if p)
 
 
-def stage_credits(stage: Stage, files: str | None = None) -> str:
+def stage_credits(stage: Stage, files: str | None = None, pack: bool = False, email: bool = True) -> str:
     """The stage's CREDITS.md. files: the name pattern of the stage's files in the game (e.g. zz_acrmg_s_<id>_P.*),
-    named in "Sharing this stage"."""
+    named in "Sharing this stage". pack: as it goes in a stage pack, without the app's version (pack.json has it), so
+    that a new version of the app alone does not make a new revision of the stage. email: with the author's."""
     from .paths import app_version
 
     project = stage.path.parent.parent
     loc = stage.config.location
     author = _author(stage, project)
+    if not email:
+        author.pop("email", None)
     meta = read_project_meta(project)
     licence = read_project_licence(project)
     place = f"{loc.name} ({loc.country})" if loc.country else loc.name
@@ -149,7 +161,7 @@ def stage_credits(stage: Stage, files: str | None = None) -> str:
     lines.append("")
     if author:
         lines.append("- **Made by** " + " — ".join(author[k] for k in ("name", "email", "url") if author.get(k)))
-    version = app_version()
+    version = "" if pack else app_version()
     lines.append(f"- **Made with** ACR Map Generator{' ' + version if version else ''} — {manifest.TOOL_URL}")
 
     lines += [
