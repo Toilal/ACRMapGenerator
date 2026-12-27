@@ -25,7 +25,7 @@ foreach ($f in $files) {
     $loc = (Get-Content $f -Raw | ConvertFrom-Json).Location
     if (-not $loc.GenLogo -or $done[$loc.Row]) { continue }
     $done[$loc.Row] = $true
-    $name = $loc.Name.ToUpperInvariant()
+    $name = $(if ($loc.PlateName) { $loc.PlateName } else { $loc.Name }).ToUpperInvariant()   # fork extension: PlateName
     $style = if ($loc.LogoStyle) { [string]$loc.LogoStyle } else { $DefaultStyle }
     $bg = Join-Path $assets "banner-round-$style.png"
     if (-not (Test-Path $bg)) {

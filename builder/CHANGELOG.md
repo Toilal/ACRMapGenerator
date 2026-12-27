@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A spec's `Location.PlateName` (fork extension): the name drawn on the location's logo and rally plates, when the menu's
+  `Location.Name` has something more in it. Without it both are `Name`, as before.
+
 ### Fixed
 
 - `mods/stage/build.ps1 -ExtractOnly` returns before `surface-map-check` (fork extension): that map is of DR2's surfaces, and
