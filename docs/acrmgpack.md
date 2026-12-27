@@ -6,7 +6,8 @@ A pack is one location with its stages in one file, to download, install and dri
 [Stage IR](stage-ir.md), who made it, the licences, and a hash of every file. There are no game files in it: the stages
 are built on the player's PC with their own copy of the game (#243).
 
-- One pack is one location (a project, a rally) with its stages, and each stage with all its variants.
+- One pack is one location (a project, a rally) with the stages its author picks, and each stage with all its variants.
+  SS1 can be shared while SS2 is still being made.
 - It is for installing only. A stage cannot be opened or changed from it: for that, its author shares the design
   (Settings, Export this project).
 - It is data. Nothing in it is ever run.
@@ -40,8 +41,8 @@ stages/<stage>/               a stage's Stage IR, one folder a stage
   LZMA (ZIP method 14), with a dictionary of 8 MiB. A reader takes Stored, Deflate and LZMA, and no other method.
 - ZIP64 is used where the size asks for it. No encryption, no split archives, no entries for folders.
 
-The export takes every stage that has a Stage IR, and says which ones it left out. What differs from the Stage IR
-folders:
+The author picks the stages at the export: all those with a Stage IR, unless some are taken out. What differs from the
+Stage IR folders:
 
 - `roadside.geojson` is left out: it is for checking a stage on a map, and nothing reads it to install one.
 - The pictures are those 8 · Install would use at that moment, since a new picture needs no new Build. The location's
@@ -180,7 +181,7 @@ When a location is there already, the installer compares each stage by its uid:
 | the same revision, same files | leaves it |
 | the same revision, other files | warns: a revision does not change |
 | a lower revision | asks before going back |
-| not in the new pack any more | leaves it installed, and says so |
+| installed, but not in this pack | leaves it installed: the author may have exported only some stages |
 
 A pack with a known uid but other authors is said to be so, and asked about before anything is replaced.
 
