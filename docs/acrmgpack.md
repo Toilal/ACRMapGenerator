@@ -38,13 +38,12 @@ stages/<stage>/               a stage's Stage IR, one folder a stage
 - `pack.json` is the first entry, at the very start of the file, and `pack.sig` the second, right after it. So what a pack
   is can be shown, and its signature checked, after reading only the start. Their local headers have their sizes: no data
   descriptor.
-- `pack.json`, `pack.sig` and each `CREDITS.md` are compressed with Deflate, so any ZIP program opens them. The other files use
-  LZMA (ZIP method 14), with a dictionary of 8 MiB. A reader takes Stored, Deflate and LZMA, and no other method.
+- `pack.json`, `pack.sig` and each `CREDITS.md` are compressed with Deflate, so any ZIP program opens them. The other
+  files use LZMA (ZIP method 14), with a dictionary of 8 MiB. A reader takes Stored, Deflate and LZMA, and no other method.
 - ZIP64 is used where the size asks for it. No encryption, no split archives, no entries for folders.
 
 The author picks the stages at the export: all those with a Stage IR, unless some are taken out. Every stage and every
-variant has pacenotes: one without is not exported. What differs from the
-Stage IR folders:
+variant has pacenotes: one without is not exported. What differs from the Stage IR folders:
 
 - `roadside.geojson` is left out: it is for checking a stage on a map, and nothing reads it to install one.
 - The pictures are those 8 · Install would use at that moment, since a new picture needs no new Build. The location's
@@ -210,8 +209,8 @@ pack without one, or with a wrong one, is refused.
   file is in there. What is signed also names its purpose, a pack: a signature made for something else, such as
   registering a key on a site, never counts as a pack's, nor the other way round.
 - A signature shows that the same key signed two packs. It shows neither who a person is nor who made the stages first:
-  anyone can sign a pack again with a key of their own. When a new version of a location is signed
-  with another key than the one installed, acrmgHub says so and asks first.
+  anyone can sign a pack again with a key of their own. When a new version of a location is signed with another key than
+  the one installed, acrmgHub says so and asks first.
 
 An author can change to a new key, in ACRMG:
 
@@ -300,8 +299,8 @@ numbers, not an archive.
 - Text from a pack is shown as plain text, never as HTML, and never becomes part of a command line's code. Links open
   only when they start with `https://` or `http://`.
 
-A site that lists packs may have only a `pack.json` sent by the author. It checks that file by the same rules, and says
-that it has not seen the pack itself.
+A site that lists packs needs only `pack.json`, `pack.sig`, and the whole pack's hash and size, not the pack itself. It
+checks the two files by the same rules; the pack's own files are checked by acrmgHub, before it installs.
 
 ## Older and newer versions
 
