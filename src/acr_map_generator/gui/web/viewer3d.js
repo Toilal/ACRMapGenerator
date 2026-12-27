@@ -189,10 +189,10 @@ async function show(keys, drive = null) {
     try {
       const gl = await loader.loadAsync(sc.collision);
       if (run !== v3.loading) return;
-      gl.scene.traverse((o) => {
-        if (!o.isMesh) return;
+      for (const o of meshesOf(gl.scene)) {
         const g = o.geometry;
         const code = o.material && o.material.name; // the collision mesh's material: the surface code
+        ownVertices(g);
         g.computeVertexNormals();
         markCovered(g, groups[i].position, covered);
         if (tex) drapeUV(g, sc.ground.bounds_xz);
@@ -205,7 +205,8 @@ async function show(keys, drive = null) {
           o.userData.looks = { aerial, native: new THREE.MeshLambertMaterial({ vertexColors: true, ...stencil }), own: ng.enabled };
         }
         o.renderOrder = 0;
-      });
+        inPieces(o);
+      }
       groups[i].add(gl.scene);
       applyGround();
     } catch (e) {
@@ -225,8 +226,7 @@ async function show(keys, drive = null) {
     try {
       const gl = await loader.loadAsync(vista);
       if (run !== v3.loading) return;
-      gl.scene.traverse((o) => {
-        if (!o.isMesh) return;
+      for (const o of meshesOf(gl.scene)) {
         dropCovered(o.geometry, covered);
         o.geometry.computeVertexNormals();
         o.material = new THREE.MeshLambertMaterial({
@@ -239,7 +239,8 @@ async function show(keys, drive = null) {
           stencilZPass: THREE.KeepStencilOp,
         });
         o.renderOrder = 1; // after the corridors, so their stencil is there
-      });
+        inPieces(o);
+      }
       groups[0].add(gl.scene);
     } catch (_) {}
   }
@@ -280,6 +281,97 @@ function hide() {
   if (v3.drive.playing) setPlaying(false);
 }
 
+// a surface's mesh with its own vertices only: the file has one list for every surface, and each would go through (and
+// send to the graphics card) the normals, colours and texture places of them all
+function ownVertices(g) {
+  const p = g.attributes.position,
+    from = g.index;
+  const to = new Int32Array(p.count).fill(-1);
+  for (let i = 0; i < from.count; i++) to[from.getX(i)] = 0;
+  let n = 0;
+  for (let i = 0; i < p.count; i++) if (to[i] === 0) to[i] = n++;
+  const own = new Float32Array(3 * n);
+  for (let i = 0; i < p.count; i++) {
+    if (to[i] < 0) continue;
+    own[3 * to[i]] = p.getX(i);
+    own[3 * to[i] + 1] = p.getY(i);
+    own[3 * to[i] + 2] = p.getZ(i);
+  }
+  const index = new Uint32Array(from.count);
+  for (let i = 0; i < index.length; i++) index[i] = to[from.getX(i)];
+  g.setAttribute("position", new THREE.BufferAttribute(own, 3));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+}
+
+// The ground and the trees in square pieces: only those in view are drawn, and a ray (groundAt) looks only into those it
+// crosses, not through millions of triangles at each turn of the wheel
+const PIECE = 256; // m
+const FULL = 8000; // triangles in a piece, about, or more: a surface with few of them has larger pieces
+const meshesOf = (scene) => {
+  const out = [];
+  scene.traverse((o) => o.isMesh && out.push(o));
+  return out;
+};
+// a mesh's pieces in its place, all on its own vertices: each one draws its part of the triangles, sorted by piece
+function inPieces(mesh) {
+  const g = mesh.geometry,
+    p = g.attributes.position.array,
+    idx = g.index.array,
+    n = Math.floor(idx.length / 3);
+  if (!n) return;
+  const of = new Uint32Array(n); // each triangle's piece: its first corner's cell
+  let cells;
+  for (let size = PIECE; ; size *= 2) {
+    cells = new Map();
+    let last = null,
+      piece = 0;
+    for (let t = 0; t < n; t++) {
+      const c = 3 * idx[3 * t],
+        k = cellKey(p[c], p[c + 2], size);
+      if (k !== last) {
+        last = k;
+        piece = cells.get(k);
+        if (piece === undefined) cells.set(k, (piece = cells.size));
+      }
+      of[t] = piece;
+    }
+    if (n / cells.size >= FULL || size >= 8 * PIECE) break;
+  }
+  const count = new Uint32Array(cells.size);
+  for (let t = 0; t < n; t++) count[of[t]]++;
+  const start = new Uint32Array(cells.size);
+  for (let i = 1; i < start.length; i++) start[i] = start[i - 1] + count[i - 1];
+  const next = start.slice(),
+    sorted = new Uint32Array(3 * n);
+  const boxes = Array.from(count, () => [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
+  for (let t = 0; t < n; t++) {
+    const to = 3 * next[of[t]]++,
+      b = boxes[of[t]];
+    for (let j = 0; j < 3; j++) {
+      const v = (sorted[to + j] = idx[3 * t + j]);
+      for (let a = 0; a < 3; a++) {
+        const x = p[3 * v + a];
+        if (x < b[a]) b[a] = x;
+        if (x > b[a + 3]) b[a + 3] = x;
+      }
+    }
+  }
+  const index = new THREE.BufferAttribute(sorted, 1);
+  boxes.forEach((b, i) => {
+    const geo = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(g.attributes)) geo.setAttribute(name, a);
+    geo.setIndex(index);
+    geo.setDrawRange(3 * start[i], 3 * count[i]);
+    geo.boundingBox = new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5]));
+    geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());
+    const piece = new THREE.Mesh(geo, mesh.material);
+    piece.userData = mesh.userData;
+    piece.renderOrder = mesh.renderOrder;
+    mesh.parent.add(piece);
+  });
+  mesh.parent.remove(mesh);
+}
+
 // The distant terrain runs under the corridors too, coarser (16 m): where it passes above the corridor's terrain it
 // showed over a crest as a flat grey triangle. As the builder does in the game, its triangles over a corridor go:
 // the cells the corridor's triangles cover (their corners and centres) less those at its edge (a cell there is only
@@ -287,31 +379,33 @@ function hide() {
 // is dropped. Along the edge it stays (dropped, it left the sky showing there); the stencil keeps it out where the
 // corridor is drawn.
 const CELL = 8; // m
-const cellKey = (x, z) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+// a cell's key, a number: a stage has millions of points to look up. The cell beside it along x is ROW further, along z 1
+const ROW = 1e6;
+const cellKey = (x, z, size = CELL) => Math.floor(x / size) * ROW + Math.floor(z / size);
 function markCovered(g, offset, covered) {
-  const p = g.attributes.position,
-    idx = g.index;
-  const n = idx ? idx.count : p.count;
-  const at = (k) => (idx ? idx.getX(k) : k);
-  for (let t = 0; t + 2 < n; t += 3) {
+  const p = g.attributes.position.array,
+    idx = g.index.array;
+  let last = null; // the next point is most often in the same cell
+  const mark = (x, z) => {
+    const k = cellKey(x, z);
+    if (k !== last) covered.add((last = k));
+  };
+  for (let i = 0; i < p.length; i += 3) mark(p[i] + offset.x, p[i + 2] + offset.z); // each one a corner (ownVertices)
+  for (let t = 0; t + 2 < idx.length; t += 3) {
     let cx = 0,
       cz = 0;
     for (let j = 0; j < 3; j++) {
-      const x = p.getX(at(t + j)) + offset.x,
-        z = p.getZ(at(t + j)) + offset.z;
-      covered.add(cellKey(x, z));
-      cx += x / 3;
-      cz += z / 3;
+      cx += (p[3 * idx[t + j]] + offset.x) / 3;
+      cz += (p[3 * idx[t + j] + 2] + offset.z) / 3;
     }
-    covered.add(cellKey(cx, cz));
+    mark(cx, cz);
   }
 }
 function inner(covered) {
   const out = new Set();
   for (const k of covered) {
-    const [i, j] = k.split(",").map(Number);
     let all = true;
-    for (let di = -1; di <= 1 && all; di++) for (let dj = -1; dj <= 1 && all; dj++) all = covered.has(`${i + di},${j + dj}`);
+    for (let di = -1; di <= 1 && all; di++) for (let dj = -1; dj <= 1 && all; dj++) all = covered.has(k + di * ROW + dj);
     if (all) out.add(k);
   }
   return out;
@@ -356,22 +450,20 @@ async function loadCover(cover) {
 const GATE_CELL = 25;
 function nearestGate(gates) {
   const cells = new Map();
-  const key = (x, z) => `${Math.floor(x / GATE_CELL)},${Math.floor(z / GATE_CELL)}`;
   for (const [l, r, d] of gates) {
     const x = (l[0] + r[0]) / 2,
       z = (l[2] + r[2]) / 2,
-      k = key(x, z);
+      k = cellKey(x, z, GATE_CELL);
     if (!cells.has(k)) cells.set(k, []);
     cells.get(k).push([x, z, d]);
   }
   return (x, z) => {
-    const cx = Math.floor(x / GATE_CELL),
-      cz = Math.floor(z / GATE_CELL);
+    const c = cellKey(x, z, GATE_CELL);
     let best = Infinity,
       at = null;
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++)
-        for (const [gx, gz, d] of cells.get(`${cx + i},${cz + j}`) || []) {
+        for (const [gx, gz, d] of cells.get(c + i * ROW + j) || []) {
           const e = (gx - x) ** 2 + (gz - z) ** 2;
           if (e < best) (best = e), (at = d);
         }
@@ -576,8 +668,8 @@ async function addRoadside(rs, parent, loader) {
 }
 
 // the trees and buildings the Stage IR places, as simple shapes (builds.ir_scenery): a conifer a cone, a broadleaf a
-// round crown, each on a trunk, at the tree's measured size; a building a box as the IR places it. One instanced mesh per shape: thousands of trees
-// draw at once. Shown or hidden with the scenery toggle.
+// round crown, each on a trunk, at the tree's measured size; a building a box as the IR places it. One instanced mesh per shape and piece
+// of the ground: thousands of trees draw at once. Shown or hidden with the scenery toggle.
 const SCENERY_COLOURS = { conifer: 0x2f5a35, broadleaf: 0x5d8a3a, trunk: 0x6b4a2b, building: 0xd9d0c1 };
 function addScenery(sc, parent) {
   const trees = sc.scenery?.trees || [],
@@ -592,39 +684,43 @@ function addScenery(sc, parent) {
     p = new THREE.Vector3(),
     k = new THREE.Vector3();
   const up = (geo) => geo.translate(0, 0.5, 0); // unit shapes standing on y = 0
-  const many = (geo, colour, n) => {
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: colour }), n);
-    group.add(mesh);
-    return mesh;
+  // one shape at each of its places, put there (into m) by `place`: a mesh for each piece of the ground they stand on
+  const many = (geo, colour, items, place) => {
+    const material = new THREE.MeshLambertMaterial({ color: colour }),
+      pieces = new Map();
+    for (const it of items) {
+      const c = cellKey(it[0], it[2], 2 * PIECE); // three shapes to a wood: larger than the ground's
+      if (!pieces.has(c)) pieces.set(c, []);
+      pieces.get(c).push(it);
+    }
+    for (const its of pieces.values()) {
+      const mesh = new THREE.InstancedMesh(geo, material, its.length);
+      its.forEach((it, i) => {
+        place(it);
+        mesh.setMatrixAt(i, m);
+      });
+      group.add(mesh);
+    }
   };
-  const conifers = trees.filter((t) => t[5]),
-    broadleaves = trees.filter((t) => !t[5]);
-  const trunks = many(up(new THREE.CylinderGeometry(0.5, 0.5, 1, 6)), SCENERY_COLOURS.trunk, trees.length);
-  const cones = many(up(new THREE.ConeGeometry(1, 1, 8)), SCENERY_COLOURS.conifer, conifers.length);
-  const crowns = many(new THREE.IcosahedronGeometry(1, 1), SCENERY_COLOURS.broadleaf, broadleaves.length);
-  trees.forEach(([x, y, z, h, r], i) => {
+  q.identity(); // the trees'
+  many(up(new THREE.CylinderGeometry(0.5, 0.5, 1, 6)), SCENERY_COLOURS.trunk, trees, ([x, y, z, h, r]) => {
     // the trunk up to where the crown starts: a fifth of the height under a cone, under a round crown what it leaves
     const crownH = Math.min(2 * r, 0.8 * h);
-    m.compose(p.set(x, y, z), q.identity(), k.set(Math.max(0.2, h / 40), h - crownH * 0.9, Math.max(0.2, h / 40)));
-    trunks.setMatrixAt(i, m);
+    m.compose(p.set(x, y, z), q, k.set(Math.max(0.2, h / 40), h - crownH * 0.9, Math.max(0.2, h / 40)));
   });
-  conifers.forEach(([x, y, z, h, r], i) => {
-    m.compose(p.set(x, y + 0.2 * h, z), q.identity(), k.set(r, 0.8 * h, r));
-    cones.setMatrixAt(i, m);
+  const conifers = trees.filter((t) => t[5]),
+    broadleaves = trees.filter((t) => !t[5]);
+  many(up(new THREE.ConeGeometry(1, 1, 8)), SCENERY_COLOURS.conifer, conifers, ([x, y, z, h, r]) => {
+    m.compose(p.set(x, y + 0.2 * h, z), q, k.set(r, 0.8 * h, r));
   });
-  broadleaves.forEach(([x, y, z, h, r], i) => {
+  many(new THREE.IcosahedronGeometry(1, 1), SCENERY_COLOURS.broadleaf, broadleaves, ([x, y, z, h, r]) => {
     const ry = Math.min(r, 0.4 * h); // the crown's half height
-    m.compose(p.set(x, y + h - ry, z), q.identity(), k.set(r, ry, r));
-    crowns.setMatrixAt(i, m);
+    m.compose(p.set(x, y + h - ry, z), q, k.set(r, ry, r));
   });
-  if (blds.length) {
-    const boxes = many(up(new THREE.BoxGeometry(1, 1, 1)), SCENERY_COLOURS.building, blds.length);
-    const Y = new THREE.Vector3(0, 1, 0);
-    blds.forEach(([x, y, z, len, wid, angle, h], i) => {
-      m.compose(p.set(x, y, z), q.setFromAxisAngle(Y, angle), k.set(len, h, wid));
-      boxes.setMatrixAt(i, m);
-    });
-  }
+  const Y = new THREE.Vector3(0, 1, 0);
+  many(up(new THREE.BoxGeometry(1, 1, 1)), SCENERY_COLOURS.building, blds, ([x, y, z, len, wid, angle, h]) => {
+    m.compose(p.set(x, y, z), q.setFromAxisAngle(Y, angle), k.set(len, h, wid));
+  });
 }
 
 function placeCamera(scs, groups) {
