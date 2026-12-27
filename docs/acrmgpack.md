@@ -42,7 +42,8 @@ stages/<stage>/               a stage's Stage IR, one folder a stage
   LZMA (ZIP method 14), with a dictionary of 8 MiB. A reader takes Stored, Deflate and LZMA, and no other method.
 - ZIP64 is used where the size asks for it. No encryption, no split archives, no entries for folders.
 
-The author picks the stages at the export: all those with a Stage IR, unless some are taken out. What differs from the
+The author picks the stages at the export: all those with a Stage IR, unless some are taken out. Every stage and every
+variant has pacenotes: one without is not exported. What differs from the
 Stage IR folders:
 
 - `roadside.geojson` is left out: it is for checking a stage on a map, and nothing reads it to install one.
@@ -84,7 +85,6 @@ UTF-8 JSON, 8 MB at most. An example, shortened:
       "surface_mix": {"Tarmac": 100},
       "difficulty": {"level": 7, "band": "Medium", "width_m": 4.5, "corners_per_km": 9.1},
       "splits": 2,
-      "pacenotes": true,
       "start": [9.1712, 42.1650], "finish": [9.2051, 42.1934],
       "line": [[9.1712, 42.1650], [9.1720, 42.1661]],
       "elevation": {"min_m": 561.0, "max_m": 910.0, "profile": [[0, 640.2], [21.2, 641.0]]},
@@ -130,7 +130,7 @@ UTF-8 JSON, 8 MB at most. An example, shortened:
 | `id`, `name`, `code` | the stage's id, its name in the menu, and its code (`SS8`, optional) |
 | `builder` | which builders can build it ([below](#older-and-newer-versions)) |
 | `length_m`, `surface_mix`, `difficulty` | from `stage.json`; `difficulty` is optional |
-| `splits`, `pacenotes` | how many split times it has, and whether it has pacenotes |
+| `splits` | how many split times it has |
 | `start`, `finish` | `[lon, lat]`, WGS 84 |
 | `line` | the road from start to finish, `[lon, lat]`, 500 points at most |
 | `elevation` | lowest and highest point, and the height along the road: `[metres from the start, metres above sea level]`, 500 points at most |
@@ -296,6 +296,7 @@ numbers, not an archive.
   and is in the pack.
 - Each game asset named is a path under `/Game/` with no `..`.
 - Names of variants are lowercase letters, digits and `_`.
+- Each `stage.json`, a variant's too, has pacenotes: its `pacenotes.tokens` is not empty.
 - Text from a pack is shown as plain text, never as HTML, and never becomes part of a command line's code. Links open
   only when they start with `https://` or `http://`.
 
