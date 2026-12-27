@@ -109,7 +109,7 @@ What is yours and what the app makes again:
 | | | |
 |---|---|---|
 | `<location>.acrmg`, `<stage>/<stage>.route.geojson`, `<stage>/<stage>.toml`, `<stage>.pacenotes*.json`, images | what you make | small: keep it, share it |
-| `<stage>/stage_ir/` | the results | about 60 MB a stage; the build makes it again |
+| `<stage>/stage_ir/` | the results | about 100 to 300 MB a stage; the build makes it again |
 | `<stage>/build/`, `_cache/`, `.manifest.json` | the cache | hundreds of MB a stage; can be deleted, at the cost of downloading again (by hand for [Spain](data-sources.md#spain-files-downloaded-by-hand)) |
 | `zz_acrmg_*` in the builder work folder and the game's `Paks\~mods` | the stage mod | made from the Stage IR by Install, with the game's own assets |
 
