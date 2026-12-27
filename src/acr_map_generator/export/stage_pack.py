@@ -19,10 +19,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .. import logo_style, menu_pictures, weather
-from ..core import credits, ir_level, manifest, paths, share, signing
+from ..core import credits, ir_level, manifest, paths, sealing, share, signing
 from ..core.rally import marshals_on
 from ..core.stage import (
     LICENCES,
+    PERSONAL,
     Stage,
     load_stage,
     project_of,
@@ -59,6 +60,7 @@ PROBLEMS = {
     "renamed": "built under another name ({name}): build it again",
     "country": "built with another country: build it again",
     "variants": "its variants changed since it was built: build it again",
+    "no_site_key": "packs for those who support ACRMG cannot be made yet",
     "no_pacenotes": "it has no pacenotes",
     "variant_no_pacenotes": "its variant {variant} has no pacenotes",
     "no_author": "who made it is not set: give your name or a nickname (1 · Route, Location)",
@@ -235,7 +237,8 @@ def _authors(project: Path) -> dict:
 
 def plan(project: Path) -> dict:
     """What the export would find: {problem (of the project: nothing can be exported), author, email (whether the author
-    gave one), key (the author's key: fingerprint or None, and whether it is backed_up), licence, stages: [{id, folder, name, problem, stale (changed since its build), bytes (unpacked)}], revision (the last exported, 0: none), access (whom that one was for)}."""
+    gave one), key (the author's key: fingerprint or None, and whether it is backed_up), licence, stages: [{id, folder, name, problem, stale (changed since its build), bytes (unpacked)}], revision (the last exported, 0: none), access (whom that one was for), supporter (whether one can be made
+    for those who support ACRMG)}."""
     from ..install.stage_spec import ir_folder
 
     rows = []
@@ -265,6 +268,7 @@ def plan(project: Path) -> dict:
         "licence": read_project_meta(project).get("licence", ""),
         "stages": rows,
         "revision": rec["revision"] if rec else 0,
+        "supporter": bool(sealing.site_key()),
         "access": rec["access"] if rec and rec.get("access") in ACCESS else FREE,
     }
 
@@ -456,13 +460,17 @@ def _content(*parts) -> str:
 def _same_pack(path: Path, head: dict) -> bool:
     """Whether the file there is this very pack, whole and by the same author: exporting it again changes nothing, and
     its hash may be listed somewhere already."""
-    mine = {k: v for k, v in head.items() if k not in ("made_at", "made_with")}
+
+    def same(d: dict) -> dict:  # a sealed pack has another key each time: whom it is sealed for counts
+        return {k: v for k, v in d.items() if k not in ("made_at", "made_with", "sealed")} | {
+            "sealed": (d.get("sealed") or {}).get("to")
+        }
+
     try:
         with zipfile.ZipFile(path) as z:
             raw = z.read("pack.json")
-            theirs = {k: v for k, v in json.loads(raw).items() if k not in ("made_at", "made_with")}
             return (
-                theirs == json.loads(json.dumps(mine))
+                same(json.loads(raw)) == same(json.loads(json.dumps(head)))
                 and signing.check_pack(z.read("pack.sig"), raw) == signing.public_key()
                 and z.testzip() is None
             )
@@ -486,6 +494,8 @@ def export(
 
     if access not in ACCESS:
         raise ValueError(f"access {access!r}: one of {', '.join(ACCESS)}")
+    if access != FREE and not sealing.site_key():
+        raise PackError("no_site_key")
     project = Path(project)
     author = _authors(project)
     problem = _project_problem(project, author)
@@ -494,7 +504,8 @@ def export(
     chosen = [(sid, f) for sid, f in _stages(project) if sid in set(stage_ids)]
     if not chosen or len(chosen) != len(set(stage_ids)):
         raise PackError("no_stages")
-    location = read_location(project)
+    location, meta = read_location(project), read_project_meta(project)
+    licence_name = meta["licence"] if access == FREE else PERSONAL
     files: dict[str, Path | bytes] = {}
     pictures, private = _pictures(project, location)
     files.update(pictures)
@@ -508,7 +519,9 @@ def export(
             raise PackError(problem.code, st.config.stage.name, **problem.values)
         ir, base = ir_folder(st), f"stages/{f.stem}/"
         files.update({base + rel: p for rel, p in _ir_files(st, ir)})
-        files[base + credits.FILE] = credits.stage_credits(st, pack=True, email=email).encode("utf-8")
+        files[base + credits.FILE] = credits.stage_credits(st, pack=True, email=email, licence=licence_name).encode(
+            "utf-8"
+        )
         art, kept = _art(st)
         if art:
             files[f"{base}menu/art.png"] = art
@@ -527,8 +540,8 @@ def export(
         mine = [[x["path"][len(base) :], x["sha256"]] for x in listed if x["path"].startswith(base)]
         contents.append(_content({k: v for k, v in e.items() if k != "folder"}, mine))
         stages.append({"uid": rec["uid"], "revision": share.next_revision(rec, contents[-1]), **e})
-    meta, loc_rec = read_project_meta(project), share.ensure_location(project)
-    licence = {"name": meta["licence"]} | ({"url": LICENCES[meta["licence"]]} if meta["licence"] in LICENCES else {})
+    loc_rec = share.ensure_location(project)
+    licence = {"name": licence_name} | ({"url": LICENCES[licence_name]} if licence_name in LICENCES else {})
     place = {
         "uid": loc_rec["uid"],
         "id": location["id"],
@@ -557,15 +570,18 @@ def export(
         "stages": stages,
         "files": listed,
     }
+    new_key, key = signing.ensure_key(), None
+    if access != FREE:
+        key = sealing.new_key()
+        head["sealed"] = sealing.wrap(key, signing.public_key(), loc_rec["uid"])
     raw = json.dumps(head, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(raw) > MAX_JSON:
         raise PackError("many_stages")
-    new_key = signing.ensure_key()
 
     out = Path(folder) / f"{location['id']}-v{revision}{SUFFIX}"
     same = out.is_file() and _same_pack(out, head)
     if not same:
-        _write(out, raw, files, hashes, progress)
+        _write(out, raw, files, hashes, progress, key)
     # the pack is there: now its revisions are taken
     for (_, path, rec), c in zip(records, contents, strict=True):
         share.exported(path, rec, c)
@@ -601,8 +617,15 @@ def _check_sizes(hashes: dict[str, tuple[int, str]]) -> None:
         raise PackError("many_stages")
 
 
-def _write(out: Path, raw: bytes, files: dict, hashes: dict, progress: Callable[[int, int], None]) -> None:
-    """The pack, whole or not at all."""
+def is_sealed(path: str) -> bool:
+    """Whether a file is encrypted in a sealed pack: what a stage is built from, not its credits nor the pictures shown."""
+    return path.startswith("stages/") and not path.endswith("/" + credits.FILE)
+
+
+def _write(
+    out: Path, raw: bytes, files: dict, hashes: dict, progress: Callable[[int, int], None], key: bytes | None
+) -> None:
+    """The pack, whole or not at all. key: its stages sealed with it."""
     total = sum(s for s, _ in hashes.values())
     at = 0
 
@@ -616,13 +639,18 @@ def _write(out: Path, raw: bytes, files: dict, hashes: dict, progress: Callable[
         at += size if name in hashes else 0
         progress(at, total)
 
+    def seal(name: str, packed: bytes) -> bytes | None:
+        return sealing.seal(key, name, packed) if key and is_sealed(name) else None
+
     def entries():
         yield "pack.json", pack_zip.DEFLATE, raw
         yield "pack.sig", pack_zip.DEFLATE, signing.sign_pack(raw)
         for name in _order(files):
             yield (
                 name,
-                pack_zip.DEFLATE if name.endswith((credits.FILE, ".jpg", "preview/logo.png")) else pack_zip.LZMA,
+                pack_zip.DEFLATE
+                if name.endswith((credits.FILE, ".jpg", "preview/logo.png")) and not (key and is_sealed(name))
+                else pack_zip.LZMA,
                 files[name],
             )
 
@@ -630,7 +658,7 @@ def _write(out: Path, raw: bytes, files: dict, hashes: dict, progress: Callable[
     tmp = out.with_name(out.name + ".part")
     try:
         with open(tmp, "wb") as f:
-            pack_zip.write(f, entries(), check, done)
+            pack_zip.write(f, entries(), check, done, seal=seal)
         if tmp.stat().st_size > MAX_PACK:
             raise PackError("many_stages")
         tmp.replace(out)

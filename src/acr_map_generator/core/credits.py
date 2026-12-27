@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from . import manifest
-from .stage import LICENCES, Stage, read_location_author, read_project_licence, read_project_meta
+from .stage import LICENCES, PERSONAL, Stage, read_location_author, read_project_licence, read_project_meta
 
 FILE = "CREDITS.md"
 TERMS_URL = f"{manifest.TOOL_URL}/blob/main/TERMS.md"
@@ -142,10 +142,13 @@ def info_text(description: str, authors: list[dict], attributions: list[str]) ->
     return " ".join(p for p in parts if p)
 
 
-def stage_credits(stage: Stage, files: str | None = None, pack: bool = False, email: bool = True) -> str:
+def stage_credits(
+    stage: Stage, files: str | None = None, pack: bool = False, email: bool = True, licence: str | None = None
+) -> str:
     """The stage's CREDITS.md. files: the name pattern of the stage's files in the game (e.g. zz_acrmg_s_<id>_P.*),
     named in "Sharing this stage". pack: as it goes in a stage pack, without the app's version (pack.json has it), so
-    that a new version of the app alone does not make a new revision of the stage. email: with the author's."""
+    that a new version of the app alone does not make a new revision of the stage. email: with the author's. licence: in place of
+    the project's."""
     from .paths import app_version
 
     project = stage.path.parent.parent
@@ -154,7 +157,7 @@ def stage_credits(stage: Stage, files: str | None = None, pack: bool = False, em
     if not email:
         author.pop("email", None)
     meta = read_project_meta(project)
-    licence = read_project_licence(project)
+    licence = read_project_licence(project) if licence is None else licence
     place = f"{loc.name} ({loc.country})" if loc.country else loc.name
     lines = [
         f"# {stage.config.stage.name} ({stage.path.parent.name.upper()}) — {place}",
@@ -200,7 +203,9 @@ def stage_credits(stage: Stage, files: str | None = None, pack: bool = False, em
         '- Where you publish the stage, keep the credits above: the tool ("Made with ACR Map Generator" and its link),'
         " the open data and the stage's author.",
         "- In a video, a stream or pictures of the stage, write the tool and the open data above in the description.",
-        "- Free to share. Selling needs permission first.",
+        "- For your own use: install it and drive it. Do not pass on or upload the pack or the game files made from it."
+        if licence == PERSONAL
+        else "- Free to share. Selling needs permission first.",
         f"- Terms of use: {TERMS_URL}",
     ]
     return "\n".join(lines) + "\n"

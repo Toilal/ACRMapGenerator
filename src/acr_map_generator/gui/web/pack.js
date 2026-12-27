@@ -24,12 +24,17 @@ pack.open = async function () {
   pack.job = null; // what an earlier export wrote is not this one's
   pack.off = new Set();
   $("pk-email").checked = false;
-  for (const r of document.getElementsByName("pk-access")) r.checked = r.value === pack.plan.access;
+  for (const r of document.getElementsByName("pk-access")) {
+    r.checked = r.value === (pack.plan.supporter ? pack.plan.access : "free");
+    r.onchange = () => pack.draw();
+  }
   pack.draw();
   if (!$("pack-dialog").open) $("pack-dialog").showModal();
 };
 
 pack.chosen = () => pack.plan.stages.filter((s) => !s.problem && !pack.off.has(s.id)).map((s) => s.id);
+
+pack.access = () => document.querySelector("[name=pk-access]:checked").value;
 
 pack.draw = function () {
   const p = pack.plan;
@@ -58,6 +63,8 @@ pack.draw = function () {
   $("pk-email-row").hidden = !p.email;
   $("pk-email").disabled = running;
   $("pk-access").disabled = running;
+  $("pk-access").hidden = !p.supporter;
+  $("pk-sealed").hidden = !p.supporter || pack.access() === "free";
   $("pk-progress").hidden = !running;
   if (running) {
     const [done, total] = j.progress || [0, 0];
@@ -95,7 +102,7 @@ pack.export = async function () {
   if (!(await authorKey.ready())) return;
   let j;
   try {
-    j = await api("pack_export", pack.chosen(), $("pk-email").checked && !!pack.plan.email, document.querySelector("[name=pk-access]:checked").value);
+    j = await api("pack_export", pack.chosen(), $("pk-email").checked && !!pack.plan.email, pack.access());
   } catch (e) {
     return pack.fail(e);
   }

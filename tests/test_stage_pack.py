@@ -4,16 +4,19 @@ import base64
 import hashlib
 import io
 import json
+import lzma
 import re
 import shutil
 import struct
 import zipfile
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 from acr_map_generator import logo_style, menu_pictures
-from acr_map_generator.core import ir_level, share, signing
+from acr_map_generator.core import ir_level, sealing, share, signing
 from acr_map_generator.core import stage as stage_mod
+from acr_map_generator.core.stage import PERSONAL
 from acr_map_generator.export import menu_images, pack_zip, stage_pack
 
 AUTHOR = {"name": "Someone", "email": "someone@example.org", "url": "https://example.org"}
@@ -140,7 +143,16 @@ def test_the_authors_email_only_when_asked(project, tmp_path):
             assert b"Someone" in files[n]
 
 
-def test_whom_it_is_for_is_kept_for_the_next_export(project, tmp_path):
+@pytest.fixture
+def site(monkeypatch):
+    """The hub's site: its private key, with the public one known to the app."""
+    private = X25519PrivateKey.generate()
+    public = private.public_key().public_bytes_raw()
+    monkeypatch.setenv(sealing.VARIABLE, base64.b64encode(public).decode())
+    return private
+
+
+def test_whom_it_is_for_is_kept_for_the_next_export(project, tmp_path, site):
     def place(**kw):
         r = stage_pack.export(project, ["x_t"], tmp_path / "out", **kw)
         return r["revision"], json.loads(_open(r)["pack.json"])["location"].get("access")
@@ -152,6 +164,47 @@ def test_whom_it_is_for_is_kept_for_the_next_export(project, tmp_path):
     assert place() == (3, None) and stage_pack.plan(project)["access"] == "free"
     with pytest.raises(ValueError, match="one of free, supporter"):
         place(access="other")
+
+
+def test_no_pack_for_supporters_before_the_site_has_a_key(project, tmp_path, monkeypatch):
+    monkeypatch.delenv(sealing.VARIABLE, raising=False)
+    monkeypatch.setattr(sealing, "SITE_KEY", "")
+    assert stage_pack.plan(project)["supporter"] is False
+    with pytest.raises(stage_pack.PackError, match="cannot be made yet"):
+        stage_pack.export(project, ["x_t"], tmp_path, access="supporter")
+    assert not list(tmp_path.glob("*.acrmgpack*"))
+
+
+def test_a_pack_for_supporters_is_opened_by_the_site_alone(project, tmp_path, site):
+    plain = _open(stage_pack.export(project, ["x_t"], tmp_path / "free"))
+    r = stage_pack.export(project, ["x_t"], tmp_path / "out", access="supporter")
+    files = _open(r)
+    d = json.loads(files["pack.json"])
+    assert d["licence"]["name"] == PERSONAL
+    assert PERSONAL.encode() in files["stages/t/CREDITS.md"] and b"Free to share" not in files["stages/t/CREDITS.md"]
+    uid, public = d["location"]["uid"], signing.public_key()
+    key = sealing.unwrap(d["sealed"], site, public, uid)
+    opened = 0
+    for f in d["files"]:
+        raw = files[f["path"]]
+        if stage_pack.is_sealed(f["path"]):
+            assert hashlib.sha256(raw).hexdigest() != f["sha256"] and plain[f["path"]] not in raw
+            packed = sealing.unseal(key, f["path"], raw)
+            data = lzma.decompress(
+                packed[9:], lzma.FORMAT_RAW, filters=[{"id": lzma.FILTER_LZMA1, "dict_size": 8 << 20}]
+            )
+            assert data == plain[f["path"]]
+            raw, opened = data, opened + 1
+            with pytest.raises(sealing.SealError):  # bound to its path
+                sealing.unseal(key, "stages/t/other.json", files[f["path"]])
+        assert (len(raw), hashlib.sha256(raw).hexdigest()) == (f["size"], f["sha256"])
+    assert opened
+    other = base64.b64encode(b"\1" * 32).decode()
+    for wrong in ((X25519PrivateKey.generate(), public, uid), (site, other, uid), (site, public, uid[:-1] + "x")):
+        with pytest.raises(sealing.SealError):
+            sealing.unwrap(d["sealed"], *wrong)
+    again = stage_pack.export(project, ["x_t"], tmp_path / "out", access="supporter")
+    assert again["same"] and again["sha256"] == r["sha256"]
 
 
 def test_private_pictures_stay_out_and_are_named(project, tmp_path):

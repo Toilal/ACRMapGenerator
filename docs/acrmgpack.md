@@ -11,7 +11,7 @@ are built on the player's PC with their own copy of the game (#243).
 - It is for installing only. A stage cannot be opened or changed from it: for that, its author shares the design
   (Settings, Export this project).
 - It is data. Nothing in it is ever run.
-- It installs without a network connection and without any site.
+- It installs without a network connection and without any site, unless it is [sealed](#sealed-packs).
 
 **ACR Map Generator (ACRMG) writes packs; ACRMG Hub reads and installs them.** This page is the format's one reference,
 for both and for any site that lists packs.
@@ -42,7 +42,7 @@ stages/<stage>/               a stage's Stage IR, one folder a stage
 - The pictures in `preview/` come right after `pack.sig`, for the same reason.
 - `pack.json`, `pack.sig`, `preview/` and each `CREDITS.md` are compressed with Deflate, so any ZIP program opens them. The other
   files use LZMA (ZIP method 14), with a dictionary of 8 MiB. A reader takes Stored, Deflate and LZMA, and no other method.
-- ZIP64 is used where the size asks for it. No encryption, no split archives, no entries for folders.
+- ZIP64 is used where the size asks for it. No ZIP encryption (a [sealed pack](#sealed-packs) has its own), no split archives, no entries for folders.
 
 The author picks the stages at the export: all those with a Stage IR, unless some are taken out. Every stage and every
 variant has pacenotes: one without is not exported. What differs from the Stage IR folders:
@@ -269,6 +269,29 @@ The signature is Ed25519 (RFC 8032) over the ASCII text `acrmg-pack-v1`, one lin
 `pack.json` as they are in the pack. Base64 is the standard alphabet with padding. An `algorithm` or a `version` the
 reader does not know is refused as made with a newer app.
 
+## Sealed packs
+
+A location for `supporter` is sealed: whoever finds the file can see what it is, but only ACRMG Hub can install it, once the
+hub's site says it is for them. A pack for everyone never is.
+
+- Sealed are the files in `stages/`, but each `CREDITS.md`. `pack.json`, `pack.sig`, `preview/`, `location/` and the
+  credits can be read as in any pack.
+- One random 32-byte key a pack, made at each export. A sealed file is compressed as a ZIP's LZMA entry is, encrypted
+  with AES-256-GCM, its path as the additional data, and stored (ZIP method 0) as the 12-byte nonce, then the ciphertext
+  with its tag. In `files`, `size` and `sha256` are those of the plain file, so they are checked after opening it.
+- `pack.json` has the key in `sealed`, encrypted for the site:
+
+| Field | Meaning |
+|---|---|
+| `to` | which key of the site's: the first 16 hex digits of the SHA-256 of its public key (X25519, 32 bytes) |
+| `key` | base64 of the key encrypted with HPKE (RFC 9180, base mode, single shot): DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM; the encapsulated key, then the ciphertext. No additional data; `info` is `acrmg-pack-seal-v1` and a line feed, the author's public key (32 bytes, the one in the file's `pack.sig`), and the location's `uid` |
+
+  So the key of one pack is worth nothing in another author's or for another location.
+- The licence of a sealed pack is [Personal use only](licensing.md#personal-use-only), whatever the project's is.
+- The site gives the key of a location that has become free to everyone. One for everyone cannot be sealed afterwards
+  without a new export.
+- It protects the file, not what is installed from it: the game reads its files in the clear.
+
 ## Checks
 
 ACRMG Hub makes all of them, wherever a pack came from, before it uses anything of it. The first that fails refuses the
@@ -288,6 +311,7 @@ pack, with the reason. It unpacks into a new temporary folder, moved into place 
   data descriptor: every reader sees the same pack.
 - An LZMA entry's dictionary is 64 MiB at most, read from its properties before unpacking: the entry decides how much
   memory unpacking takes, and Python's `zipfile` sets no limit.
+- In a sealed pack, every file that is to be sealed is stored, and opens with the pack's key.
 - The sizes are counted while unpacking, not taken from the ZIP's headers. There must be room on the disk first.
 
 | Limit | |

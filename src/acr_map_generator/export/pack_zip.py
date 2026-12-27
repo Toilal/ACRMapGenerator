@@ -14,12 +14,12 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-DEFLATE, LZMA = 8, 14
+STORED, DEFLATE, LZMA = 0, 8, 14
 DICT = 8 << 20  # bytes of the LZMA dictionary
 WORKERS = 6  # each needs about 100 MB, and the file it is at
 _DATE = (1 << 5) | 1  # 1980-01-01, the first a ZIP can have
-_VERSION = {DEFLATE: 20, LZMA: 63}
-_FLAGS = {DEFLATE: 0, LZMA: 2}  # LZMA: with an end mark
+_VERSION = {STORED: 20, DEFLATE: 20, LZMA: 63}
+_FLAGS = {STORED: 0, DEFLATE: 0, LZMA: 2}  # LZMA: with an end mark
 _MAX32, _MAX16 = 0xFFFFFFFF, 0xFFFF
 
 
@@ -73,14 +73,20 @@ def write(
     check: Callable[[str, bytes], None] = lambda name, data: None,
     done: Callable[[str, int], None] = lambda name, size: None,
     big: int = _MAX32,
+    seal: Callable[[str, bytes], bytes | None] = lambda name, packed: None,
 ) -> None:
     """Write (name, method, its file or bytes) in this order to the open file f. check(name, data) sees each file as it
-    is read (in a thread; it may raise), done(name, size) is called after each is written (here; it may raise)."""
+    is read (in a thread; it may raise), done(name, size) is called after each is written (here; it may raise).
+    seal(name, its compressed bytes): those to store in their place, None for a file left as it is."""
 
     def make(name: str, method: int, src: Path | bytes):
         data = src if isinstance(src, bytes) else src.read_bytes()
         check(name, data)
-        return name, method, zlib.crc32(data), len(data), compress(data, method)
+        packed = compress(data, method)
+        sealed = seal(name, packed)
+        if sealed is not None:
+            return (name, STORED, zlib.crc32(sealed), len(sealed), sealed), len(data)
+        return (name, method, zlib.crc32(data), len(data), packed), len(data)
 
     z = PackZip(f, big)
     todo = iter(entries)
@@ -92,9 +98,9 @@ def write(
                     running.append(pool.submit(make, *e))
                 if not running:
                     break
-                r = running.popleft().result()
-                z.add(*r)
-                done(r[0], r[3])
+                entry, size = running.popleft().result()
+                z.add(*entry)
+                done(entry[0], size)
         except BaseException:
             for t in running:
                 t.cancel()

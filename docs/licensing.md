@@ -91,8 +91,20 @@ once) but with the date the data was obtained where the licence asks for it (Est
 ## The stage design's licence
 
 A project names the licence of its stage design (its routes, stage files and placements) in its project file,
-`[project] licence`: `CC BY-SA 4.0`, `CC BY 4.0`, `CC0 1.0` or none (the Location panel, Licence of the design).
+`[project] licence`: `CC BY-SA 4.0`, `CC BY 4.0`, `CC0 1.0`, `Personal use only` or none (the Location panel, Licence of the design).
 A new project starts with **CC BY-SA 4.0**, as the examples are; `CREDITS.md` names it.
+
+### Personal use only
+
+You may install the stage and drive it, keep a backup for yourself, and publish videos, streams and pictures of it with
+its credit ([TERMS.md](../TERMS.md)). You may not give the stage pack, what is in it, or the game files made from it
+(`.pak`, `.ucas`, `.utoc`) to others, nor upload them anywhere. You may link to where its author shares it.
+
+It covers what the author made. The open data the stage is made from keeps its own licence, for everyone. The author may
+share the stage elsewhere and in other ways. A stage made from another author's design needs their agreement: a design
+under CC BY-SA 4.0 may only be passed on under that licence.
+
+Every pack that is only for those who support ACRMG has this licence, whatever its project names.
 
 ## Stage definitions (CC BY-SA 4.0)
 
