@@ -212,13 +212,21 @@ pack without one, or with a wrong one, is refused.
   anyone can sign a pack again with a key of their own. When a new version of a location is signed
   with another key than the one installed, acrmgHub says so and asks first.
 
-An author can change to a new key. After a **loss**, the old public key is kept as a former one, and what it signed stays
-good. After a **theft**, it is marked as revoked where the author's packs are listed, with the author logged in there: the
-key alone is not enough for that. ACRMG can sign a finished pack again with the new key: only `pack.sig` changes, so the
-stages, their revisions and what is installed stay as they are.
+An author can change to a new key, in ACRMG:
 
-**Not settled yet:** the algorithm, what `pack.sig` looks like, and whether packs signed with a revoked key must be signed
-again. They are settled before the first ACRMG release that exports packs.
+- **After a loss**, the old public key is kept as a former one on the site that lists the packs, and what it signed stays
+  good.
+- **After a theft**, it is marked as revoked there, with the author logged in: the key alone is not enough for that. The
+  author's listed packs must then be signed again. ACRMG does it for all of them in the same step, from their
+  `pack.json`, and sends the site only the new signatures: the pack files stay where they are, unchanged, and so do the
+  stages, their revisions and what is installed.
+
+For a listed pack, acrmgHub takes the site's signature over the one in the file. It refuses a pack whose only signature
+is by a revoked key. Whether a key is revoked can only be known with a network connection: without one, the signature in
+the file counts.
+
+**Not settled yet:** the algorithm and what `pack.sig` looks like. They are settled before the first ACRMG release that
+exports packs.
 
 ## Checks
 
