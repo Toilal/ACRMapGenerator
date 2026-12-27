@@ -24,6 +24,7 @@ takes nothing from it. People see the revision as the version ("version 3"); in 
 ```
 pack.json                     what the pack is, and the hash of every other file
 pack.sig                      the author's signature (see "Signature")
+preview/                      what a list of packs shows: logo.png, tile.jpg
 location/                     the location's own pictures, those it has: logo.png, plate.png, tile.png
 stages/<stage>/               a stage's Stage IR, one folder a stage
   stage.json
@@ -38,7 +39,8 @@ stages/<stage>/               a stage's Stage IR, one folder a stage
 - `pack.json` is the first entry, at the very start of the file, and `pack.sig` the second, right after it. So what a pack
   is can be shown, and its signature checked, after reading only the start. Their local headers have their sizes: no data
   descriptor.
-- `pack.json`, `pack.sig` and each `CREDITS.md` are compressed with Deflate, so any ZIP program opens them. The other
+- The pictures in `preview/` come right after `pack.sig`, for the same reason.
+- `pack.json`, `pack.sig`, `preview/` and each `CREDITS.md` are compressed with Deflate, so any ZIP program opens them. The other
   files use LZMA (ZIP method 14), with a dictionary of 8 MiB. A reader takes Stored, Deflate and LZMA, and no other method.
 - ZIP64 is used where the size asks for it. No encryption, no split archives, no entries for folders.
 
@@ -46,8 +48,15 @@ The author picks the stages at the export: all those with a Stage IR, unless som
 variant has pacenotes: one without is not exported. What differs from the Stage IR folders:
 
 - `roadside.geojson` is left out: it is for checking a stage on a map, and nothing reads it to install one.
+- `render/ground_bake/`, the aerial photo and two thirds of a Stage IR's size, goes in only where the stage uses it: not
+  with `native_ground` in its `settings`, as the builder then draws the ground in the game's own textures.
+  `stage.json`'s `ground_bake` still names it.
 - The pictures are those 8 · Install would use at that moment, since a new picture needs no new Build. The location's
   are in the pack once, and the installer puts them in each stage's `menu/`. `stage.json`'s `menu` is not used.
+- `preview/` has two small pictures, made at the export as the game's menu shows them: `logo.png` (485 x 218, the author's
+  own logo or the one drawn in the style chosen) and `tile.jpg` (the location's portrait picture as it is cropped, 406 x
+  737 or up to twice that). Each is there when it can be made: a location without its own tile has no `tile.jpg`. They are for
+  showing only, never installed.
 - Pictures from `local/` are private and never go in. The export says which ones it left out.
 - `CREDITS.md` is written again from the project as it is now, as Install does, with the author's email only when it is
   ticked at the export (off by default): a pack is public. The app's version is in `pack.json` only, so that a new version
@@ -259,7 +268,7 @@ pack, with the reason. It unpacks into a new temporary folder, moved into place 
 **The archive**
 
 - Entries are `pack.json`, `pack.sig`, in that order, and exactly the files in `files`: none missing, none more, none twice.
-  Each is in `location/` or in the folder of a stage in `stages`.
+  Each is in `preview/`, in `location/` or in the folder of a stage in `stages`.
 - A path has the characters `A-Z a-z 0-9 _ - . /` only, no empty, `.` or `..` part, no part that ends in a dot, no
   Windows device name (`con`, `nul`, `com1`, ...), and 200 characters at most. No two paths differ only in case.
 - The signature is there and is right for this `pack.json`.
@@ -286,6 +295,7 @@ pack, with the reason. It unpacks into a new temporary folder, moved into place 
 | `.glb` | glTF 2.0 binary with its buffers inside: no `uri` |
 | `.dds` | DDS header; the size fits its width, height, format and mip levels |
 | `.png` | decodes; 8192 pixels a side at most |
+| `preview/logo.png`, `preview/tile.jpg` | PNG, JPEG; 1 MB and 2048 pixels a side at most. The only files in `preview/`, and the only `.jpg` |
 | `CREDITS.md` | UTF-8 text, 256 KB at most; every stage has one |
 | `render/land_cover/cover.u8.gz` | gzip that unpacks to exactly `width` × `height` bytes of its `manifest.json`, 256 MB at most |
 
@@ -294,16 +304,17 @@ numbers, not an archive.
 
 **What the files say**
 
-- Each file named in a `stage.json` (but in its `menu`) or in a manifest is a relative path inside that stage's folder
+- Each file named in a `stage.json` (but in its `menu`, and in `ground_bake` where the pack has no photo) or in a manifest is a relative path inside that stage's folder
   and is in the pack.
+- A stage without `native_ground` in its `settings` has `render/ground_bake/`, when its `stage.json` names it.
 - Each game asset named is a path under `/Game/` with no `..`.
 - Names of variants are lowercase letters, digits and `_`.
 - Each `stage.json`, a variant's too, has pacenotes: its `pacenotes.tokens` is not empty.
 - Text from a pack is shown as plain text, never as HTML, and never becomes part of a command line's code. Links open
   only when they start with `https://` or `http://`.
 
-A site that lists packs needs only `pack.json`, `pack.sig`, and the whole pack's hash and size, not the pack itself. It
-checks the two files by the same rules; the pack's own files are checked by acrmgHub, before it installs.
+A site that lists packs needs only `pack.json`, `pack.sig`, the pictures of `preview/`, and the whole pack's hash and
+size, not the pack itself. It checks these files by the same rules, the pictures against their hashes in `pack.json`; the pack's own files are checked by acrmgHub, before it installs.
 
 ## Older and newer versions
 

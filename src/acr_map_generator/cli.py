@@ -154,7 +154,7 @@ def cmd_pack(args):
             sys.exit(f"no stage {', '.join(unknown)} in {args.project}: {', '.join(ids)}")
         for s in found["stages"]:
             if s["problem"] and not args.stages:
-                print(f"left out: {s['name']}: {s['problem']}")
+                print(f"left out: {s['name']}: {s['problem']['text']}")
         chosen = [ids[s] for s in args.stages] or [s["id"] for s in found["stages"] if not s["problem"]]
         r = stage_pack.export(project, chosen, args.out, email=args.email)
     except ValueError as e:

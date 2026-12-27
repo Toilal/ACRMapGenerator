@@ -1,14 +1,17 @@
 """Export of a stage pack (export/stage_pack.py, export/pack_zip.py; the format: docs/acrmgpack.md)."""
 
+import base64
 import hashlib
 import io
 import json
+import re
 import shutil
 import struct
 import zipfile
 
 import pytest
 
+from acr_map_generator import logo_style, menu_pictures
 from acr_map_generator.core import ir_level, share, signing
 from acr_map_generator.core import stage as stage_mod
 from acr_map_generator.export import menu_images, pack_zip, stage_pack
@@ -44,6 +47,9 @@ def _ir(ir_id, name, tokens=("corner",), variants=()):
 def project(example_location, tmp_path, monkeypatch):
     """The project x with its stages t and t2 built (a small Stage IR each)."""
     monkeypatch.setattr(menu_images, "LOCAL", tmp_path / "local")
+    url = "data:image/png;base64," + base64.b64encode(b"drawn").decode()
+    monkeypatch.setattr(logo_style, "previews", lambda builder, name, styles: dict.fromkeys(styles, url))
+    monkeypatch.setattr(logo_style, "own_preview", lambda builder, own, style, **kw: url)
     folder = example_location()
     p = folder.parent
     other = p / "t2"
@@ -86,8 +92,9 @@ def test_the_pack_is_as_the_format_has_it(project, tmp_path):
     assert r["path"].endswith("x-v1.acrmgpack") and r["new_key"] and not r["same"] and not r["private"]
     files = _open(r)
     names = list(files)
-    assert names[:2] == ["pack.json", "pack.sig"] and names[2:] == sorted(names[2:])
+    assert names[:2] == ["pack.json", "pack.sig"] and names[2] == "preview/logo.png" and names[3:] == sorted(names[3:])
     assert set(names[2:]) == {
+        "preview/logo.png",
         "location/logo.png",
         "stages/t/CREDITS.md",
         "stages/t/collision.glb",
@@ -151,7 +158,7 @@ def test_a_damaged_pack_there_is_written_again(project, tmp_path):
         f.seek(-400, io.SEEK_END)
         f.write(b"\0" * 8)
     again = stage_pack.export(project, ["x_t"], tmp_path)
-    assert not again["same"] and again["revision"] == 1 and len(_open(again)) == 5
+    assert not again["same"] and again["revision"] == 1 and len(_open(again)) == 6
 
 
 @pytest.mark.parametrize(
@@ -168,7 +175,7 @@ def test_a_damaged_pack_there_is_written_again(project, tmp_path):
 def test_a_stage_that_cannot_go_in_says_why(project, tmp_path, changes, says):
     build(project, "t", **changes)
     rows = {s["id"]: s["problem"] for s in stage_pack.plan(project)["stages"]}
-    assert says in rows["x_t"] and rows["x_t2"] is None
+    assert says in rows["x_t"]["text"] and rows["x_t2"] is None
     with pytest.raises(stage_pack.PackError, match=says):
         stage_pack.export(project, ["x_t"], tmp_path / "out")
     assert not (tmp_path / "out").exists() and not signing.has_key()
@@ -177,16 +184,16 @@ def test_a_stage_that_cannot_go_in_says_why(project, tmp_path, changes, says):
 
 def test_a_stage_not_built_and_a_project_without_a_licence(project):
     shutil.rmtree(project / "t" / "stage_ir")
-    assert "not built" in stage_pack.plan(project)["stages"][0]["problem"]
+    assert "not built" in stage_pack.plan(project)["stages"][0]["problem"]["text"]
     assert stage_pack.plan(project)["problem"] is None
     stage_mod.set_project_licence(project, "")
-    assert "licence" in stage_pack.plan(project)["problem"]
+    assert "licence" in stage_pack.plan(project)["problem"]["text"]
 
 
 def test_a_strange_file_in_a_stage_ir_is_not_shared(project, tmp_path):
     f = build(project, "t").with_name("notes.txt")
     f.write_text("mine", encoding="utf-8")
-    assert "notes.txt" in stage_pack.plan(project)["stages"][0]["problem"]
+    assert "notes.txt" in stage_pack.plan(project)["stages"][0]["problem"]["text"]
     with pytest.raises(stage_pack.PackError, match="notes.txt"):
         stage_pack.export(project, ["x_t"], tmp_path / "out")
 
@@ -258,3 +265,48 @@ def test_the_pack_command(project, tmp_path, monkeypatch, capsys):
     for bad, says in (("t9", "no stage t9"), ("t2", "once more")):
         with pytest.raises(SystemExit, match=says):
             run(bad)
+
+
+def test_the_aerial_photo_goes_in_only_where_the_ground_is_drawn_with_it(project, tmp_path):
+    for s, native in (("t", True), ("t2", False)):
+        f = project / s / f"{s}.toml"
+        text = f.read_text(encoding="utf-8")
+        assert "[native_ground]" not in text
+        if native:
+            f.write_text(text + "\n[native_ground]\nenabled = true\n", encoding="utf-8")
+        bake = build(project, s).parent / "render" / "ground_bake"
+        bake.mkdir(parents=True)
+        (bake / "manifest.json").write_text("{}", encoding="utf-8")
+    r = stage_pack.export(project, ["x_t", "x_t2"], tmp_path / "out")
+    names = [n for n in _open(r) if "ground_bake" in n]
+    assert names == ["stages/t2/render/ground_bake/manifest.json"]
+    d = json.loads(_open(r)["pack.json"])
+    assert ["native_ground" in s["settings"] for s in d["stages"]] == [True, False]
+
+
+def test_every_problem_has_its_words():
+    for code, text in stage_pack.PROBLEMS.items():
+        values = {k: "1" for k in re.findall(r"{(\w+)}", text)}
+        p = stage_pack.problem_of(stage_pack.PackError(code, **values))
+        assert p["code"] == code and "{" not in p["text"]
+
+
+def test_the_previews_are_the_logo_and_the_cropped_tile(project, tmp_path, monkeypatch):
+    from PIL import Image
+
+    im = Image.new("RGB", (2000, 1474), "red")
+    im.paste("blue", (1000, 0, 2000, 1474))
+    im.save(project / "tile.png")
+    menu_pictures.write_tile(project, 1.0, 0.9, 0.5)  # the right side: all blue
+    files = _open(stage_pack.export(project, ["x_t"], tmp_path / "out"))
+    assert list(files)[2:4] == ["preview/logo.png", "preview/tile.jpg"] and files["preview/logo.png"] == b"drawn"
+    tile = Image.open(io.BytesIO(files["preview/tile.jpg"]))
+    assert tile.format == "JPEG" and tile.size == (812, 1474)
+    assert all(tile.getpixel((x, 700))[2] > 240 for x in (5, 400, 806))
+
+    def fails(*a, **kw):
+        raise FileNotFoundError("pwsh")
+
+    monkeypatch.setattr(logo_style, "previews", fails)
+    r = stage_pack.export(project, ["x_t"], tmp_path / "out2")
+    assert not r["logo"] and "preview/logo.png" not in _open(r)

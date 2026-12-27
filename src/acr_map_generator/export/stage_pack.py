@@ -4,8 +4,10 @@ revisions kept in it (core/share.py)."""
 
 from __future__ import annotations
 
+import base64
 import functools
 import hashlib
+import io
 import json
 import lzma
 import re
@@ -40,12 +42,51 @@ MAX_JSON, MAX_FILE, MAX_STAGE, MAX_ALL, MAX_PACK = 8 * MB, 512 * MB, 2 * GB, 20 
 MAX_FILES = 50_000
 MAX_POINTS = 500  # of a stage's line and of its height profile
 LEFT_OUT = ("roadside.geojson", "menu", credits.FILE)  # of a Stage IR: see "The file"; the last two are written anew
+BAKE = (
+    "render/ground_bake/"  # the aerial photo: most of a Stage IR's size, not read with the game's own ground textures
+)
 KINDS = (".json", ".glb", ".dds", ".gz")  # what else a Stage IR has
 PATH = re.compile(r"[A-Za-z0-9_\-./]{1,200}")
 
 
+# why something cannot go into a pack, for its author; the page has them in its language (locales: pack.problem.<code>)
+PROBLEMS = {
+    "unreadable": "{path} cannot be read ({error}): build the stage again",
+    "incomplete": "{path} has not what a pack needs ({error}): build the stage again",
+    "not_built": "not built yet: build it first",
+    "old_build": "built by an older version of the app: build it once more",
+    "renamed": "built under another name ({name}): build it again",
+    "country": "built with another country: build it again",
+    "variants": "its variants changed since it was built: build it again",
+    "no_pacenotes": "it has no pacenotes",
+    "variant_no_pacenotes": "its variant {variant} has no pacenotes",
+    "no_author": "who made it is not set: give your name or a nickname (1 · Route, Location)",
+    "no_licence": "the stage design has no licence: choose one (1 · Route, Location)",
+    "strange_file": "{path}: not a file of a Stage IR. Take it out of the folder, or build the stage again",
+    "no_stages": "choose the stages to export: at least one, all of this project",
+    "many_stages": "too much for one pack: export fewer stages",
+    "big_file": "{path} is {size} MB: a file of a pack is {most} MB at most",
+    "big_stage": "{folder} is {size} GB: a stage of a pack is {most} GB at most",
+    "changed": "{path} changed while the pack was written: export it again",
+}
+
+
 class PackError(ValueError):
-    """Why a pack cannot be written, for its author."""
+    """Why a pack cannot be written: one of PROBLEMS, with its values; stage: the one it is about."""
+
+    def __init__(self, code: str, stage: str = "", **values):
+        self.code, self.stage, self.values = code, stage, {k: str(v) for k, v in values.items()}
+        text = PROBLEMS[code].format(**self.values)
+        super().__init__(f"{stage}: {text}" if stage else text)
+
+
+def problem_of(e: Exception | None) -> dict | None:
+    """An error for the page: {code, stage, values, text}; code None for one that is not of PROBLEMS."""
+    if e is None:
+        return None
+    if isinstance(e, PackError):
+        return {"code": e.code, "stage": e.stage, "values": e.values, "text": str(e)}
+    return {"code": None, "stage": "", "values": {}, "text": str(e) or type(e).__name__}
 
 
 # --- what a stage's Stage IR says ---
@@ -55,7 +96,7 @@ def _read(path: Path) -> dict:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise PackError(f"{path} cannot be read ({e}): build the stage again") from None
+        raise PackError("unreadable", path=path, error=e) from None
 
 
 @functools.lru_cache(maxsize=32)
@@ -87,9 +128,9 @@ def _ir_of(path: Path) -> dict:
     try:
         return _ir(str(path), path.stat().st_mtime_ns)
     except OSError as e:
-        raise PackError(f"{path} cannot be read ({e}): build the stage again") from None
+        raise PackError("unreadable", path=path, error=e) from None
     except (KeyError, IndexError, StopIteration, TypeError) as e:
-        raise PackError(f"{path} has not what a pack needs ({e!r}): build the stage again") from None
+        raise PackError("incomplete", path=path, error=repr(e)) from None
 
 
 def _line(points: list, origin: dict) -> list[list[float]]:
@@ -122,29 +163,39 @@ def _elevation(at: list[float], z: list[float]) -> dict:
 # --- what can go in ---
 
 
-def _stage_problem(st: Stage) -> str | None:
+def _stage_problem(st: Stage) -> PackError | None:
     """Why a stage cannot go into a pack as it is now; None when it can."""
     from ..install.stage_spec import ir_folder, renamed
 
     ir = ir_folder(st)
     if ir is None:
-        return "not built yet: build it first"
+        return PackError("not_built")
     try:
         head = _ir_of(ir / "stage.json")
         if head["builder"] is None:
-            return "built by an older version of the app: build it once more"
+            return PackError("old_build")
         if renamed(st, head["name"]):
-            return f"built under another name ({head['name']}): build it again"
+            return PackError("renamed", name=head["name"])
         if head["country"] != st.config.location.country:
-            return "built with another country: build it again"
+            return PackError("country")
         if [v["name"] for v in head["variants"]] != [v.name for v in st.config.variants]:
-            return "its variants changed since it was built: build it again"
-        for v in [None, *head["variants"]]:
-            if not (_ir_of(ir / v["file"]) if v else head)["pacenotes"]:
-                return "it has no pacenotes" if v is None else f"its variant {v['label']} has no pacenotes"
+            return PackError("variants")
+        if not head["pacenotes"]:
+            return PackError("no_pacenotes")
+        for v in head["variants"]:
+            if not _ir_of(ir / v["file"])["pacenotes"]:
+                return PackError("variant_no_pacenotes", variant=v["label"])
+        _ir_files(st, ir)
     except PackError as e:
-        return str(e)
+        return e
     return None
+
+
+def _stale(st: Stage) -> bool:
+    """Whether the stage changed since it was built: its pack would have it as it was."""
+    from .. import pipeline
+
+    return any(r["state"] in ("stale", "missing") and not r.get("waiting") for r in pipeline.status(st))
 
 
 def _stages(project: Path) -> list[tuple[str, Path]]:
@@ -169,42 +220,53 @@ def _authors(project: Path) -> dict:
 
 def plan(project: Path) -> dict:
     """What the export would find: {problem (of the project: nothing can be exported), author, email (whether the author
-    gave one), licence, stages: [{id, folder, name, problem, bytes (unpacked)}], revision (the last exported, 0: none)}."""
+    gave one), key (the author's key: fingerprint or None, and whether it is backed_up), licence, stages: [{id, folder, name, problem, stale (changed since its build), bytes (unpacked)}], revision (the last exported, 0: none)}."""
     from ..install.stage_spec import ir_folder
 
     rows = []
     for sid, f in _stages(project):
-        row = {"id": sid, "folder": f.stem, "name": f.stem.upper(), "problem": None, "bytes": 0}
+        row = {"id": sid, "folder": f.stem, "name": f.stem.upper(), "problem": None, "stale": False, "bytes": 0}
         try:
             st = load_stage(f)
             row["name"] = st.config.stage.name
-            row["problem"] = _stage_problem(st)
+            row["problem"] = problem_of(_stage_problem(st))
             if row["problem"] is None:
-                row["bytes"] = sum(p.stat().st_size for _, p in _ir_files(ir_folder(st)))
+                row["stale"] = _stale(st)
+                row["bytes"] = sum(p.stat().st_size for _, p in _ir_files(st, ir_folder(st)))
         except (ValueError, OSError) as e:  # a stage file that does not load: the others still can
-            row["problem"] = str(e)
+            row["problem"] = problem_of(e)
         rows.append(row)
     try:
         author = _authors(project)
-        problem = _project_problem(project, author)
+        problem = problem_of(_project_problem(project, author))
         rec = share.read(share.location_share(project))
     except (ValueError, OSError) as e:
-        author, problem, rec = {}, str(e), None
+        author, problem, rec = {}, problem_of(e), None
     return {
         "problem": problem,
         "author": author.get("name", ""),
         "email": bool(author.get("email")),
+        "key": key_state(),
         "licence": read_project_meta(project).get("licence", ""),
         "stages": rows,
         "revision": rec["revision"] if rec else 0,
     }
 
 
-def _project_problem(project: Path, author: dict) -> str | None:
+def key_state() -> dict:
+    """The author's key for the page: {fingerprint (None: none yet, or one that cannot be read), backed_up, error}."""
+    try:
+        f = signing.fingerprint(signing.public_key()) if signing.has_key() else None
+        return {"fingerprint": f, "backed_up": signing.backed_up(), "error": None}
+    except signing.SigningError as e:
+        return {"fingerprint": None, "backed_up": False, "error": str(e)}
+
+
+def _project_problem(project: Path, author: dict) -> PackError | None:
     if not author.get("name"):
-        return "who made it is not set: give your name or a nickname (1 · Route)"
+        return PackError("no_author")
     if not read_project_meta(project).get("licence"):
-        return "the stage design has no licence: choose one (1 · Route)"
+        return PackError("no_licence")
     weather.region(read_location(project) or {})  # ValueError: one the app does not know
     return None
 
@@ -212,15 +274,20 @@ def _project_problem(project: Path, author: dict) -> str | None:
 # --- the files ---
 
 
-def _ir_files(ir: Path) -> list[tuple[str, Path]]:
-    """The files of a Stage IR that go in, by their path in it."""
+def _ir_files(st: Stage, ir: Path) -> list[tuple[str, Path]]:
+    """The files of a stage's Stage IR that go in, by their path in it. Without the aerial photo when its ground is drawn
+    in the game's own textures: the builder takes one or the other (builder/mods/additive/build.ps1)."""
+    ground = st.config.native_ground
+    photo = ground is None or not ground.enabled
     out = []
     for p in sorted(ir.rglob("*")):
         rel = p.relative_to(ir)
         if rel.parts[0] in LEFT_OUT or p.is_dir():
             continue
         if p.is_symlink() or p.suffix not in KINDS or not PATH.fullmatch(rel.as_posix()):
-            raise PackError(f"{p}: not a file of a Stage IR. Take it out of the folder, or build the stage again")
+            raise PackError("strange_file", path=p)
+        if not photo and rel.as_posix().startswith(BAKE):
+            continue
         out.append((rel.as_posix(), p))
     return out
 
@@ -233,6 +300,51 @@ def _pictures(project: Path, location: dict) -> tuple[list[tuple[str, Path]], li
     files = [(f"location/{n}", project / n) for n, used in use.items() if used and (project / n).is_file()]
     private = LOCAL / "locations" / project.name
     return files, [str(private / n) for n, used in use.items() if used and (private / n).is_file()]
+
+
+def _previews(project: Path, location: dict) -> tuple[dict[str, bytes], bool]:
+    """The two small pictures a list of packs shows, made as the game's menu has them: the logo, own or drawn in its
+    style, and the location's own tile, cropped (without one: none, the game's own is not ours to share). Never a private
+    one (local/). And whether the logo could be drawn: that takes PowerShell 7, as Install does."""
+    from ..install import folders
+    from ..install.stage_spec import menu_name
+
+    out: dict[str, bytes] = {}
+    own, name = project / "logo.png", menu_name(location)
+    try:
+        if logo_style.own_used(location) and own.is_file():
+            opts = logo_style.frame_options(location)
+            url = logo_style.own_preview(folders.BUILDER, own, logo_style.frame_style(location), **opts, name=name)
+        else:
+            style = logo_style.style(location)
+            url = logo_style.previews(folders.BUILDER, name, (style,))[style]
+        out["preview/logo.png"] = base64.b64decode(url.partition(",")[2])
+    except (OSError, RuntimeError, ValueError, KeyError):
+        pass
+    tile = menu_pictures.tile_file(project)
+    if tile.is_file():
+        out["preview/tile.jpg"] = _tile_preview(tile, menu_pictures.tile_placement(location))
+    return out, "preview/logo.png" in out
+
+
+def _tile_preview(tile: Path, placement: dict) -> bytes:
+    from PIL import Image
+
+    _, w, h = menu_pictures.SLOTS["tile"][0]
+    with Image.open(tile) as im:
+        x, y, cw, ch = menu_pictures.crop(*im.size, w, h, placement)
+        k = max(1.0, min(2.0, cw / w))  # twice the menu's size where the picture has it
+        small = im.convert("RGB").resize(
+            (round(w * k), round(h * k)), Image.Resampling.LANCZOS, box=(x, y, x + cw, y + ch)
+        )
+    buf = io.BytesIO()
+    small.save(buf, format="JPEG", quality=85, optimize=True)
+    return buf.getvalue()
+
+
+def _order(files: dict) -> list[str]:
+    """The entries after pack.sig: the previews, so that a list has them from the pack's start, then by path."""
+    return sorted(files, key=lambda n: (not n.startswith("preview/"), n))
 
 
 def _art(st: Stage) -> tuple[Path | None, str | None]:
@@ -342,7 +454,7 @@ def export(
 ) -> dict:
     """Write <folder>/<location>-v<revision>.acrmgpack with these stages of the project. email: with the author's, in
     pack.json and the credits. progress(bytes done, of all). Returns {path, revision, bytes, sha256, new_key (the
-    author's key was made now: ask to back it up), private (pictures left out), same (the pack was there already),
+    author's key was made now: ask to back it up), private (pictures left out), logo (whether its preview could be drawn), same (the pack was there already),
     stages: [{id, revision}]}. PackError says what is missing."""
     from ..install.stage_spec import ir_folder
 
@@ -350,22 +462,24 @@ def export(
     author = _authors(project)
     problem = _project_problem(project, author)
     if problem:
-        raise PackError(problem)
+        raise problem
     chosen = [(sid, f) for sid, f in _stages(project) if sid in set(stage_ids)]
     if not chosen or len(chosen) != len(set(stage_ids)):
-        raise PackError("choose the stages to export: at least one, all of this project")
+        raise PackError("no_stages")
     location = read_location(project)
     files: dict[str, Path | bytes] = {}
     pictures, private = _pictures(project, location)
     files.update(pictures)
+    previews, drawn = _previews(project, location)
+    files.update(previews)
     entries, records = [], []
     for sid, f in chosen:
         st = load_stage(f)
         problem = _stage_problem(st)
         if problem:
-            raise PackError(f"{st.config.stage.name}: {problem}")
+            raise PackError(problem.code, st.config.stage.name, **problem.values)
         ir, base = ir_folder(st), f"stages/{f.stem}/"
-        files.update({base + rel: p for rel, p in _ir_files(ir)})
+        files.update({base + rel: p for rel, p in _ir_files(st, ir)})
         files[base + credits.FILE] = credits.stage_credits(st, pack=True, email=email).encode("utf-8")
         art, kept = _art(st)
         if art:
@@ -396,7 +510,7 @@ def export(
         "settings": _location_settings(project, location),
     }
     authors = [{k: v for k, v in author.items() if k != "email" or email}]
-    pictures_in = [[x["path"], x["sha256"]] for x in listed if x["path"].startswith("location/")]
+    pictures_in = [[x["path"], x["sha256"]] for x in listed if x["path"].startswith(("location/", "preview/"))]
     content = _content(
         place, authors, licence, pictures_in, [[s["uid"], c] for s, c in zip(stages, contents, strict=True)]
     )
@@ -416,9 +530,7 @@ def export(
     }
     raw = json.dumps(head, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(raw) > MAX_JSON:
-        raise PackError(
-            f"the pack's description is {len(raw) / MB:.1f} MB, more than {MAX_JSON // MB}: export fewer stages"
-        )
+        raise PackError("many_stages")
     new_key = signing.ensure_key()
 
     out = Path(folder) / f"{location['id']}-v{revision}{SUFFIX}"
@@ -438,6 +550,7 @@ def export(
         "sha256": sha,
         "new_key": new_key,
         "private": private,
+        "logo": drawn,
         "same": same,
         "stages": [{"id": sid, "revision": s["revision"]} for (sid, _, _), s in zip(records, stages, strict=True)],
     }
@@ -447,15 +560,15 @@ def _check_sizes(hashes: dict[str, tuple[int, str]]) -> None:
     by: dict[str, int] = {}
     for path, (size, _) in hashes.items():
         if size > MAX_FILE:
-            raise PackError(f"{path} is {size / MB:.0f} MB: a file of a pack is {MAX_FILE // MB} MB at most")
+            raise PackError("big_file", path=path, size=f"{size / MB:.0f}", most=MAX_FILE // MB)
         if path.startswith("stages/"):
             name = path.split("/")[1]
             by[name] = by.get(name, 0) + size
     for name, size in by.items():
         if size > MAX_STAGE:
-            raise PackError(f"{name.upper()} is {size / GB:.1f} GB: a stage of a pack is {MAX_STAGE // GB} GB at most")
+            raise PackError("big_stage", folder=name.upper(), size=f"{size / GB:.1f}", most=MAX_STAGE // GB)
     if sum(s for s, _ in hashes.values()) > MAX_ALL or len(hashes) > MAX_FILES:
-        raise PackError("too much for one pack: export fewer stages")
+        raise PackError("many_stages")
 
 
 def _write(out: Path, raw: bytes, files: dict, hashes: dict, progress: Callable[[int, int], None]) -> None:
@@ -465,7 +578,7 @@ def _write(out: Path, raw: bytes, files: dict, hashes: dict, progress: Callable[
 
     def check(name: str, data: bytes) -> None:
         if name in hashes and hashlib.sha256(data).hexdigest() != hashes[name][1]:
-            raise PackError(f"{name} changed while the pack was written: export it again")
+            raise PackError("changed", path=name)
 
     def done(name: str, size: int) -> None:
         nonlocal at
@@ -476,8 +589,12 @@ def _write(out: Path, raw: bytes, files: dict, hashes: dict, progress: Callable[
     def entries():
         yield "pack.json", pack_zip.DEFLATE, raw
         yield "pack.sig", pack_zip.DEFLATE, signing.sign_pack(raw)
-        for name in sorted(files):
-            yield name, pack_zip.DEFLATE if name.endswith(credits.FILE) else pack_zip.LZMA, files[name]
+        for name in _order(files):
+            yield (
+                name,
+                pack_zip.DEFLATE if name.endswith((credits.FILE, ".jpg", "preview/logo.png")) else pack_zip.LZMA,
+                files[name],
+            )
 
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.name + ".part")
@@ -485,7 +602,7 @@ def _write(out: Path, raw: bytes, files: dict, hashes: dict, progress: Callable[
         with open(tmp, "wb") as f:
             pack_zip.write(f, entries(), check, done)
         if tmp.stat().st_size > MAX_PACK:
-            raise PackError("the pack is over 8 GB: export fewer stages")
+            raise PackError("many_stages")
         tmp.replace(out)
     finally:
         tmp.unlink(missing_ok=True)
