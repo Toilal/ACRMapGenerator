@@ -274,8 +274,8 @@ reader does not know is refused as made with a newer app.
 A location for `supporter` is sealed: whoever finds the file can see what it is, but only ACRMG Hub can install it, once the
 hub's site says it is for them. A pack for everyone never is.
 
-- Sealed are the files in `stages/`, but each `CREDITS.md`. `pack.json`, `pack.sig`, `preview/`, `location/` and the
-  credits can be read as in any pack.
+- Sealed are the files in `stages/`, but each `CREDITS.md` and `render/ground_bake/`: the aerial photo is open data nearly
+  as it came. These, `pack.json`, `pack.sig`, `preview/` and `location/` can be read as in any pack.
 - One random 32-byte key a pack, made at each export. A sealed file is compressed as a ZIP's LZMA entry is, encrypted
   with AES-256-GCM, its path as the additional data, and stored (ZIP method 0) as the 12-byte nonce, then the ciphertext
   with its tag. In `files`, `size` and `sha256` are those of the plain file, so they are checked after opening it.

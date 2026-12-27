@@ -618,8 +618,9 @@ def _check_sizes(hashes: dict[str, tuple[int, str]]) -> None:
 
 
 def is_sealed(path: str) -> bool:
-    """Whether a file is encrypted in a sealed pack: what a stage is built from, not its credits nor the pictures shown."""
-    return path.startswith("stages/") and not path.endswith("/" + credits.FILE)
+    """Whether a file is encrypted in a sealed pack: what a stage is built from, but not its
+    credits, nor the aerial photo, which is open data nearly as it came, nor the pictures shown."""
+    return path.startswith("stages/") and not path.endswith("/" + credits.FILE) and f"/{BAKE}" not in path
 
 
 def _write(
