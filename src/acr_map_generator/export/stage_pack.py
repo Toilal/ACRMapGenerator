@@ -36,6 +36,7 @@ from ..job import check_cancelled
 from . import pack_zip
 
 SCHEMA, VERSION = "acrmg/pack", 1
+ACCESS = (FREE, SUPPORTER) = ("free", "supporter")  # whom a location is for: everyone, or those who support ACRMG
 SUFFIX = ".acrmgpack"
 MB, GB = 1 << 20, 1 << 30
 MAX_JSON, MAX_FILE, MAX_STAGE, MAX_ALL, MAX_PACK = 8 * MB, 512 * MB, 2 * GB, 20 * GB, 8 * GB
@@ -234,7 +235,7 @@ def _authors(project: Path) -> dict:
 
 def plan(project: Path) -> dict:
     """What the export would find: {problem (of the project: nothing can be exported), author, email (whether the author
-    gave one), key (the author's key: fingerprint or None, and whether it is backed_up), licence, stages: [{id, folder, name, problem, stale (changed since its build), bytes (unpacked)}], revision (the last exported, 0: none)}."""
+    gave one), key (the author's key: fingerprint or None, and whether it is backed_up), licence, stages: [{id, folder, name, problem, stale (changed since its build), bytes (unpacked)}], revision (the last exported, 0: none), access (whom that one was for)}."""
     from ..install.stage_spec import ir_folder
 
     rows = []
@@ -264,6 +265,7 @@ def plan(project: Path) -> dict:
         "licence": read_project_meta(project).get("licence", ""),
         "stages": rows,
         "revision": rec["revision"] if rec else 0,
+        "access": rec["access"] if rec and rec.get("access") in ACCESS else FREE,
     }
 
 
@@ -473,14 +475,17 @@ def export(
     stage_ids: list[str],
     folder: Path,
     email: bool = False,
+    access: str = FREE,
     progress: Callable[[int, int], None] = lambda done, total: None,
 ) -> dict:
     """Write <folder>/<location>-v<revision>.acrmgpack with these stages of the project. email: with the author's, in
-    pack.json and the credits. progress(bytes done, of all). Returns {path, revision, bytes, sha256, new_key (the
+    pack.json and the credits. access: one of ACCESS, whom the author shares it with. progress(bytes done, of all). Returns {path, revision, bytes, sha256, new_key (the
     author's key was made now: ask to back it up), private (pictures left out), logo (whether its preview could be drawn), same (the pack was there already),
     stages: [{id, revision}]}. PackError says what is missing."""
     from ..install.stage_spec import ir_folder
 
+    if access not in ACCESS:
+        raise ValueError(f"access {access!r}: one of {', '.join(ACCESS)}")
     project = Path(project)
     author = _authors(project)
     problem = _project_problem(project, author)
@@ -530,6 +535,7 @@ def export(
         "name": location["name"],
         "country": location["country"],
         **({"description": meta["description"]} if meta.get("description") else {}),
+        **({"access": access} if access != FREE else {}),
         "settings": _location_settings(project, location),
     }
     authors = [{k: v for k, v in author.items() if k != "email" or email}]
@@ -563,7 +569,8 @@ def export(
     # the pack is there: now its revisions are taken
     for (_, path, rec), c in zip(records, contents, strict=True):
         share.exported(path, rec, c)
-    share.exported(share.location_share(project), loc_rec, content)
+    kept = {k: v for k, v in loc_rec.items() if k != "access"} | ({"access": access} if access != FREE else {})
+    share.exported(share.location_share(project), kept, content)
     with open(out, "rb") as f:
         sha = hashlib.file_digest(f, "sha256").hexdigest()
     return {

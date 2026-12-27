@@ -140,6 +140,20 @@ def test_the_authors_email_only_when_asked(project, tmp_path):
             assert b"Someone" in files[n]
 
 
+def test_whom_it_is_for_is_kept_for_the_next_export(project, tmp_path):
+    def place(**kw):
+        r = stage_pack.export(project, ["x_t"], tmp_path / "out", **kw)
+        return r["revision"], json.loads(_open(r)["pack.json"])["location"].get("access")
+
+    assert stage_pack.plan(project)["access"] == "free"
+    assert place() == (1, None)
+    assert place(access="supporter") == (2, "supporter") == place(access="supporter")
+    assert stage_pack.plan(project)["access"] == "supporter"
+    assert place() == (3, None) and stage_pack.plan(project)["access"] == "free"
+    with pytest.raises(ValueError, match="one of free, supporter"):
+        place(access="other")
+
+
 def test_private_pictures_stay_out_and_are_named(project, tmp_path):
     local = tmp_path / "local" / "locations" / "x"
     local.mkdir(parents=True)

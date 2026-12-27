@@ -5,7 +5,8 @@ Kept beside the files they belong to: `share.json` in the project folder, `<stag
 renamed takes its own along (core/stage.py move_stage), and an app that does not know them still opens the project.
 
 {"schema": "acrmg/share", "version": 1, "uid": ..., "of": the project's or the stage's id, "revision": the last exported
-one (0: none yet), "content": the hash of what was exported}
+one (0: none yet), "content": the hash of what was exported, "access": whom the location's pack was last exported for,
+when not for everyone}
 
 A copy of a project or of a stage gets new ones: of two with one uid, the copy is the one whose `of` is not its own id."""
 
@@ -45,7 +46,7 @@ def read(path: Path) -> dict | None:
         d = json.loads(path.read_text(encoding="utf-8"))
         if d["schema"] != SCHEMA or d["version"] != VERSION:
             raise ShareError(f"{path}: made by a newer app ({d['schema']} {d['version']})")
-        rec = {k: d[k] for k in ("uid", "of", "revision", "content")}
+        rec = {k: d[k] for k in ("uid", "of", "revision", "content")} | {k: d[k] for k in ("access",) if k in d}
     except (OSError, ValueError, KeyError, TypeError) as e:
         if isinstance(e, ShareError):
             raise

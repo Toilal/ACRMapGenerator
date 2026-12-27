@@ -124,12 +124,17 @@ UTF-8 JSON, 8 MB at most. An example, shortened:
 | `schema`, `version` | `acrmg/pack` and the format's version, a whole number |
 | `made_with`, `made_at` | the app that wrote the pack, and when (UTC) |
 | `revision` | the pack's revision ([below](#ids-and-revisions)) |
-| `location` | the location in the game's menu: its `uid`, `id`, `name`, `country` (ISO 3166-1 alpha-2), optional `description`, and `settings` |
+| `location` | the location in the game's menu: its `uid`, `id`, `name`, `country` (ISO 3166-1 alpha-2), optional `description`, optional `access`, and `settings` |
 | `authors` | who made it, at least one: `name`, `url` when the project has one, and `email` only when the author ticks it at the export. A list, so that whoever changes the stages later can be added |
 | `licence` | the stage design's licence. A pack is not written without one |
 | `terms` | the terms of use |
 | `stages` | the stages, in the project's order, at least one |
 | `files` | every entry but `pack.json` and `pack.sig`: path, size in bytes, SHA-256 in lowercase hexadecimal; sorted by path |
+
+`access` is whom the author shares the location with: `free` (everyone, and the same as leaving it out) or `supporter`
+(those who support ACRMG with a donation). A site that lists packs takes it at the first listing; if the author changes it
+there later, the site's counts. A program that meets a value it does not know says that it needs an update, and does not install
+the pack.
 
 **A stage**
 

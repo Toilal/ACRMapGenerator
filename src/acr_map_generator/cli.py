@@ -177,7 +177,7 @@ def cmd_pack(args):
             if s["problem"] and not args.stages:
                 print(f"left out: {s['name']}: {s['problem']['text']}")
         chosen = [ids[s] for s in args.stages] or [s["id"] for s in found["stages"] if not s["problem"]]
-        r = stage_pack.export(project, chosen, args.out, email=args.email)
+        r = stage_pack.export(project, chosen, args.out, email=args.email, access=args.access or found["access"])
     except ValueError as e:
         sys.exit(str(e))
     for p in r["private"]:
@@ -316,6 +316,11 @@ def main() -> None:
     p.add_argument("stages", nargs="*", help="the stages' folder names, e.g. ss1 (default: all that are ready)")
     p.add_argument("--out", type=Path, default=Path("."), help="the folder to write it in (default: this one)")
     p.add_argument("--email", action="store_true", help="with the author's email (default: without)")
+    p.add_argument(
+        "--access",
+        choices=("free", "supporter"),
+        help="whom ACRMG Hub gives it to: everyone, or those who support ACRMG (default: as last time, at first free)",
+    )
     p.add_argument("--key-backup", type=Path, metavar="FILE", help="save a backup of the author's key there too")
     p.set_defaults(func=cmd_pack)
 

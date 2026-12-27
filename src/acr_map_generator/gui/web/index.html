@@ -618,6 +618,11 @@
     <p class="muted small" data-i18n="pack.help">One file (.acrmgpack) with the stages ticked, for others to install and drive with ACRMG Hub. They cannot open or change the stages in it.</p>
     <p id="pk-problem" class="error small" hidden></p>
     <div id="pk-stages"></div>
+    <fieldset id="pk-access" class="small">
+      <legend data-i18n="pack.access">Who can install it from ACRMG Hub</legend>
+      <label><input type="radio" name="pk-access" value="free" checked> <span data-i18n="pack.access.free">Everyone</span></label>
+      <label><input type="radio" name="pk-access" value="supporter"> <span data-i18n="pack.access.supporter">Only those who support ACRMG with a donation</span></label>
+    </fieldset>
     <label id="pk-email-row" class="small"><input type="checkbox" id="pk-email"> <span data-i18n="pack.email">Put my email in the pack, for all to see</span></label>
     <div id="pk-progress" hidden><div class="bar"><span id="pk-bar"></span></div><span id="pk-progress-text" class="muted small"></span></div>
     <p id="pk-error" class="error small" hidden></p>

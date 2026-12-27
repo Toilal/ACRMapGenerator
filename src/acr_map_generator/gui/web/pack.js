@@ -24,6 +24,7 @@ pack.open = async function () {
   pack.job = null; // what an earlier export wrote is not this one's
   pack.off = new Set();
   $("pk-email").checked = false;
+  for (const r of document.getElementsByName("pk-access")) r.checked = r.value === pack.plan.access;
   pack.draw();
   if (!$("pack-dialog").open) $("pack-dialog").showModal();
 };
@@ -56,6 +57,7 @@ pack.draw = function () {
   );
   $("pk-email-row").hidden = !p.email;
   $("pk-email").disabled = running;
+  $("pk-access").disabled = running;
   $("pk-progress").hidden = !running;
   if (running) {
     const [done, total] = j.progress || [0, 0];
@@ -93,7 +95,7 @@ pack.export = async function () {
   if (!(await authorKey.ready())) return;
   let j;
   try {
-    j = await api("pack_export", pack.chosen(), $("pk-email").checked && !!pack.plan.email);
+    j = await api("pack_export", pack.chosen(), $("pk-email").checked && !!pack.plan.email, document.querySelector("[name=pk-access]:checked").value);
   } catch (e) {
     return pack.fail(e);
   }

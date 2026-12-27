@@ -15,7 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   smaller. The pack is signed with your own key, made in Settings or at the first export, with a password if you want
   one, and kept in the work folder's `.keys`: keep a backup of it (Settings, **Back up the key…**), as only that key can
   update your packs. Never share `.keys` or the backup: whoever has the key can publish packs as you. Your email is in
-  the pack only when you tick it. Nothing installs a pack yet: ACRMG Hub, the app for that, is to come
+  the pack only when you tick it. You choose whether ACRMG Hub gives the pack to everyone (as it is at first) or only to
+  those who support ACRMG with a donation. Nothing installs a pack yet: ACRMG Hub, the app for that, is to come
   ([format](docs/acrmgpack.md)).
 
 ### Changed
