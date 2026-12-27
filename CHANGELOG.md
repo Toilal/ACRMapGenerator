@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   change, By rules and Ctrl+Z show at once. With a variant picked, its own items on its own road. They are still changed
   on the map. 2 · Terrain's 3D view shows them too; the guardrails, trees and the ground are the last build's, as before.
 
+### Changed
+
+- **Changes to the rally items are quicker on the map**: the stage file is read once for each, not several times.
+
 ### Fixed
 
 - **The map's buttons lay over the 3D view** after going between 2 · Terrain and 3 · Props with 3D on, and a variant

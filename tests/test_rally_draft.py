@@ -154,3 +154,9 @@ def test_the_origin_is_found_wherever_it_is(tmp_path, before):
     ir = {"name": before, "coordinates": {"axes": "", "origin": {"easting": 5.0, "northing": 7.0}}, "centreline": []}
     path.write_text(json.dumps(ir), encoding="utf-8")
     assert rally_draft._origin(path) == (5.0, 7.0)
+
+
+def test_a_stage_file_read_again_is_the_callers_own():
+    text = "[location]\nid = 'x'\n"
+    stage_mod._toml(text)["location"]["id"] = "changed"
+    assert stage_mod._toml(text) == {"location": {"id": "x"}}

@@ -32,10 +32,12 @@ from __future__ import annotations
 import datetime as _dt
 import json
 import os
+import pickle
 import re
 import threading
 import tomllib
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -1704,11 +1706,22 @@ class StageError(ValueError):
     pass
 
 
+@lru_cache(maxsize=8)
+def _toml_kept(text: str) -> bytes:
+    return pickle.dumps(tomllib.loads(text))
+
+
+def _toml(text: str) -> dict:
+    """tomllib.loads, the last texts kept: an edit in the app reads the same stage file and draft several times over, and
+    a copy of what was read takes a tenth of reading it. The caller's own: it may change it."""
+    return pickle.loads(_toml_kept(text))
+
+
 def parse_stage(text: str, source: str = "<string>", location: dict | None = None) -> StageConfig:
     """Parse and validate stage TOML text. `location`: the [location] of its project file, which the stage
     takes (a stage file of its own [location] must agree with it). Raises StageError with readable messages."""
     try:
-        raw = tomllib.loads(text)
+        raw = _toml(text)
     except tomllib.TOMLDecodeError as e:
         raise StageError(f"{source}: TOML syntax: {e}") from None
     if location is not None:
