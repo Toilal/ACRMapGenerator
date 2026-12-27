@@ -218,15 +218,35 @@ An author can change to a new key, in ACRMG:
   good.
 - **After a theft**, it is marked as revoked there, with the author logged in: the key alone is not enough for that. The
   author's listed packs must then be signed again. ACRMG does it for all of them in the same step, from their
-  `pack.json`, and sends the site only the new signatures: the pack files stay where they are, unchanged, and so do the
+  `pack.json`, and only the new signatures go to the site: the pack files stay where they are, unchanged, and so do the
   stages, their revisions and what is installed.
+
+Before it signs a `pack.json` that comes from a site, ACRMG checks its old signature and shows the author which packs and
+versions it is about to sign: with a stolen key, someone else may have made one of them. Where the author still has the
+pack, ACRMG compares the two.
+
+A pack that is not listed anywhere can be signed again only in its file, which must then be passed on again. A listed
+pack's file is never changed: its hash would no longer be the listed one.
 
 For a listed pack, acrmgHub takes the site's signature over the one in the file. It refuses a pack whose only signature
 is by a revoked key. Whether a key is revoked can only be known with a network connection: without one, the signature in
 the file counts.
 
-**Not settled yet:** the algorithm and what `pack.sig` looks like. They are settled before the first ACRMG release that
-exports packs.
+`pack.sig` is UTF-8 JSON:
+
+```json
+{
+  "schema": "acrmg/signature",
+  "version": 1,
+  "algorithm": "ed25519",
+  "public_key": "<the 32 bytes, base64>",
+  "signature": "<the 64 bytes, base64>"
+}
+```
+
+The signature is Ed25519 (RFC 8032) over the ASCII text `acrmg-pack-v1`, one line feed (byte 0A), then the bytes of
+`pack.json` as they are in the pack. Base64 is the standard alphabet with padding. An `algorithm` or a `version` the
+reader does not know is refused as made with a newer app.
 
 ## Checks
 
