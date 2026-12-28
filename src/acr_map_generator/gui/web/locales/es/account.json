@@ -46,7 +46,7 @@
   "account.key.again.done": "Los packs están firmados con su clave.",
   "account.key.failed.login_again": "El hub solo lo acepta dentro de los diez minutos tras iniciar sesión. Inicie sesión de nuevo.",
   "account.key.failed.key_taken": "Esta clave está registrada en otra cuenta.",
-  "account.key.failed.too_many_keys": "La cuenta tiene demasiadas claves. Declare perdidas las que ya no use.",
+  "account.key.failed.too_many_keys": "La cuenta tiene todas las claves que permite el hub, incluidas las perdidas y robadas.",
   "account.key.failed.key_not_active": "Esta clave se declaró perdida o robada.",
   "account.key.failed.not_signed": "Un pack que envió el hub no está firmado como dice. No se firmó de nuevo."
 }

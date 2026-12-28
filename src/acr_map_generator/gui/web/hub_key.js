@@ -48,7 +48,7 @@ hubKey.another = async function () {
   if (p === null) return;
   const k = await authorKey.run("", () => api("key_replace", p));
   if (!k) return;
-  hubKey.state.key = k;
+  Object.assign(hubKey.state, { key: k, here: null }); // not there yet: when registering fails, the button for it stays
   await hubKey.register();
 };
 

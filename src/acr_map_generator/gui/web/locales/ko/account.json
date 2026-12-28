@@ -46,7 +46,7 @@
   "account.key.again.done": "팩을 내 키로 다시 서명했습니다.",
   "account.key.failed.login_again": "로그인한 지 10분 안에만 할 수 있습니다. 다시 로그인하세요.",
   "account.key.failed.key_taken": "이 키는 다른 계정에 등록되어 있습니다.",
-  "account.key.failed.too_many_keys": "계정에 등록된 키가 너무 많습니다. 쓰지 않는 키를 분실로 신고하세요.",
+  "account.key.failed.too_many_keys": "계정에 등록할 수 있는 키 개수를 모두 썼습니다. 분실이나 도난으로 신고한 키도 포함됩니다.",
   "account.key.failed.key_not_active": "분실 또는 도난으로 신고된 키입니다.",
   "account.key.failed.not_signed": "허브가 보낸 팩의 서명이 맞지 않아 다시 서명하지 않았습니다."
 }

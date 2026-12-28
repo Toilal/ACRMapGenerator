@@ -46,7 +46,7 @@
   "account.key.again.done": "The packs are signed with your key.",
   "account.key.failed.login_again": "The hub takes this only within ten minutes of the login. Log in again.",
   "account.key.failed.key_taken": "This key is registered to another account.",
-  "account.key.failed.too_many_keys": "The account has too many keys. Report those no longer in use as lost.",
+  "account.key.failed.too_many_keys": "The account has as many keys as the hub allows, lost and stolen ones included.",
   "account.key.failed.key_not_active": "This key was reported lost or stolen.",
   "account.key.failed.not_signed": "A pack the hub sent is not signed as it says. It was not signed again."
 }
