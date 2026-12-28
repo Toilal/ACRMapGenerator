@@ -13,6 +13,7 @@ The package, by what it does:
 - map_views: the map's views of a built stage (the centre line, the Stage IR, the point cloud, terrain, surface and
   canopy and land cover images, the fetch preview, the road's edges);
 - scene3d: the 3D view's scene of a Stage IR (ground texture, trees, buildings, roadside);
+- rally_draft: the rally day in it as the stage has it now, not built yet;
 - pacenotes: the calls for the map and the store of their edits (draft, saved versions);
 - replay: the replay's cameras, placed again at each change by hand.
 
@@ -44,6 +45,7 @@ from .pacenotes import (
     set_pacenote_edits,
     unsaved_pacenotes,
 )
+from .rally_draft import rally_scene
 from .replay import replay_view
 from .scene3d import GROUND_PX, _ground_texture, ir_roadside, ir_scene, ir_scenery
 
@@ -67,6 +69,7 @@ __all__ = [
     "pacenote_guess",
     "pacenote_view",
     "pointcloud_view",
+    "rally_scene",
     "replay_view",
     "road_edges_view",
     "save_pacenote_drafts",

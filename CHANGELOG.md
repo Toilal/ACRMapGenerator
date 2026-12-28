@@ -12,10 +12,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **The map says what to do first** (#590): with no project open, a panel over the map makes or opens one, and N or a tool that
   needs a stage points to it. In a project with no stage yet, a card on the map has **Draw a stage**. **+ New stage** is
   now a button under the project's tree too, in every step that shows it.
+- **The 3D view of 3 · Props shows the rally items as they are now** (#420), saved or not, without a build: signs, tape,
+  barriers, vehicles and spectators stand on the last build's ground just as the next build will place them, and each
+  change, By rules and Ctrl+Z show at once. With a variant picked, its own items on its own road. They are still changed
+  on the map. 2 · Terrain's 3D view shows them too; the guardrails, trees and the ground are the last build's, as before.
 - **The app in French** (Settings, Language: Français).
 
 ### Changed
 
+- **A new variant gets the corner cut poles** (1 · Route): a copy of the full stage's, or of those of the variant it is the
+  other direction of. They are its own then, moved or removed in 3 · Props without a change to the other's.
 - **The terms of use, for ACRMG Hub and for changes of the game** (TERMS.md, README, docs/licensing.md): the supporter
   option of ACRMG Hub (in development) is not selling and needs no permission. The terms may change with Assetto Corsa
   Rally's policy on mods and its licence agreement (EULA), which apply whatever these terms allow.
@@ -29,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the trees are in pieces, and only those in view are drawn. With nothing moving, the graphics card rests: the view is
   drawn again only when something changes. A graphics card that falls behind draws the view less sharp while it moves,
   and sharp once it rests.
+- **Changes to the rally items are quicker on the map**: the stage file is read once for each, not several times.
 
 ### Fixed
 
@@ -44,6 +51,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - 7 · Menu: Save pressed while the logo's and the plates' previews were being drawn, just after an image was chosen, ended
   in "The previews could not be drawn", and they stayed so with another image.
 - 7 · Menu: a 16-bit grey image came out nearly white as the location's tile or a stage's picture.
+- **The map's buttons lay over the 3D view** after going between 2 · Terrain and 3 · Props with 3D on, and a variant
+  picked there kept the road of the one before it.
 
 ## [0.13.0] - 2026-12-26
 
