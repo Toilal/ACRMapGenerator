@@ -173,6 +173,18 @@ def _canopy_params(st: Stage) -> dict:
     }
 
 
+def _structures(st: Stage):
+    from .process.road_structures import fetch_structures
+
+    return fetch_structures(st.area)
+
+
+def _structures_params(st: Stage) -> dict:
+    from .sources.roads.overpass import STRUCTURES
+
+    return {k: v for k, v in _area_params("roads")(st).items() if k != "provider_params"} | {"tags": STRUCTURES}
+
+
 def _side_candidates(st: Stage):
     from .process.junctions import build_side_candidates
 
@@ -483,6 +495,7 @@ CENTRELINE_CODE = _code(
     (
         "process/centreline.py",
         "process/bridge_decks.py",
+        "process/road_structures.py",
         "process/road_image.py",
         "process/imagery.py",
         "core/road_edges.py",
@@ -494,6 +507,14 @@ STEPS: list[Step] = [
     # no code= for the shafts filled in it: that would download it again, and the corridor step fills them too
     Step("terrain", (), _area_params("terrain"), _terrain, _layer("terrain"), doc="base DTM for the stage area"),
     Step("roads", (), _area_params("roads"), _fetch("roads"), _layer("roads"), doc="OSM roads for the stage area"),
+    Step(
+        "structures",
+        (),
+        _structures_params,
+        _structures,
+        _layer("structures"),
+        doc="OSM bridges and tunnels for the stage area (a sign that the road is on one, not its height)",
+    ),
     Step(
         "route",
         (),
@@ -619,7 +640,7 @@ STEPS: list[Step] = [
     ),
     Step(
         "centreline",
-        ("terrain", "route", "corridor", "canopy", "pointcloud", "imagery"),
+        ("terrain", "structures", "route", "corridor", "canopy", "pointcloud", "imagery"),
         lambda st: {"edges_from_imagery": st.config.route.edges_from_imagery},
         _centreline,
         _layer("centreline"),
@@ -767,6 +788,7 @@ BY_NAME = {s.name: s for s in STEPS}
 FETCH_STEPS = (
     "terrain",
     "roads",
+    "structures",
     "route",
     "reach",
     "side_candidates",

@@ -28,6 +28,7 @@ from ..core.stage import Stage
 from .bridge_decks import deck_profile, read_decks
 from .canopy import covered_along
 from .road_image import image_edges
+from .road_structures import along
 
 STEP = 2.0  # m between cross-sections
 HALF = 12.0  # m search half-width either side of the guide
@@ -43,6 +44,22 @@ LOW_CONF_SLOPE = 0.12  # best window cross slope above this = no clear road bed
 MAX_GRADE = 0.25  # longitudinal grade no road here exceeds; steeper steps are structures
 STRUCT_MERGE = 60.0  # m: steep steps closer than this belong to one structure
 STRUCT_PAD = 2.0  # m added on both ends of a detected structure
+# A bridge longer than STRUCT_MERGE has a step down at one end, a step up at the other and only the river between them
+LONG_STEP = 2.0  # m: each of the two steps is at least this high
+LONG_MAX = 600.0  # m between them
+LONG_GRADE = 0.08  # grade from one end to the other
+LONG_UNDER = 1.0  # m: the terrain is at least this far under that line on two thirds of the way,
+LONG_OVER = 2.0  # m: and nowhere further above it (a pier, an island, an arched deck's end)
+# A road that goes down into a valley and up again can have a bad step on each side too: it winds, and goes down between
+LONG_DROP = 0.8  # one of the two steps makes at least this share of the whole depth
+LONG_STRAIGHT = 0.9  # from end to end as the crow flies, over the way along the road
+LONG_MAPPED = 0.5  # share of the way between the two steps that the map has as a bridge
+# Without a bridge on the map, a steep path or a gully looks the same as a bridge: only a short line is drawn there
+UNMAPPED_MAX = 70.0  # m
+# A bridge over the road that the terrain model has kept: a wall across the road, not a hill
+WALL_HIGH = 4.0  # m: at least, a car passes under it
+WALL_LONG = 25.0  # m along the road: at most
+WALL_GRADE = 1.0  # both its sides are at least this steep
 # Road cross-section: planar deck = centre height + crossfall * lateral offset
 ROAD_Z_SIGMA = 3.0  # m smoothing of the centre height along the road
 CROSS_OFFS = (-2.0, -1.0, 1.0, 2.0)  # m to the left of travel (negative = right): DTM samples for the crossfall
@@ -91,19 +108,26 @@ WIDTH_SLOPE = 0.025  # m of width per m along the road (0.5 m in 20 m)
 CENTRE_SIGMA = 15.0  # m: smoothing of the road's middle (from the line)
 
 
-def _bridge_profile(s: np.ndarray, z: np.ndarray) -> tuple[np.ndarray, list[dict]]:
-    """Replace spans where the profile is steeper than MAX_GRADE by a straight line across."""
+def _bridge_profile(
+    s: np.ndarray, z: np.ndarray, xy: np.ndarray, mapped: np.ndarray | None = None
+) -> tuple[np.ndarray, list[dict]]:
+    """Replace spans where the profile is steeper than MAX_GRADE by a straight line across, from one end of a long
+    bridge to the other (_long_bridges). `mapped`: the samples where the map has a bridge or a tunnel
+    (road_structures.along), none when not given."""
+    mapped = np.zeros(len(s), dtype=bool) if mapped is None else mapped
     grade = np.abs(np.diff(z) / np.maximum(np.diff(s), 1e-6))
     steep = np.where(grade > MAX_GRADE)[0]
     zf = z.copy()
     spans: list[dict] = []
     if len(steep) == 0:
         return zf, spans
-    groups = np.split(steep, np.where(np.diff(s[steep]) > STRUCT_MERGE)[0] + 1)
+    groups = _groups(s, steep, STRUCT_MERGE)
+    long = _long_bridges(s, z, xy, [_ends(s, g) for g in groups], mapped)
+    lines = list(long)
     for g in groups:
-        a = np.searchsorted(s, s[g[0]] - STRUCT_PAD, side="right") - 1
-        b = np.searchsorted(s, s[g[-1] + 1] + STRUCT_PAD, side="left")
-        a, b = max(a, 0), min(b, len(s) - 1)
+        if not any(a <= g[0] and g[-1] < b for a, b in long):
+            lines += _short_lines(s, z, g, mapped, STRUCT_MERGE)
+    for a, b in sorted(lines):
         line = np.interp(s[a : b + 1], [s[a], s[b]], [z[a], z[b]])
         depth = float((line - z[a : b + 1]).max())
         zf[a : b + 1] = line
@@ -118,15 +142,93 @@ def _bridge_profile(s: np.ndarray, z: np.ndarray) -> tuple[np.ndarray, list[dict
     return zf, spans
 
 
-def _road_heights(dtm, xy: np.ndarray, s: np.ndarray, decks: np.ndarray) -> tuple[np.ndarray, np.ndarray, list[dict]]:
+def _groups(s: np.ndarray, steep: np.ndarray, merge: float) -> list[np.ndarray]:
+    """The steep steps in groups, those within `merge` m of each other together."""
+    return np.split(steep, np.where(np.diff(s[steep]) > merge)[0] + 1)
+
+
+def _ends(s: np.ndarray, steep: np.ndarray) -> tuple[int, int]:
+    """The first and last sample of the structure these steep steps make."""
+    a = np.searchsorted(s, s[steep[0]] - STRUCT_PAD, side="right") - 1
+    b = np.searchsorted(s, s[steep[-1] + 1] + STRUCT_PAD, side="left")
+    return max(int(a), 0), min(int(b), len(s) - 1)
+
+
+def _wall_over(s: np.ndarray, over: np.ndarray) -> np.ndarray:
+    """The samples where what is over the line (`over`: m) is a bridge across the road, left in the terrain model."""
+    wall = np.zeros(len(s), dtype=bool)
+    grade = np.diff(over) / np.maximum(np.diff(s), 1e-6)
+    high = np.where(over > LONG_OVER)[0]
+    for g in np.split(high, np.where(np.diff(high) > 1)[0] + 1) if len(high) else []:
+        a, b = max(g[0] - 1, 0), min(g[-1] + 1, len(s) - 1)
+        sides = grade[a:b].max() >= WALL_GRADE and grade[a:b].min() <= -WALL_GRADE
+        wall[g] = sides and over[g].max() >= WALL_HIGH and s[g[-1]] - s[g[0]] <= WALL_LONG
+    return wall
+
+
+def _short_lines(
+    s: np.ndarray, z: np.ndarray, steep: np.ndarray, mapped: np.ndarray, merge: float
+) -> list[tuple[int, int]]:
+    """Where a straight line may stand for the terrain over these steep steps: as one structure, else as the smaller
+    ones they make when only closer steps go together. None where the terrain itself is steep."""
+    a, b = _ends(s, steep)
+    over = z[a : b + 1] - np.interp(s[a : b + 1], [s[a], s[b]], [z[a], z[b]])
+    under_ground = (over > LONG_OVER) & ~_wall_over(s[a : b + 1], over)
+    on_map = mapped[a : b + 1]
+    if not (under_ground & ~on_map).any() and (s[b] - s[a] <= UNMAPPED_MAX or on_map.mean() >= LONG_MAPPED):
+        return [(a, b)]
+    on_bridge = mapped[steep]
+    if on_bridge.any() and not on_bridge.all():  # the map says which of them are the bridge's
+        parts = np.split(steep, np.where(np.diff(on_bridge))[0] + 1)
+        return [q for g in parts for q in _short_lines(s, z, g, mapped, merge)]
+    if merge / 2 < 2 * STRUCT_PAD + STEP:  # closer ones would overlap
+        return []
+    return [q for g in _groups(s, steep, merge / 2) for q in _short_lines(s, z, g, mapped, merge / 2)]
+
+
+def _long_bridges(
+    s: np.ndarray, z: np.ndarray, xy: np.ndarray, ends: list[tuple[int, int]], mapped: np.ndarray
+) -> list[tuple[int, int]]:
+    """The long bridges (first and last sample of each) that two of the structures `ends` are the ends of, where the map
+    has a bridge between them."""
+    out, i = [], 0
+    while i < len(ends):
+        a, b = ends[i]
+        if z[b] - z[a] <= -LONG_STEP:
+            for j in range(i + 1, len(ends)):
+                c, d = ends[j]
+                if s[c] - s[b] > LONG_MAX:
+                    break
+                if z[d] - z[c] < LONG_STEP or abs(z[d] - z[a]) > LONG_GRADE * (s[d] - s[a]):
+                    continue
+                if np.hypot(*(xy[d] - xy[a])) < LONG_STRAIGHT * (s[d] - s[a]):
+                    continue
+                under = np.interp(s[b : c + 1], [s[a], s[d]], [z[a], z[d]]) - z[b : c + 1]
+                if max(z[a] - z[b], z[d] - z[c]) < LONG_DROP * under.max():
+                    continue
+                if mapped[b : c + 1].mean() < LONG_MAPPED:
+                    continue
+                if np.mean(under >= LONG_UNDER) >= 2 / 3 and under.min() >= -LONG_OVER:
+                    out.append((a, d))
+                    i = j
+                    break
+        i += 1
+    return out
+
+
+def _road_heights(
+    dtm, xy: np.ndarray, s: np.ndarray, decks: np.ndarray, mapped: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray, list[dict]]:
     """Along the line: the DTM's heights, the road's (on a bridge its deck's where the point cloud has it, else a
     straight line across the dip) and the bridged spans, each with its height's source: "lidar" (the deck) or "line"."""
     z_dtm = dtm.sample(xy[:, 0], xy[:, 1])
     z, on_deck = deck_profile(s, xy, z_dtm, decks)
+    mapped = np.zeros(len(s), dtype=bool) if mapped is None else mapped
     dips, begin = [], 0
     for st in [*on_deck, None]:  # the stretches between the decks, which keep their height
         end = np.abs(s - st["from_m"]).argmin() if st else len(s) - 1
-        z[begin : end + 1], found = _bridge_profile(s[begin : end + 1], z[begin : end + 1])
+        part = slice(begin, end + 1)
+        z[part], found = _bridge_profile(s[part], z[part], xy[part], mapped[part])
         dips += found
         begin = np.abs(s - st["to_m"]).argmin() if st else end
     return z_dtm, z, sorted(on_deck + dips, key=lambda st: st["from_m"])
@@ -401,11 +503,11 @@ def _lidar_suggestion(stage: Stage, dtm, base: np.ndarray, nrm: np.ndarray) -> d
     return {"off": off, "low": low, "covered": covered, "seen": seen, "suggestion": suggestion}
 
 
-def _edges(stage: Stage, dtm, xy: np.ndarray, covered: np.ndarray, decks: np.ndarray) -> dict:
+def _edges(stage: Stage, dtm, xy: np.ndarray, covered: np.ndarray, decks: np.ndarray, mapped: np.ndarray) -> dict:
     """The road's edges, both measured from the line (the line is not moved): each side as the DTM shows it, the
     imagery's edge where it is seen (not under trees, on a bridge or in a shadow), kept consistent along the road."""
     s0 = arc_length(xy)
-    pre_structures = _road_heights(dtm, xy, s0, decks)[2]
+    pre_structures = _road_heights(dtm, xy, s0, decks, mapped)[2]
     left_m, right_m = _road_edges(dtm, xy, pre_structures, s0)  # each side as the DTM shows it
     img_l = img_r = np.zeros(len(xy), dtype=bool)
     # the imagery's edges unless the stage turns them off ([route] edges_from_imagery): its quality differs by region
@@ -424,14 +526,20 @@ def _edges(stage: Stage, dtm, xy: np.ndarray, covered: np.ndarray, decks: np.nda
             "from_image": ((src_l == 1).mean() + (src_r == 1).mean()) / 2}  # fmt: skip
 
 
-def _profile(dtm, xy: np.ndarray, decks: np.ndarray) -> dict:
+def _profile(dtm, xy: np.ndarray, decks: np.ndarray, mapped: np.ndarray) -> dict:
     """The road's height along the line: the DTM's, bridged over dips (bridges, culverts) and smoothed; its
     crossfall; the bridged spans."""
     if np.isnan(dtm.sample(xy[:, 0], xy[:, 1])).any():
         raise RuntimeError("centreline leaves the DTM coverage; enlarge the stage margin")
     seg = np.hypot(*np.diff(xy, axis=0).T)
     s_along = np.r_[0, np.cumsum(seg)]
-    z_dtm, zc, structures = _road_heights(dtm, xy, s_along, decks)
+    z_dtm, zc, structures = _road_heights(dtm, xy, s_along, decks, mapped)
+    steep = s_along[:-1][np.abs(np.diff(zc)) > MAX_GRADE * np.maximum(seg, 1e-6)]
+    if len(steep):
+        at = ", ".join(f"{g[0]:.0f} m" for g in np.split(steep, np.where(np.diff(steep) > STRUCT_MERGE)[0] + 1))
+        print(
+            f"  warning: the road is steeper than {MAX_GRADE:.0%} at {at}: a bridge not found, or the line off the road"
+        )
     zc = _smooth(zc, ROAD_Z_SIGMA / STEP)
     crossfall = _crossfall(dtm, xy, structures, s_along)
     for st in structures:
@@ -456,7 +564,8 @@ def extract_centreline(stage: Stage) -> Path:
     off, low, covered, seen, suggestion = (lidar[k] for k in ("off", "low", "covered", "seen", "suggestion"))
     cloud = manifest.layer_path(area, "pointcloud")
     decks = read_decks(cloud.parent) if cloud else np.empty((0, 3))
-    e = _edges(stage, dtm, xy, covered, decks)
+    mapped = along(manifest.layer_path(area, "structures"), xy)
+    e = _edges(stage, dtm, xy, covered, decks, mapped)
     left_m, right_m, src_l, src_r, from_image = e["left_m"], e["right_m"], e["src_l"], e["src_r"], e["from_image"]
     half_width = (left_m + right_m) / 2
     print(
@@ -464,7 +573,7 @@ def extract_centreline(stage: Stage) -> Path:
         f"p95 {np.percentile(half_width, 95) * 2:.1f}), {from_image:.0%} of its edges from the imagery; "
         f"the LiDAR suggestion is {np.abs(off).mean():.2f} m from the line on average"
     )
-    pr = _profile(dtm, xy, decks)
+    pr = _profile(dtm, xy, decks, mapped)
     zc, z_dtm, structures, crossfall, seg = pr["zc"], pr["z_dtm"], pr["structures"], pr["crossfall"], pr["seg"]
     length = float(seg.sum())
     length_3d = float(np.sqrt(seg**2 + np.diff(zc) ** 2).sum())

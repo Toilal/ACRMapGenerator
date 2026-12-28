@@ -33,6 +33,8 @@ HIGHWAYS = (
     "primary|secondary|tertiary|unclassified|residential|track|service|primary_link|secondary_link|tertiary_link"
     "|path|bridleway"
 )
+# Bridges and tunnels, of every road and railway: one that passes over the stage counts too
+STRUCTURES = ("bridge", "tunnel")
 KEEP_TAGS = ("highway", "name", "ref", "surface", "tracktype", "lanes", "width", "oneway")
 
 
@@ -59,33 +61,48 @@ class Overpass:
 way["highway"~"^({HIGHWAYS})$"]({area.south},{area.west},{area.north},{area.east});
 out geom tags;
 """
-        elements = _query(query)
-
-        t = Transformer.from_crs("EPSG:4326", area.crs, always_xy=True)
-        features = []
-        for el in elements:
-            geom = el.get("geometry")
-            if not geom or len(geom) < 2:
-                continue
-            coords = [list(t.transform(p["lon"], p["lat"])) for p in geom]
-            tags = el.get("tags", {})
-            props = {"osm_id": el["id"], **{k: tags[k] for k in KEEP_TAGS if k in tags}}
-            features.append(
-                {
-                    "type": "Feature",
-                    "properties": props,
-                    "geometry": {"type": "LineString", "coordinates": coords},
-                }
-            )
-
-        fc = {
-            "type": "FeatureCollection",
-            "crs": {"type": "name", "properties": {"name": area.crs}},
-            "features": features,
-        }
-        out.write_text(json.dumps(fc), encoding="utf-8")
-        print(f"{len(features)} roads")
+        n = _write(area, _query(query), KEEP_TAGS, out)
+        print(f"{n} roads")
         return out
+
+    def fetch_structures(self, area: Area, out_dir: Path) -> Path:
+        """The bridges and tunnels of the area, by themselves: the roads stay as they were fetched."""
+        out = out_dir / f"{self.info.id}.geojson"
+        box = f"({area.south},{area.west},{area.north},{area.east})"
+        ways = "".join(
+            f'way[{way}]["{tag}"]["{tag}"!="no"]{box};' for way in ("highway", "railway") for tag in STRUCTURES
+        )
+        n = _write(area, _query(f"[out:json][timeout:120];({ways});out geom tags;"), ("highway", *STRUCTURES), out)
+        print(f"{n} bridges and tunnels")
+        return out
+
+
+def _write(area: Area, elements: list[dict], keep: tuple[str, ...], out: Path) -> int:
+    """The ways as GeoJSON lines in the working CRS, with these of their tags; how many."""
+    t = Transformer.from_crs("EPSG:4326", area.crs, always_xy=True)
+    features = []
+    for el in elements:
+        geom = el.get("geometry")
+        if not geom or len(geom) < 2:
+            continue
+        coords = [list(t.transform(p["lon"], p["lat"])) for p in geom]
+        tags = el.get("tags", {})
+        props = {"osm_id": el["id"], **{k: tags[k] for k in keep if k in tags}}
+        features.append(
+            {
+                "type": "Feature",
+                "properties": props,
+                "geometry": {"type": "LineString", "coordinates": coords},
+            }
+        )
+
+    fc = {
+        "type": "FeatureCollection",
+        "crs": {"type": "name", "properties": {"name": area.crs}},
+        "features": features,
+    }
+    out.write_text(json.dumps(fc), encoding="utf-8")
+    return len(features)
 
 
 RETRY_STATUS = {429, 502, 503, 504}  # busy / rate-limited: the public servers are often at capacity
