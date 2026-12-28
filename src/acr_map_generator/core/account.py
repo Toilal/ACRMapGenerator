@@ -30,16 +30,17 @@ from . import paths
 SITE, API = "https://hub.acrmg.com", "https://api.acrmg.com"
 SITE_VARIABLE, API_VARIABLE = "ACRMG_SITE_ADDRESS", "ACRMG_API_ADDRESS"  # this PC's own alone, to try a server
 CLIENTS = {"acrmg": ("ACRMG", "acr-map-generator"), "acrmg-hub": ("ACRMG-Hub", "acrmg-hub")}  # name, package
+KEY_STATES = ("active", "former", "revoked")
 WAIT = 600  # seconds for the login in the browser: when it fails there, nothing comes back
 TIMEOUT = (10, 30)
-MAX_ANSWER = 1 << 20
+MAX_ANSWER = 32 << 20  # a pack.json is one of the answers
 CODE = re.compile(r"[A-Za-z0-9._~-]{1,512}")
 TOKEN = re.compile(r"acrmg_[A-Za-z0-9._~-]{1,512}")
 
 
 class AccountError(RuntimeError):
     """code: "offline", "answer" (not one this app understands), "browser" (none opened), "login_needed", or the
-    server's own: "bad_code", "bad_name", "login_again", "has_packs", "too_many"."""
+    server's own: "bad_code", "bad_name", "login_again", "too_many", ..."""
 
     def __init__(self, code: str, message: str = ""):
         super().__init__(message or code)
@@ -164,8 +165,10 @@ class _Bearer(requests.auth.AuthBase):
         return r
 
 
-def _ask(client: str, method: str, path: str, token: str | None = None, body: dict | None = None) -> dict:
-    """The server's answer, {} for one without a body. No redirect is followed: the token would go with it."""
+def _ask(
+    client: str, method: str, path: str, token: str | None = None, body: dict | None = None, wait: float = TIMEOUT[1]
+) -> dict:
+    """The server's answer, {} for one without a body; wait: seconds for it. No redirect is followed: the token would go with it."""
     try:
         with requests.request(
             method,
@@ -173,7 +176,7 @@ def _ask(client: str, method: str, path: str, token: str | None = None, body: di
             json=body,
             auth=_Bearer(token),
             headers={"User-Agent": _agent(client)},
-            timeout=TIMEOUT,
+            timeout=(TIMEOUT[0], wait),
             allow_redirects=False,
             stream=True,
         ) as r:
@@ -190,7 +193,7 @@ def _ask(client: str, method: str, path: str, token: str | None = None, body: di
         d = json.loads(raw)
     except (ValueError, RecursionError):
         d = None
-    if status != 200:
+    if status not in (200, 201):
         e = d.get("error") if isinstance(d, dict) else None
         e = e if isinstance(e, dict) else {}
         code = "offline" if status >= 500 else str(e.get("code") or "answer")
@@ -200,13 +203,13 @@ def _ask(client: str, method: str, path: str, token: str | None = None, body: di
     return d
 
 
-def ask(client: str, method: str, path: str, body: dict | None = None) -> dict:
+def ask(client: str, method: str, path: str, body: dict | None = None, wait: float = TIMEOUT[1]) -> dict:
     """What only one logged in may ask. A login the server no longer knows is forgotten: "login_needed"."""
     own = _load(client)
     if not own:
         raise AccountError("login_needed", "nobody is logged in")
     try:
-        return _ask(client, method, path, own["token"], body)
+        return _ask(client, method, path, own["token"], body, wait)
     except AccountError as e:
         if e.code == "login_needed":
             _forget(client, own["token"])
@@ -252,11 +255,71 @@ def logout(client: str) -> bool:
 
 
 def delete(client: str) -> None:
-    """The account deleted on the server. "login_again": the login is older than ten minutes; "has_packs"."""
+    """The account deleted on the server, and its packs taken off the hub. "login_again": the login is older than ten
+    minutes."""
     own = _load(client)
     ask(client, "DELETE", "me")
     if own:
         _forget(client, own["token"])
+
+
+# --- its signature keys and packs ---
+
+
+def _items(client: str, path: str) -> list[dict]:
+    items = ask(client, "GET", path).get("items")
+    if not isinstance(items, list) or not all(isinstance(x, dict) for x in items):
+        raise AccountError("answer", "the hub's answer is not one this app understands")
+    return items
+
+
+def keys(client: str) -> list[dict]:
+    """The account's signature keys: [{"public_key", "fingerprint", "state", "created_at"}]."""
+    items = _items(client, "me/keys")
+    if not all(isinstance(x.get("public_key"), str) and x.get("state") in KEY_STATES for x in items):
+        raise AccountError("answer", "the hub's answer is not one this app understands")
+    return items
+
+
+def packs(client: str) -> list[dict]:
+    """The packs the account put on the hub, those taken off too."""
+    return _items(client, "me/packs")
+
+
+def register_key() -> None:
+    """The author's key made the account's (signing.PasswordNeeded: unlock it first). Only soon after the login:
+    "login_again"."""
+    from . import signing
+
+    own = account("acrmg")
+    if not own:
+        raise AccountError("login_needed", "nobody is logged in")
+    ask("acrmg", "POST", "me/keys", signing.sign_account(SITE, own["handle"]))
+
+
+def end_key(public_key: str, state: str) -> None:
+    """A key of the account "former" (lost) or "revoked" (stolen), for good."""
+    ask("acrmg", "PATCH", "me/keys", {"public_key": public_key, "state": state})
+
+
+def sign_again(pack: dict) -> None:
+    """A pack of packs() signed with the author's key now, its old signature checked first: by the key the hub names, on
+    the location it names."""
+    from . import signing
+
+    sha = pack.get("sha256")
+    if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha):
+        raise AccountError("answer", "the hub's answer is not one this app understands")
+    d = ask("acrmg", "GET", f"me/packs/{sha}/signed")
+    try:
+        raw, sig = base64.b64decode(d["pack_json"], validate=True), d["pack_sig"].encode("utf-8")
+        same = signing.check_pack(sig, raw) == pack["key"]["public_key"]
+        same = same and json.loads(raw)["location"]["uid"] == pack["location"]["uid"]
+    except (KeyError, TypeError, AttributeError, ValueError, RecursionError):  # SigningError is a ValueError
+        same = False
+    if not same:
+        raise AccountError("not_signed", "the pack the hub sent is not signed as it says")
+    ask("acrmg", "PUT", f"me/packs/{sha}/signature", {"pack_sig": signing.sign_pack(raw).decode("ascii")})
 
 
 # --- the login ---

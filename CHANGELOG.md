@@ -21,8 +21,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   ([format](docs/acrmgpack.md)).
 
 - **Log in to ACRMG Hub** (#243): Settings, **ACRMG Hub account**. The login is on the hub's own page in your browser, so
-  the app never sees a password. The name shown can be changed there, and the account deleted. It is for putting your
-  packs on the hub, which is to come: nothing else in the app needs it.
+  the app never sees a password. The name shown can be changed there, and the account deleted. After the first
+  login your author's key is registered as yours, so that the ACRMG Hub app can share the packs you export. A key that
+  was stolen is reported there too: a new one is made, and your packs on the hub are signed again with it.
 
 ### Changed
 

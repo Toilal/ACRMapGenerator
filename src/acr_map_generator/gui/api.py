@@ -1796,6 +1796,89 @@ class Api(AppApi):
         self._key_file = None
         return {**key_state(), "restored": restored}
 
+    # --- the author's key on ACRMG Hub (core/account.py; the page's part: web/hub_key.js) ---
+
+    def _hub_key(self) -> dict:
+        """{"key": key_state(), "here": the state of this PC's key on the hub (None: not there, or no key), "others":
+        [{"public_key", "fingerprint", "created_at"}], the account's other keys in use, "again": [{"sha256", "name",
+        "revision"}], its packs listed whose key was stolen (what a lost one signed stays good)}."""
+        from ..core import account, signing
+        from ..export.stage_pack import key_state
+
+        k = key_state()
+        public = signing.public_key() if k["fingerprint"] else None
+        have = account.keys(self._client)
+        listed = [p for p in account.packs(self._client) if p.get("state") == "listed"]
+        return {
+            "key": k,
+            "here": next((x["state"] for x in have if x["public_key"] == public), None),
+            "others": [
+                {
+                    "public_key": x["public_key"],
+                    "fingerprint": signing.fingerprint(x["public_key"]),
+                    "created_at": x.get("created_at"),
+                }
+                for x in have
+                if x["state"] == "active" and x["public_key"] != public
+            ],
+            "again": [
+                {"sha256": p["sha256"], "name": p["location"]["name"], "revision": p["revision"]}
+                for p in listed
+                if p["key"]["state"] == "revoked"
+            ],
+        }
+
+    def _on_hub(self, call=None) -> dict:
+        """_hub_key() after `call`; what the hub refused as "failed": its code."""
+        from ..core import account
+
+        try:
+            if call:
+                call()
+            return self._hub_key()
+        except account.AccountError as e:
+            return {"failed": e.code}
+
+    @_safe
+    def hub_key_state(self) -> dict:
+        return self._on_hub()
+
+    @_safe
+    def hub_key_register(self) -> dict:
+        from ..core import account
+
+        return self._on_hub(account.register_key)
+
+    @_safe
+    def hub_key_end(self, public_key: str | None, state: str) -> dict:
+        """A key of the account lost ("former") or stolen ("revoked"); None: this PC's own."""
+        from ..core import account, signing
+
+        return self._on_hub(lambda: account.end_key(public_key or signing.public_key(), state))
+
+    @_safe
+    def key_replace(self, password: str = "") -> dict:
+        """Another author's key in place of this PC's; its state."""
+        from ..core import signing
+        from ..export.stage_pack import key_state
+
+        if self._pack and self._pack.running:
+            raise RuntimeError("a stage pack is being written")
+        signing.replace(password)
+        return key_state()
+
+    @_safe
+    def hub_sign_again(self) -> dict:
+        """The packs of _hub_key's "again" signed with this PC's key."""
+        from ..core import account
+
+        def sign() -> None:
+            for p in account.packs(self._client):
+                if p.get("state") == "listed" and p["key"]["state"] == "revoked":
+                    account.sign_again(p)
+
+        return self._on_hub(sign)
+
     # --- Test play (8 · Install): the game opened straight at an installed stage (install/play.py) ---
 
     def _play_stage(self, key: str) -> tuple[Path | None, str, str]:

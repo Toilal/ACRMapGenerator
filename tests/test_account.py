@@ -69,7 +69,7 @@ def hub(monkeypatch):
             self.end_headers()
             self.wfile.write(raw)
 
-        do_GET = do_POST = do_PATCH = do_DELETE = _any  # noqa: N815
+        do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = _any  # noqa: N815
 
         def log_message(self, *args):
             pass
@@ -220,3 +220,65 @@ def test_the_token_goes_nowhere_else(monkeypatch, hub):
     monkeypatch.setenv(account.API_VARIABLE, "http://192.0.2.1")  # not this PC: not taken
     assert account.api() == account.API
     assert account.account("acrmg") is None  # the login was with another server
+
+
+def test_the_authors_key_registered_reported_and_the_packs_signed_again(monkeypatch, hub):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+    from acr_map_generator.core import signing
+
+    a = api_mod.Api()
+    assert a.hub_key_state() == {"failed": "login_needed"}
+    log_in(monkeypatch, hub)
+    signing.ensure_key()
+    first = signing.public_key()
+    raw = json.dumps({"location": {"uid": "u1", "name": "Col"}}).encode()
+    keys, sha = [], "a" * 64
+    packs = [{"sha256": sha, "state": "listed", "revision": 2, "location": {"uid": "u1", "name": "Col"}}]
+    packs[0]["key"] = {"public_key": first, "state": "active"}
+    hub.answer["GET", "me/keys"] = 200, {"items": keys}
+    hub.answer["GET", "me/packs"] = 200, {"items": packs}
+    hub.answer["POST", "me/keys"] = 201, {}
+    assert a.hub_key_state()["here"] is None
+
+    keys.append({"public_key": first, "state": "active"})
+    assert a.hub_key_register()["here"] == "active"
+    sent = next(b for m, p, _, b in hub.seen if (m, p) == ("POST", "me/keys"))
+    said = b"acrmg-hub-key-v1\nhttps://hub.acrmg.com\nkimrally\n"
+    Ed25519PublicKey.from_public_bytes(base64.b64decode(sent["public_key"])).verify(
+        base64.b64decode(sent["signature"]), said
+    )
+
+    old_sig = signing.sign_pack(raw).decode()
+    hub.answer["PATCH", "me/keys"] = 200, {}
+    keys[0]["state"] = packs[0]["key"]["state"] = "revoked"
+    s = a.hub_key_end(None, "revoked")
+    assert hub.seen[-3][3] == {"public_key": first, "state": "revoked"} and s["here"] == "revoked"
+    assert s["again"] == [{"sha256": sha, "name": "Col", "revision": 2}]
+    a.key_replace("")
+    assert signing.public_key() != first and len(list(signing.key_path().parent.glob("author-*.pem"))) == 1
+
+    signed = {"pack_json": base64.b64encode(raw).decode(), "pack_sig": old_sig}
+    hub.answer["GET", f"me/packs/{sha}/signed"] = 200, signed
+    hub.answer["PUT", f"me/packs/{sha}/signature"] = 204, None
+    assert "failed" not in a.hub_sign_again()
+    new = next(b["pack_sig"] for m, p, _, b in hub.seen if m == "PUT")
+    assert signing.check_pack(new.encode(), raw) == signing.public_key()
+
+    puts = sum(m == "PUT" for m, *_ in hub.seen)
+    other = raw.replace(b"Col", b"Pas")  # not what the old key signed
+    hub.answer["GET", f"me/packs/{sha}/signed"] = 200, signed | {"pack_json": base64.b64encode(other).decode()}
+    assert a.hub_sign_again() == {"failed": "not_signed"}
+    packs[0]["location"]["uid"] = "u2"  # signed, but another location than the hub says
+    hub.answer["GET", f"me/packs/{sha}/signed"] = 200, signed
+    assert a.hub_sign_again() == {"failed": "not_signed"}
+    assert sum(m == "PUT" for m, *_ in hub.seen) == puts
+
+
+@pytest.mark.parametrize("handle", ["a\nb", "", "a b", "é"])
+def test_only_a_plain_account_name_is_signed(handle):
+    from acr_map_generator.core import signing
+
+    signing.ensure_key()
+    with pytest.raises(signing.SigningError):
+        signing.sign_account(account.SITE, handle)

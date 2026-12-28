@@ -1,8 +1,9 @@
 // The account on ACRMG Hub, in Settings (#hub-account), of ACR Map Generator and of ACRMG Hub: log in (in the system's
 // browser), change the name shown, log out, delete the account. The Python side is gui/common.py, core/account.py.
-const hubAccount = { state: null, part: "", said: null, busy: false, timer: null };
+const hubAccount = { state: null, part: "", said: null, busy: false, timer: null, changed: null };
+// changed: (loggedInNow) => the app's own part of it, told when another account, or none, is logged in
 
-const ACCOUNT_FAILURES = ["offline", "browser", "late", "bad_code", "bad_name", "login_needed", "login_again", "has_packs"];
+const ACCOUNT_FAILURES = ["offline", "browser", "late", "bad_code", "bad_name", "login_needed", "login_again"];
 // "too_many" is not a key: i18next takes _many for a plural
 const accountFailure = (code) => t(code === "too_many" ? "account.failed.wait" : `account.failed.${ACCOUNT_FAILURES.includes(code) ? code : "answer"}`);
 const accountName = (a) => (a.name ? `${a.name} (${a.handle})` : a.handle);
@@ -18,7 +19,11 @@ hubAccount.show = async function () {
 hubAccount.call = async function (name, ...args) {
   try {
     const r = await api(name, ...args);
+    const before = hubAccount.state;
     hubAccount.state = r;
+    const id = (s) => (s && s.account ? s.account.id : null);
+    const now = !!(before && before.login && before.login.state !== "done" && r.login && r.login.state === "done");
+    if (hubAccount.changed && (now || !before || id(before) !== id(r))) setTimeout(() => hubAccount.changed(now));
     // not reached while only looking: who is logged in is known all the same
     if (r.failed && !(name === "account_refresh" && r.failed !== "login_needed")) hubAccount.said = { error: true, text: () => accountFailure(r.failed) };
     hubAccount.draw();
@@ -57,7 +62,7 @@ hubAccount.press = async function (name, ...args) {
     hubAccount.part = "";
     if (r.deleted) hubAccount.said = { text: () => t("account.deleted") };
     if ("told" in r) hubAccount.said = { text: () => t(r.told ? "account.loggedOut" : "account.loggedOutHere") };
-  } else if (r && ["login_needed", "login_again", "has_packs"].includes(r.failed)) hubAccount.part = "";
+  } else if (r && ["login_needed", "login_again"].includes(r.failed)) hubAccount.part = "";
   hubAccount.draw();
   return r;
 };

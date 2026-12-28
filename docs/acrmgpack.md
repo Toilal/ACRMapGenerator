@@ -229,6 +229,8 @@ pack without one, or with a wrong one, is refused.
   connection. The signature is over the exact bytes of `pack.json`, and so over the whole pack, since the hash of every
   file is in there. What is signed also names its purpose, a pack: a signature made for something else, such as
   registering a key on a site, never counts as a pack's, nor the other way round.
+- To register the key on ACRMG Hub, ACRMG signs `acrmg-hub-key-v1`, the site's address and the account's ID, each with a
+  line feed after it. It puts that text together itself and signs nothing a site gives it for this.
 - A signature shows that the same key signed two packs. It shows neither who a person is nor who made the stages first:
   anyone can sign a pack again with a key of their own. When a new version of a location is signed with another key than
   the one installed, ACRMG Hub says so and asks first.

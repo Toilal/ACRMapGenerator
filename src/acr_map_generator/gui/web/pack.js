@@ -255,8 +255,8 @@ authorKey.restore = async function () {
 };
 
 // before a pack is signed: the key made when there is none, its password once while the app runs
-authorKey.ready = async function () {
-  const k = (authorKey.state = pack.plan.key);
+authorKey.ready = async function (key = pack.plan.key) {
+  const k = (authorKey.state = key);
   if (!k.fingerprint && !k.locked) return !!(await authorKey.make());
   if (!k.locked) return true;
   return !!(await authorKey.run(t("pack.key.unlock"), async () => ({ password: true }), (p) => api("key_unlock", p)));

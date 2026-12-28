@@ -33,6 +33,7 @@ Without it you cannot update your packs: keep a backup off this PC (Settings, Au
 """
 SCHEMA, VERSION, ALGORITHM = "acrmg/signature", 1, "ed25519"
 PACK = b"acrmg-pack-v1\n"  # before what is signed: a signature made for something else never counts as a pack's
+HUB_KEY = b"acrmg-hub-key-v1\n"  # that the key belongs to an account on the hub
 SIG_MAX = 64 * 1024  # bytes of a pack.sig
 
 
@@ -258,6 +259,30 @@ def restore(src: Path, password: str = "") -> bool:
     s["key_backup"] = public_key()
     paths.save_settings(s)
     return True
+
+
+def replace(password: str = "") -> None:
+    """Another key in place of this PC's: of one that was stolen. The old one is kept beside it, as restore() does."""
+    here = key_path()
+    if has_key():
+        here.rename(here.with_name(f"author-{datetime.now(UTC):%Y%m%d-%H%M%S-%f}.pem"))
+    _put(Ed25519PrivateKey.generate(), password)
+
+
+# --- the account on the hub ---
+
+
+def sign_account(site: str, handle: str) -> dict:
+    """{"public_key", "signature"}, base64: that the author's key is this account's on this site. What is signed is made
+    here, never taken from the site."""
+    if not all(x.isascii() and x.isprintable() and x and " " not in x for x in (site, handle)):
+        raise SigningError("this account's name cannot be signed")
+    key = _own()
+    signature = key.sign(HUB_KEY + f"{site}\n{handle}\n".encode("ascii"))
+    return {
+        "public_key": base64.b64encode(_public(key)).decode("ascii"),
+        "signature": base64.b64encode(signature).decode("ascii"),
+    }
 
 
 # --- a pack's signature ---
