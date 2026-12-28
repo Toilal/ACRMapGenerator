@@ -255,7 +255,7 @@
   "map.start.new": "Nuevo proyecto",
   "map.start.open": "Abrir un proyecto",
   "map.start.first": "Primero crea o abre un proyecto",
-  "map.start.empty.title": "{{name}} está listo",
+  "map.start.empty.title": "Dibuja el primer tramo de {{name}}",
   "map.start.empty.help": "Mueve el mapa hasta donde irá el tramo y después:",
   "map.start.draw": "Dibujar un tramo",
   "map.mv.what_one": "{{count}} proyecto ({{projects}}; {{size}}) a {{folder}}, en su carpeta Projects.",

@@ -255,7 +255,7 @@
   "map.start.new": "New project",
   "map.start.open": "Open a project",
   "map.start.first": "Make or open a project first",
-  "map.start.empty.title": "{{name}} is ready",
+  "map.start.empty.title": "Draw the first stage of {{name}}",
   "map.start.empty.help": "Move the map to where the stage goes, then:",
   "map.start.draw": "Draw a stage",
   "map.mv.what_one": "{{count}} project ({{projects}}; {{size}}) to {{folder}}, in its Projects folder.",

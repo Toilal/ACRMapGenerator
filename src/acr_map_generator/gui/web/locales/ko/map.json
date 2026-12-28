@@ -250,7 +250,7 @@
   "map.start.new": "새 프로젝트",
   "map.start.open": "프로젝트 열기",
   "map.start.first": "먼저 프로젝트를 만들거나 여세요",
-  "map.start.empty.title": "{{name}} 준비 완료",
+  "map.start.empty.title": "{{name}}의 첫 스테이지를 그리세요",
   "map.start.empty.help": "스테이지를 만들 곳으로 지도를 옮긴 다음:",
   "map.start.draw": "스테이지 그리기",
   "map.mv.what_other": "프로젝트 {{count}}개({{projects}}; {{size}})를 {{folder}}의 Projects 폴더로.",
