@@ -16,6 +16,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   files hold the game's own assets and conflict with other mods. Share the stage's design
   or its Stage IR. Each stage's CREDITS.md says so too.
 
+### Fixed
+
+- **Linux: no more GTK error at each start** where the app opens its window with Qt, which `--extra gui` installs. Where
+  neither GTK nor Qt can be loaded, it says so, why, and what to install, in place of a traceback.
+
 ## [0.13.0] - 2026-12-26
 
 ### Added
