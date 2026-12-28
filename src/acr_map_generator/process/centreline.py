@@ -28,7 +28,7 @@ from ..core.stage import Stage
 from .bridge_decks import deck_profile, read_decks
 from .canopy import covered_along
 from .road_image import image_edges
-from .road_structures import along
+from .road_structures import BRIDGE, along
 
 STEP = 2.0  # m between cross-sections
 HALF = 12.0  # m search half-width either side of the guide
@@ -44,6 +44,7 @@ LOW_CONF_SLOPE = 0.12  # best window cross slope above this = no clear road bed
 MAX_GRADE = 0.25  # longitudinal grade no road here exceeds; steeper steps are structures
 STRUCT_MERGE = 60.0  # m: steep steps closer than this belong to one structure
 STRUCT_PAD = 2.0  # m added on both ends of a detected structure
+CLOSEST = 2 * STRUCT_PAD + STEP  # m between the steep steps of two structures: closer ones would overlap
 # A bridge longer than STRUCT_MERGE has a step down at one end, a step up at the other and only the river between them
 LONG_STEP = 2.0  # m: each of the two steps is at least this high
 LONG_MAX = 600.0  # m between them
@@ -112,21 +113,21 @@ def _bridge_profile(
     s: np.ndarray, z: np.ndarray, xy: np.ndarray, mapped: np.ndarray | None = None
 ) -> tuple[np.ndarray, list[dict]]:
     """Replace spans where the profile is steeper than MAX_GRADE by a straight line across, from one end of a long
-    bridge to the other (_long_bridges). `mapped`: the samples where the map has a bridge or a tunnel
-    (road_structures.along), none when not given."""
-    mapped = np.zeros(len(s), dtype=bool) if mapped is None else mapped
-    grade = np.abs(np.diff(z) / np.maximum(np.diff(s), 1e-6))
-    steep = np.where(grade > MAX_GRADE)[0]
+    bridge to the other (_long_bridges). `mapped`: per sample, what the map has there (road_structures.along), nothing
+    when not given."""
+    mapped = np.zeros((len(s), 2), dtype=bool) if mapped is None else mapped
     zf = z.copy()
     spans: list[dict] = []
-    if len(steep) == 0:
-        return zf, spans
-    groups = _groups(s, steep, STRUCT_MERGE)
-    long = _long_bridges(s, z, xy, [_ends(s, g) for g in groups], mapped)
-    lines = list(long)
-    for g in groups:
-        if not any(a <= g[0] and g[-1] < b for a, b in long):
-            lines += _short_lines(s, z, g, mapped, STRUCT_MERGE)
+    long = _long_bridges(s, z, xy, mapped)
+    lines, begin = list(long), 0
+    for end, after in [*long, (len(s) - 1, 0)]:  # the stretches between the long ones
+        part = slice(begin, end + 1)
+        lines += [
+            (begin + a, begin + b)
+            for g in _groups(s[part], _steep(s[part], z[part]), STRUCT_MERGE)
+            for a, b in _short_lines(s[part], z[part], g, mapped[part], STRUCT_MERGE)
+        ]
+        begin = after
     for a, b in sorted(lines):
         line = np.interp(s[a : b + 1], [s[a], s[b]], [z[a], z[b]])
         depth = float((line - z[a : b + 1]).max())
@@ -142,16 +143,27 @@ def _bridge_profile(
     return zf, spans
 
 
+def _steep(s: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """The steps steeper than MAX_GRADE: the sample each begins at."""
+    return np.where(np.abs(np.diff(z) / np.maximum(np.diff(s), 1e-6)) > MAX_GRADE)[0]
+
+
 def _groups(s: np.ndarray, steep: np.ndarray, merge: float) -> list[np.ndarray]:
     """The steep steps in groups, those within `merge` m of each other together."""
-    return np.split(steep, np.where(np.diff(s[steep]) > merge)[0] + 1)
+    return np.split(steep, np.where(np.diff(s[steep]) > merge)[0] + 1) if len(steep) else []
+
+
+def _split_by_map(s: np.ndarray, steep: np.ndarray, mapped: np.ndarray) -> list[np.ndarray]:
+    """These steep steps, the ones on the map's bridge or tunnel apart from the others, where there is room between."""
+    changes = np.diff(mapped[steep].any(axis=1).astype(int)) != 0
+    return np.split(steep, np.where(changes & (np.diff(s[steep]) >= CLOSEST))[0] + 1)
 
 
 def _ends(s: np.ndarray, steep: np.ndarray) -> tuple[int, int]:
     """The first and last sample of the structure these steep steps make."""
-    a = np.searchsorted(s, s[steep[0]] - STRUCT_PAD, side="right") - 1
-    b = np.searchsorted(s, s[steep[-1] + 1] + STRUCT_PAD, side="left")
-    return max(int(a), 0), min(int(b), len(s) - 1)
+    a = np.abs(s - (s[steep[0]] - STRUCT_PAD)).argmin()
+    b = np.abs(s - (s[steep[-1] + 1] + STRUCT_PAD)).argmin()
+    return int(a), int(b)
 
 
 def _wall_over(s: np.ndarray, over: np.ndarray) -> np.ndarray:
@@ -173,24 +185,25 @@ def _short_lines(
     ones they make when only closer steps go together. None where the terrain itself is steep."""
     a, b = _ends(s, steep)
     over = z[a : b + 1] - np.interp(s[a : b + 1], [s[a], s[b]], [z[a], z[b]])
+    on_bridge, covered = mapped[a : b + 1].T
     under_ground = (over > LONG_OVER) & ~_wall_over(s[a : b + 1], over)
-    on_map = mapped[a : b + 1]
-    if not (under_ground & ~on_map).any() and (s[b] - s[a] <= UNMAPPED_MAX or on_map.mean() >= LONG_MAPPED):
+    on_map = np.where(over > 0, covered, on_bridge).mean() >= LONG_MAPPED
+    if not (under_ground & ~covered).any() and (s[b] - s[a] <= UNMAPPED_MAX or on_map):
         return [(a, b)]
-    on_bridge = mapped[steep]
-    if on_bridge.any() and not on_bridge.all():  # the map says which of them are the bridge's
-        parts = np.split(steep, np.where(np.diff(on_bridge))[0] + 1)
-        return [q for g in parts for q in _short_lines(s, z, g, mapped, merge)]
-    if merge / 2 < 2 * STRUCT_PAD + STEP:  # closer ones would overlap
-        return []
-    return [q for g in _groups(s, steep, merge / 2) for q in _short_lines(s, z, g, mapped, merge / 2)]
+    parts = _split_by_map(s, steep, mapped)
+    if len(parts) == 1:
+        if merge / 2 < CLOSEST:
+            return []
+        merge /= 2
+        parts = _groups(s, steep, merge)
+    return [q for g in parts for q in _short_lines(s, z, g, mapped, merge)]
 
 
-def _long_bridges(
-    s: np.ndarray, z: np.ndarray, xy: np.ndarray, ends: list[tuple[int, int]], mapped: np.ndarray
-) -> list[tuple[int, int]]:
-    """The long bridges (first and last sample of each) that two of the structures `ends` are the ends of, where the map
-    has a bridge between them."""
+def _long_bridges(s: np.ndarray, z: np.ndarray, xy: np.ndarray, mapped: np.ndarray) -> list[tuple[int, int]]:
+    """The long bridges (first and last sample of each): two structures are the ends of one where the map has a bridge
+    between them."""
+    groups = _groups(s, _steep(s, z), STRUCT_MERGE)
+    ends = [_ends(s, part) for g in groups for part in _split_by_map(s, g, mapped)]
     out, i = [], 0
     while i < len(ends):
         a, b = ends[i]
@@ -199,21 +212,33 @@ def _long_bridges(
                 c, d = ends[j]
                 if s[c] - s[b] > LONG_MAX:
                     break
-                if z[d] - z[c] < LONG_STEP or abs(z[d] - z[a]) > LONG_GRADE * (s[d] - s[a]):
+                if z[d] - z[c] < LONG_STEP:
                     continue
-                if np.hypot(*(xy[d] - xy[a])) < LONG_STRAIGHT * (s[d] - s[a]):
+                first, last = _abutments(s, z, (a, b), (c, d))
+                if abs(z[last] - z[first]) > LONG_GRADE * (s[last] - s[first]):
                     continue
-                under = np.interp(s[b : c + 1], [s[a], s[d]], [z[a], z[d]]) - z[b : c + 1]
-                if max(z[a] - z[b], z[d] - z[c]) < LONG_DROP * under.max():
+                if np.hypot(*(xy[last] - xy[first])) < LONG_STRAIGHT * (s[last] - s[first]):
                     continue
-                if mapped[b : c + 1].mean() < LONG_MAPPED:
+                under = np.interp(s, [s[first], s[last]], [z[first], z[last]]) - z
+                if max(z[first] - z[b], z[last] - z[c]) < LONG_DROP * under[b : c + 1].max():
                     continue
-                if np.mean(under >= LONG_UNDER) >= 2 / 3 and under.min() >= -LONG_OVER:
-                    out.append((a, d))
+                if mapped[b : c + 1, BRIDGE].mean() < LONG_MAPPED:
+                    continue
+                if np.mean(under[b : c + 1] >= LONG_UNDER) >= 2 / 3 and under[first : last + 1].min() >= -LONG_OVER:
+                    out.append((first, last))
                     i = j
                     break
         i += 1
     return out
+
+
+def _abutments(s: np.ndarray, z: np.ndarray, start: tuple[int, int], end: tuple[int, int]) -> tuple[int, int]:
+    """Where a bridge begins and ends in the structures at its two ends: at the ground that stands out over the line
+    from one to the other, if some does, as after a bump on the way up to the bridge."""
+    (a, b), (c, d) = start, end
+    over = z - np.interp(s, [s[a], s[d]], [z[a], z[d]])
+    first, last = a + int(over[a : b + 1].argmax()), c + int(over[c : d + 1].argmax())
+    return first if over[first] > LONG_UNDER else a, last if over[last] > LONG_UNDER else d
 
 
 def _road_heights(
@@ -223,7 +248,7 @@ def _road_heights(
     straight line across the dip) and the bridged spans, each with its height's source: "lidar" (the deck) or "line"."""
     z_dtm = dtm.sample(xy[:, 0], xy[:, 1])
     z, on_deck = deck_profile(s, xy, z_dtm, decks)
-    mapped = np.zeros(len(s), dtype=bool) if mapped is None else mapped
+    mapped = np.zeros((len(s), 2), dtype=bool) if mapped is None else mapped
     dips, begin = [], 0
     for st in [*on_deck, None]:  # the stretches between the decks, which keep their height
         end = np.abs(s - st["from_m"]).argmin() if st else len(s) - 1

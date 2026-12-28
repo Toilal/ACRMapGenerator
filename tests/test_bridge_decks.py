@@ -80,8 +80,10 @@ def test_the_points_kept_are_thinned_but_not_mixed_between_decks(tmp_path):
     assert set(kept[:, 2].round()) == {100.0, 107.0}
 
 
-def on_map(start, end):
-    return (S >= start) & (S <= end)
+def on_map(start, end, bridge=True, cover=True):
+    """The map's sign there, as road_structures.along has it."""
+    there = (S >= start) & (S <= end)
+    return np.column_stack([there & bridge, there & cover])
 
 
 def test_without_a_deck_a_long_bridge_of_the_map_goes_straight_across():
@@ -111,19 +113,61 @@ def test_a_hill_between_two_bridges_is_not_cut_through():
 
 def test_a_tunnel_of_the_map_goes_under_the_ground():
     terrain = 100 + np.interp(S, [300, 330, 370, 400], [0, 20, 20, 0], left=0, right=0)
-    assert np.allclose(_bridge_profile(S, terrain, XY, on_map(300, 400))[0], 100)
+    assert np.allclose(_bridge_profile(S, terrain, XY, on_map(300, 400, bridge=False))[0], 100)
     z, _ = _bridge_profile(S, terrain, XY)
     assert (terrain - z).max() < 2
 
 
-def test_the_bridges_of_the_map_near_the_line(tmp_path):
-    ways = [[[100, 3], [200, 3]], [[500, -80], [500, 80]], [[700, 40], [800, 40]], [[900, 0], [900, 0]]]
+def test_the_bridges_and_tunnels_of_the_map_near_the_line(tmp_path):
+    ways = {
+        "bridge": [[[100, 3], [200, 3]], [[500, -80], [500, 80]], [[700, 40], [800, 40]], [[900, 0], [900, 0]]],
+        "tunnel": [[[300, 3], [400, 3]], [[600, -80], [600, 80]]],
+    }
+    features = [{"properties": {k: "yes"}, "geometry": {"coordinates": w}} for k, v in ways.items() for w in v]
     f = tmp_path / "overpass.geojson"
-    f.write_text(json.dumps({"features": [{"geometry": {"coordinates": w}} for w in ways]}), encoding="utf-8")
-    near = S[along(f, XY)]
-    assert set(near) == {*np.arange(92, 210, 2.0), *np.arange(492, 510, 2.0)}
+    f.write_text(json.dumps({"features": features}), encoding="utf-8")
+    bridge, cover = along(f, XY).T
+    assert set(S[bridge]) == {*np.arange(92, 210, 2.0)}  # not the one across the road
+    assert set(S[cover]) == {*S[bridge], *np.arange(490, 512, 2.0), *np.arange(292, 410, 2.0)}
     f.write_text('{"features": []}', encoding="utf-8")
-    assert not along(f, XY).any() and not along(None, XY).any()
+    assert not along(f, XY).any() and along(None, XY).shape == (len(S), 2)
+
+
+def test_a_tunnel_is_no_bridge_and_no_bridge_a_tunnel():
+    dip = valley(300, 420, 8)
+    z, _ = _bridge_profile(S, dip, XY, on_map(300, 420, bridge=False))
+    assert np.array_equal(z[(S > 310) & (S < 410)], dip[(S > 310) & (S < 410)])
+    hill = 100 + np.interp(S, [300, 330, 370, 400], [0, 20, 20, 0], left=0, right=0)
+    z, _ = _bridge_profile(S, hill, XY, on_map(300, 400, cover=False))
+    assert (hill - z).max() < 2
+
+
+CLIMB = 100 + 0.08 * (np.minimum(S, 300) - 300)
+
+
+@pytest.mark.parametrize("bump, near", [(250, 290), (270, 290), (270, 260)])
+@pytest.mark.parametrize("back", [False, True])
+def test_a_bump_before_a_long_bridge_is_not_its_end(bump, near, back):
+    ground = CLIMB + np.interp(S, [bump - 2, bump, bump + 2], [0, 0.8, 0])
+    terrain = np.where((S > 300) & (S < 500), 88.0, ground)
+    mapped = on_map(near, 510)
+    if back:
+        ground, terrain, mapped = ground[::-1], terrain[::-1], mapped[::-1]
+    z, spans = _bridge_profile(S, terrain, XY, mapped)
+    bridge = np.where((S > 300) & (S < 500))[0]
+    bridge = len(S) - 1 - bridge if back else bridge
+    assert np.allclose(z[bridge], 100, atol=0.4)
+    assert np.abs(z - ground).max() < 1
+    assert max(st["to_m"] - st["from_m"] for st in spans) < 215
+
+
+@pytest.mark.parametrize("mapped", [(340, 360), (300, 350), (390, 440)])
+def test_lines_never_overlap_on_a_steep_slope(mapped):
+    terrain = np.interp(S, [300, 400], [100, 140])
+    z, spans = _bridge_profile(S, terrain, XY, on_map(*mapped))
+    assert all(a["to_m"] <= b["from_m"] for a, b in zip(spans, spans[1:]))
+    assert (np.abs(np.diff(z)) / 2).max() < 0.45
+    assert np.abs(z - terrain).max() < 2
 
 
 def test_two_short_bridges_far_apart_stay_two():
@@ -240,7 +284,7 @@ def test_a_real_bridge_is_driven_on_its_deck(place):
 def bridge_on_map(s, height):
     """The map's bridge where the deck is, and 10 m around it (road_structures.NEAR)."""
     at = s[np.isfinite(height)]
-    return (s >= at[0] - 10) & (s <= at[-1] + 10)
+    return np.tile((s >= at[0] - 10) & (s <= at[-1] + 10), (2, 1)).T
 
 
 # those whose road is known on both sides of the bridge
@@ -255,7 +299,7 @@ def test_a_real_bridge_of_the_map_without_its_deck_goes_straight_across(place):
 def test_a_real_bridge_with_islands_and_its_deck_classed_as_a_building():
     s, xy, terrain, points, _ = real_road(*OVER["D 21, Loire"])
     assert not len(points)
-    z, _ = _bridge_profile(s, terrain, xy, (s >= 130) & (s <= 725))
+    z, _ = _bridge_profile(s, terrain, xy, np.tile((s >= 130) & (s <= 725), (2, 1)).T)
     assert terrain.min() < 98
     assert z.min() > 106
 

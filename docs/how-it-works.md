@@ -119,14 +119,16 @@ height on a bridge comes from the first of these that has it:
    class, and IGN's has some decks as buildings. Wherever the longitudinal grade between samples exceeds 25%, nearby
    steep steps are merged into one structure. A line longer than 70 m is drawn only where OpenStreetMap has a bridge
    along at least half of it (`process/road_structures.py`): on steep ground, a path that dips looks the same in the
-   terrain. A line that would run more than 2 m under the ground is not drawn, but for a tunnel or a bridge over the road
-   on the map, or a bridge over the road that the terrain model kept (a wall across the road, at most 25 m long). In both
+   terrain. The map's bridge must run along the road, not across it. A line that would run more than 2 m under the ground
+   is not drawn, but for a tunnel that the road is in or a bridge over it on the map, or a bridge over the road that the terrain model kept (a wall across the road, at most 25 m long). In both
    cases the structure is cut into smaller ones, from closer steps, and where none fits the terrain's height stays.
    A bridge longer than 70 m has a step down at one end and a step up at the
    other, up to 600 m apart: they are paired when both ends are at about the same height and the ground between
    them is mostly under the line from one to the other, piers and islands aside. The road must also run nearly straight
    between them, and most of the drop be in one step at each end: else it is a road that goes down into a valley.
-   The map only says that there is a bridge: the heights are the terrain's at its two ends.
+   A bump on the way up to the bridge is not its end: the line starts where the ground falls away.
+   The map only says that there is a bridge: the heights are the terrain's at its two ends. Where no server of the map
+   answers, the stage goes on without it, or with what the last Fetch brought, and the next Fetch asks again.
 
 Spans are recorded as `structures` (10 on SS8), each with the `source` of its height (`lidar` or `line`), and the same
 height fill is applied to the road band of the terrain mesh. When a step steeper than 25% is left, the step's log says

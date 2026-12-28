@@ -14,7 +14,7 @@ import requests
 from pyproj import Transformer
 
 from ...core.area import Area
-from ...core.registry import USER_AGENT, SourceInfo, register
+from ...core.registry import USER_AGENT, ServerFailed, SourceInfo, register
 
 # Public Overpass servers, tried in order: the next one when a server cannot be reached or stays busy.
 # ACRMG_OVERPASS_URL (comma-separated) replaces the list, e.g. with your own server.
@@ -174,12 +174,19 @@ def _query(query: str) -> list[dict]:
             if r.status_code not in RETRY_STATUS:
                 try:
                     r.raise_for_status()
-                    elements = r.json()["elements"]
-                except (requests.HTTPError, ValueError, KeyError) as e:  # e.g. an HTML error page with 200
-                    errors.append(f"{host}: {type(e).__name__}")
-                    print(
-                        f"  Overpass {host} gave no data ({r.status_code} {type(e).__name__}), trying the next server"
-                    )
+                    answer = r.json()
+                    elements = answer["elements"]
+                    if "error" in (remark := str(answer.get("remark", ""))):  # e.g. out of time: a part, or nothing
+                        raise ServerFailed(remark)
+                except (
+                    requests.HTTPError,
+                    ValueError,
+                    KeyError,
+                    ServerFailed,
+                ) as e:  # e.g. an HTML error page with 200
+                    why = str(e) if isinstance(e, ServerFailed) else type(e).__name__
+                    errors.append(f"{host}: {why}")
+                    print(f"  Overpass {host} gave no data ({r.status_code} {why}), trying the next server")
                     _note(url, FAILED_S)
                     break
                 _note(url, time.monotonic() - t0)
@@ -191,7 +198,7 @@ def _query(query: str) -> list[dict]:
                 break
             print(f"  Overpass {host} busy ({r.status_code}), retrying in {wait} s")
             time.sleep(wait)
-    raise RuntimeError("no Overpass server answered: " + "; ".join(errors))
+    raise ServerFailed("no Overpass server answered: " + "; ".join(errors))
 
 
 register(Overpass())
