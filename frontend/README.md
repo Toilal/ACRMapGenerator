@@ -45,8 +45,27 @@ then at the root the same command, which uses the Vite already running:
 uv run --extra gui acr-map-generator-gui --dev
 ```
 
-A change to a Vue component or to the styles shows at once; after one to another script, the page reloads. A change to
-the Python code needs the app started again.
+A file saved shows without starting the app again:
+
+- **A Vue component, the styles**: at once.
+- **Another script, `index.html`**: the page reloads.
+- **Python** (`src/acr_map_generator/`): the functions are replaced in the running app
+  ([jurigged](https://github.com/breuleux/jurigged)), which prints what it reloaded. The window, the project open and its
+  edits stay.
+
+What Python's covers:
+
+| Change | In the running app |
+|---|---|
+| a function's or a method's body, its arguments, a new function, class or file | yes, also for the objects made before |
+| a constant, also where another module imports it; a `functools.cache` | yes; not another constant computed from it |
+| a step of `pipeline.STEPS`, a data provider's method | yes |
+| a new method of `Api` | yes, once the page is reloaded |
+| a file that does not parse | said, and the code before goes on |
+| the fields of a dataclass, a pydantic model (the stage file's, `core/stage.py`) or an Enum | no: start the app again |
+| `__init__` | for the objects made from then on |
+| a loop or a generator that is running | when it is called again; the functions it calls, at once |
+| a decorator added or taken out | yes, but the next changes to that function may not follow |
 
 `ACRMG_GUI_DEBUG=1` in the environment opens the web inspector. The page works only in the app's window: a browser has no
 Python to call.

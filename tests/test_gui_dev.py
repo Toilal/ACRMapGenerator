@@ -1,6 +1,7 @@
 """acr-map-generator-gui --dev: the page from its sources, by Vite in another terminal or started with the app."""
 
 import shutil
+import subprocess
 import sys
 
 import pytest
@@ -49,3 +50,76 @@ def test_both_in_one_command(tmp_path, capfd):
     assert "[backend] True False" in out and "[backend] to stderr" in out
     assert any(line.startswith("[frontend] ") and "VITE" in line for line in out)
     assert not dev.port_taken()
+
+
+LIVE = '''
+import sys, time
+from pathlib import Path
+from acr_map_generator.gui import dev
+folder = Path(sys.argv[1]) / "toy"
+folder.mkdir()
+(folder / "__init__.py").write_text("")
+a, b = folder / "a.py", folder / "b.py"
+CODE = """from dataclasses import dataclass
+from functools import cache
+
+LIMIT = 1
+
+@cache
+def kept():
+    return 1
+
+@dataclass
+class Shape:
+    side: int = 1
+
+class Api:
+    def call(self):
+        return 1
+"""
+a.write_text(CODE)
+b.write_text("from .a import LIMIT, kept\\n\\ndef limit():\\n    return LIMIT\\n")
+sys.path.insert(0, sys.argv[1])
+import toy.a, toy.b
+api = toy.a.Api()
+call = api.call  # as pywebview keeps it
+toy.b.kept()
+dev.POLL_S = 0.05
+dev.reload_python(folder)
+
+def saved(old, new, replaced=False):
+    assert old in CODE
+    target = folder / "a.tmp" if replaced else a
+    target.write_text(CODE.replace(old, new))
+    target.replace(a)
+
+def becomes(what, value):
+    end = time.monotonic() + 20
+    while what() != value:
+        assert time.monotonic() < end, (what(), value)
+        time.sleep(0.02)
+
+saved("    def call(self):\\n        return 1", "    def call(self):\\n        return 2")
+becomes(call, 2)
+saved("LIMIT = 1", "LIMIT = 3", replaced=True)
+becomes(toy.b.limit, 3)
+becomes(call, 1)
+saved("def kept():\\n    return 1", "def kept():\\n    return 4")
+becomes(toy.b.kept, 4)
+saved("class Api:", "class Api")
+time.sleep(0.5)
+assert call() == 1
+saved("side: int = 1", "side: int = 5")
+time.sleep(1)
+'''
+
+
+def test_python_saved_goes_into_the_running_code(tmp_path):
+    """Objects made before have it, an imported constant and a cache too; what cannot be replaced is said."""
+    pytest.importorskip("jurigged")
+    r = subprocess.run([sys.executable, "-c", LIVE, str(tmp_path)], capture_output=True, text=True, timeout=90)
+    assert r.returncode == 0, r.stdout + r.stderr
+    lines = r.stdout.splitlines()
+    assert lines[0] == "reloaded a.py: call"
+    assert any(line.startswith("not reloaded, a.py: SyntaxError") for line in lines)
+    assert "start the app again for the fields of Shape (a.py)" in lines

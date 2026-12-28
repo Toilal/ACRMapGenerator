@@ -48,7 +48,7 @@ a = Analysis(  # noqa: F821
     pathex=[str(ROOT / "src")],
     datas=datas,
     hiddenimports=collect_submodules("acr_map_generator") + collect_submodules("rasterio") + ["webview.platforms.edgechromium"],
-    excludes=["tkinter", "PySide6", "PyQt5", "PyQt6", "IPython", "pytest"],
+    excludes=["tkinter", "PySide6", "PyQt5", "PyQt6", "IPython", "pytest", "jurigged"],
 )
 pyz = PYZ(a.pure)  # noqa: F821
 

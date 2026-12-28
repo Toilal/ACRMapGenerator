@@ -1,9 +1,12 @@
 """`acr-map-generator-gui --dev`: the page from its sources (frontend/), served by Vite: a file saved there shows at
 once, with nothing to build. The window uses the server `npm run dev` runs in another terminal; without one, this starts
-both, each line they print after [frontend] or [backend], and stops both as either ends."""
+both, each line they print after [frontend] or [backend], and stops both as either ends.
+
+The Python code saved is put into the running app too (reload_python): what that covers is in frontend/README.md."""
 
 from __future__ import annotations
 
+import enum
 import os
 import shutil
 import signal
@@ -20,6 +23,7 @@ PORT = 42100  # vite.config.ts has it too: a fixed one, as the page's settings (
 URL = f"http://127.0.0.1:{PORT}"
 START_S = 30.0
 STOP_S = 5.0
+POLL_S = 0.5
 COLOURS = {"frontend": 35, "backend": 36}
 
 
@@ -102,3 +106,94 @@ def run_both(frontend: Path, backend: list[str]) -> int:
             except subprocess.TimeoutExpired:
                 p.kill()
             t.join(1)
+
+
+def reload_python(package: Path) -> None:
+    """The functions of a file saved in `package` replaced in the running app: jurigged gives the ones there their new
+    code, so the objects made before, the window's Api first, have it too. A file that does not parse changes nothing."""
+    try:
+        from jurigged.register import registry
+    except ImportError:
+        print("the Python code is not reloaded: jurigged is not installed (uv sync)")
+        return
+    done: list = []
+    registry.set_logger(done.append)
+    registry.auto_register(filter=lambda f: Path(f).is_relative_to(package))
+
+    def refresh(file: str) -> None:
+        done.clear()
+        name = Path(file).relative_to(package).as_posix()
+        try:
+            code = registry.get(file)
+            if code is None:
+                return
+            before = dict(vars(sys.modules[code.module_name]))
+            code.refresh()
+            spread(package.name, code.module_name, before)
+        except Exception as e:
+            done.append(e)
+        for line in report(name, done):
+            print(line, flush=True)
+
+    def watch() -> None:
+        seen: dict[str, float] = {}
+        while True:
+            for file, (_, _, read_at) in list(registry.precache.items()):
+                try:
+                    now = os.stat(file).st_mtime
+                except OSError:
+                    continue  # being replaced by the editor, or gone
+                if now != seen.setdefault(file, read_at):
+                    seen[file] = now
+                    refresh(file)
+            time.sleep(POLL_S)
+
+    threading.Thread(target=watch, name="acrmg-reload", daemon=True).start()
+
+
+def spread(package: str, changed: str, before: dict) -> None:
+    """After module `changed` is replaced (its globals were `before`): a value the other modules have from it
+    (`from x import Y`) is the new one there too, and what the functions keep (functools.cache) is computed again."""
+    after = vars(sys.modules[changed])
+    new = {k: v for k, v in after.items() if k in before and before[k] is not v}
+    for name, module in list(sys.modules.items()):
+        if module is None or not (name == package or name.startswith(package + ".")):
+            continue
+        for k, v in new.items():
+            if vars(module).get(k) is before[k]:
+                setattr(module, k, v)
+        for v in list(vars(module).values()):
+            if hasattr(v, "cache_clear"):
+                v.cache_clear()
+
+
+def fixed_fields(cls: object) -> bool:
+    """Whether a class reads its fields once, as it is made: a dataclass, a pydantic model, an Enum."""
+    return isinstance(cls, type) and (
+        hasattr(cls, "__dataclass_fields__") or hasattr(cls, "__pydantic_fields__") or issubclass(cls, enum.Enum)
+    )
+
+
+def report(name: str, done: list) -> list[str]:
+    """What a file saved changed, from jurigged's operations and errors: the functions and the lines run again, and what
+    needs the app started again."""
+    from jurigged.codetools import AddOperation, DeleteOperation, FunctionDefinition, LineDefinition
+
+    errors, changed, added, removed, restart = [], [], set(), set(), []
+    for op in done:
+        if isinstance(op, Exception):
+            errors.append(f"not reloaded, {name}: {type(op).__name__}: {op}")
+        elif isinstance(op.defn, FunctionDefinition):
+            changed.append(op.defn.name)
+            if isinstance(op, AddOperation):
+                added.add(op.defn.name)
+            elif isinstance(op, DeleteOperation):
+                removed.add(op.defn.name)
+        elif isinstance(op.defn, LineDefinition):
+            if op.defn.parent.name and fixed_fields(op.defn.parent.get_object()):
+                restart.append(f"the fields of {op.defn.parent.name}")
+            elif isinstance(op, AddOperation):
+                changed.append(op.defn.text.strip().splitlines()[0][:60])
+    restart += [f"{f}, if it does not follow (its decorators changed)" for f in sorted(added & removed)]
+    lines = [f"reloaded {name}: {', '.join(dict.fromkeys(changed))}"] if changed else []
+    return lines + [f"start the app again for {what} ({name})" for what in dict.fromkeys(restart)] + errors

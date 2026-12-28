@@ -61,6 +61,7 @@ def main() -> None:
         this = [sys.executable, "-c", "from acr_map_generator.gui.app import main; main()", *sys.argv[1:]]
         sys.exit(dev.run_both(FRONTEND, this))
     api.LOCALES = FRONTEND / "public" / "locales"
+    dev.reload_python(Path(__file__).parents[1])
     run(args.file, dev.URL)
 
 
