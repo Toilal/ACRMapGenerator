@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **A new variant gets the corner cut poles** (1 · Route): a copy of the full stage's, or of those of the variant it is the
+  other direction of. They are its own then, moved or removed in 3 · Props without a change to the other's.
 - **The terms of use, for ACRMG Hub and for changes of the game** (TERMS.md, README, docs/licensing.md): the supporter
   option of ACRMG Hub (in development) is not selling and needs no permission. The terms may change with Assetto Corsa
   Rally's policy on mods and its licence agreement (EULA), which apply whatever these terms allow.
