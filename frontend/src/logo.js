@@ -4,9 +4,12 @@
 // the ACRMG band) or fitted as it is (set_logo_frame). Its tile ends the list (a dashed plate to choose one) and the
 // preview shows it as the builder draws it (own_logo_preview). It can be kept, with its style and options, as one of
 // "my templates" (save_logo_template), listed after the styles in every project and used with a click.
-"use strict";
+import { t } from "./i18n.js";
+import { $, STEP, reportError, state } from "./app.js";
+import { api, el, setStatus } from "./helpers.js";
+import { pictures } from "./pictures.js";
 
-const logo = {
+export const logo = {
   previews: null, // {name, previews: style -> data URL} for the name they were drawn with
   loading: false,
   error: "",
@@ -27,15 +30,6 @@ const logo = {
   partTimers: {},
   wheelKey: null, // the editor that takes the wheel ("view" or a part), once clicked
 };
-
-// the editor clicked last (logoEditor's vk), which keeps the wheel when it is drawn again; a click elsewhere drops it
-document.addEventListener(
-  "pointerdown",
-  (e) => {
-    if (!(e.target instanceof Element && e.target.closest("canvas.logo-edit"))) logo.wheelKey = null;
-  },
-  true
-);
 
 function logoInfo() {
   return state.file && state.file.logo;
@@ -740,7 +734,7 @@ logo.chooseOwn = async function () {
 };
 
 // an SVG as a PNG data URL, its longer side 2400 px (aspect kept), transparent where it draws nothing
-async function rasterSvg(url) {
+export async function rasterSvg(url) {
   const im = new Image();
   await new Promise((ok, bad) => {
     im.onload = ok;
@@ -831,3 +825,14 @@ logo.enter = function () {
   for (const part of Object.keys(logo.partViews)) if (!logo.partTimers[part]) logo.partViews[part] = null;
   logo.render();
 };
+
+export function init() {
+  // the editor clicked last (logoEditor's vk), which keeps the wheel when it is drawn again; a click elsewhere drops it
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!(e.target instanceof Element && e.target.closest("canvas.logo-edit"))) logo.wheelKey = null;
+    },
+    true
+  );
+}

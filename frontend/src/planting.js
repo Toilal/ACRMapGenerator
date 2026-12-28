@@ -3,9 +3,18 @@
 // changes its kind and height, right-click removes it. The trees found in the LiDAR (terrain.js drawScenery) are not
 // changed here. Each change goes into the stage's Terrain draft (set_planting); Ctrl+Z undoes it (terrain.undo).
 // terrain.js calls load, draw, startAdd, cancelAdd. The kinds and their pictures: rally_kinds.js TREES.
-"use strict";
+import L from "leaflet";
+import { onLanguage, t } from "./i18n.js";
+import { STEP, map, reportError, state } from "./app.js";
+import { api, el, setStatus } from "./helpers.js";
+import { TREES } from "./rally_kinds.js";
+import { saveView, shown, view } from "./view.js";
+import { variants } from "./variants.js";
+import { terrain } from "./terrain.js";
+import { rally } from "./rally.js";
+import { BOX_KEYS, boxOn, boxes, onBoxStep } from "./boxes.js";
 
-const planting = {
+export const planting = {
   label: null, // the stage whose trees `trees` are
   trees: [], // [{at: [lon, lat], kind, height}]
   most: 5000,
@@ -119,7 +128,6 @@ planting.grab = function (i, mk, e) {
     planting.change((a) => (a[i].at = [p.lng, p.lat]), t("props.did.moved", { name: TREES[`tree_${planting.trees[i].kind}`].name }));
   }, { once: true });
 };
-map.on("moveend", () => planting.drawn && !planting.drawn.contains(map.getBounds()) && planting.draw());
 
 // --- the card (rally.js RallyCard's box): the tree picked, or with the tool on what it plants ---
 planting.pick = function (i) {
@@ -218,12 +226,6 @@ planting.drop = function (latlng) {
   a.stroke.push(tree);
   a.dots.push(planting.dot(tree).addTo(map));
 };
-// no menu, and nothing removed, where the right button is let go
-map.getContainer().addEventListener("contextmenu", (e) => {
-  if (!planting.adding) return;
-  e.preventDefault();
-  e.stopPropagation();
-}, true);
 planting.pan = function (e) {
   let [x, y] = [e.clientX, e.clientY];
   const move = (ev) => {
@@ -271,12 +273,22 @@ planting.cancelAdd = function (quiet) {
   planting.draw();
   if (!quiet) setStatus(t("props.status.done", { name: TREES[`tree_${a.kind}`].name }));
 };
-addEventListener("keydown", (e) => {
-  if (state.stepNo !== STEP.props || planting.hl === null || (e.target.closest && e.target.closest("input, textarea, select"))) return;
-  if (e.key !== "Delete") return;
-  planting.remove(planting.hl);
-});
-onLanguage(() => {
-  planting.draw();
-  if (!rally.box.hidden && (planting.adding || planting.hl !== null)) planting.card();
-});
+
+export function init() {
+  map.on("moveend", () => planting.drawn && !planting.drawn.contains(map.getBounds()) && planting.draw());
+  // no menu, and nothing removed, where the right button is let go
+  map.getContainer().addEventListener("contextmenu", (e) => {
+    if (!planting.adding) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  addEventListener("keydown", (e) => {
+    if (state.stepNo !== STEP.props || planting.hl === null || (e.target.closest && e.target.closest("input, textarea, select"))) return;
+    if (e.key !== "Delete") return;
+    planting.remove(planting.hl);
+  });
+  onLanguage(() => {
+    planting.draw();
+    if (!rally.box.hidden && (planting.adding || planting.hl !== null)) planting.card();
+  });
+}

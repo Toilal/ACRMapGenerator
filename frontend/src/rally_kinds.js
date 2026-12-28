@@ -1,13 +1,13 @@
 // Props' rally day: its kinds (core/rally.py), their names, colours and size on the map, the panel's groups and the
 // pictures shown on the mouse over. rally.js has the tools; terrain.js's tables (ROADSIDE, ROADSIDE_PICTURE) take these
 // kinds too, for the map's split buttons and their pickers (view.js PROP_SETS). Loaded before all three.
-"use strict";
+import { t } from "./i18n.js";
 
 // kind -> name, plural, colour on the map, its size seen from above in metres (across, along where it looks);
 // top: what it is drawn as from above (RALLY_TOP; a plain box without); other: the same thing pointing the other way;
 // upright: the same bale lying on its side (the kind without _standing) or standing on end. The names here are the English the page has before its language is in;
 // name and plural are read in the language chosen (locales/<lang>/props.json: props.kind.<kind>, .plural)
-const RALLY = {
+export const RALLY = {
   start: { name: "Start sign", plural: "Start signs", color: "#e53935" },
   time_control: { name: "Time control sign", plural: "Time control signs", color: "#fdd835" },
   zone_end: { name: "End of control sign", plural: "End of control signs", color: "#ffb74d" },
@@ -50,7 +50,7 @@ const RALLY = {
 };
 // a key's text in the language chosen, or the English given while i18next is not ready (terrain.js names the map's
 // buttons as it loads)
-const rallyText = (key, english) => {
+export const rallyText = (key, english) => {
   const s = t(key);
   return s === key ? english : s;
 };
@@ -66,7 +66,7 @@ for (const [kind, d] of Object.entries(RALLY)) {
 // what each kind is for: a button each on the map with its picker (view.js PROP_SETS, names props.category.<cat>) and
 // the colour it has on the map (a badge's, a dot's, a footprint's edge: rally.icon) and under its button. What a
 // kind is for shows by its colour, which one it is by its picture (view.js ICONS); ink: the picture's colour on it
-const RALLY_CATEGORIES = {
+export const RALLY_CATEGORIES = {
   control: { color: "#e53935", kinds: ["start", "time_control", "zone_end", "finish_warning", "finish", "stop_3", "stop_2", "stop_1", "stop", "canopy_tent"] },
   safety: { color: "#1e88e5", kinds: ["radio_warning", "radio_point", "medical_warning", "medical_point"] },
   course: { color: "#8e24aa", kinds: ["junction_arrow", "distance_sign", "jump_measure", "corner_cut", "no_public", "plastic_barrier"] },
@@ -78,7 +78,7 @@ const RALLY_CATEGORIES = {
 };
 for (const c of Object.values(RALLY_CATEGORIES)) c.ink = c.ink || "#fff";
 // the trees planted by hand (planting.js): kind as the stage file has it
-const TREES = {
+export const TREES = {
   tree_broadleaf: { name: "Broadleaf tree", plural: "Broadleaf trees", kind: "broadleaf", color: "#7cb342" },
   tree_conifer: { name: "Conifer", plural: "Conifers", kind: "conifer", color: "#1b5e20" },
 };
@@ -90,14 +90,14 @@ for (const [kind, d] of Object.entries(TREES)) {
   });
 }
 // a kind's category (its key), or null for the road's own (guardrails, walls...)
-const rallyCategory = (kind) => Object.keys(RALLY_CATEGORIES).find((c) => RALLY_CATEGORIES[c].kinds.includes(kind)) || null;
+export const rallyCategory = (kind) => Object.keys(RALLY_CATEGORIES).find((c) => RALLY_CATEGORIES[c].kinds.includes(kind)) || null;
 // a tape's colours on the map (core/rally.py RallyObject.color; "": red and white), chosen on its card
-const TAPE_COLORS = { "": "#d50000", red: "#b71c1c", green: "#2e7d32" };
+export const TAPE_COLORS = { "": "#d50000", red: "#b71c1c", green: "#2e7d32" };
 // drawn as a line, point by point (core/rally.py LINES); the others are put at a place
-const RALLY_LINES = RALLY_CATEGORIES.lines.kinds;
-const RALLY_BY_HAND = ["chicane", "crowd_barriers", "parked"]; // the groups no rule places (core/rally.py BY_HAND)
-const RALLY_ROUND = ["bale_left", "bale_right", "cone", "spectator", "corner_cut", "hay_bale_standing", "straw_bale_standing"];
-const RALLY_CARS = RALLY_CATEGORIES.vehicles.kinds;
+export const RALLY_LINES = RALLY_CATEGORIES.lines.kinds;
+export const RALLY_BY_HAND = ["chicane", "crowd_barriers", "parked"]; // the groups no rule places (core/rally.py BY_HAND)
+export const RALLY_ROUND = ["bale_left", "bale_right", "cone", "spectator", "corner_cut", "hay_bale_standing", "straw_bale_standing"];
+export const RALLY_CARS = RALLY_CATEGORIES.vehicles.kinds;
 // the vehicles from above, in a box of 24 x 60 stretched to their size, the nose up: a car's body, its windows all
 // round (cabin) and the roof in them
 const RT_CAR = "M12 1C17 1 20 2.2 21 6C21.8 9 22 14 22 20V50C22 55 21 57.5 18.5 58.3C16 59 8 59 5.5 58.3C3 57.5 2 55 2 50V20C2 14 2.2 9 3 6C4 2.2 7 1 12 1Z";
@@ -107,7 +107,7 @@ const rtCar = (cabin, roof, more = "") => `${rtMirrors(cabin[0] + 2)}<path class
   `<path class="glass" d="M4.2 ${cabin[0]}Q12 ${cabin[0] - 4} 19.8 ${cabin[0]}V${cabin[1]}Q12 ${cabin[1] + 3} 4.2 ${cabin[1]}Z"/>` +
   `<path class="roof" d="M6 ${roof[0]}Q12 ${roof[0] - 2} 18 ${roof[0]}V${roof[1]}Q12 ${roof[1] + 1.2} 6 ${roof[1]}Z"/>${more}`;
 const rtVan = (more) => `${rtMirrors(11)}<path class="body" d="${RT_VAN}"/><path class="glass" d="M3.6 11.5Q12 7 20.4 11.5L18.8 18Q12 15.6 5.2 18Z"/>${more}`;
-const RALLY_TOP = {
+export const RALLY_TOP = {
   sedan: rtCar([21, 47], [28, 41]),
   hatchback: rtCar([20, 54], [27, 48]),
   suv: rtCar([18, 55], [25, 50]),
@@ -121,7 +121,7 @@ const RALLY_TOP = {
 };
 // the models of the kinds that have several (core/rally.py MODELS: which, and in what colours, comes with the stage's
 // rally day): the vehicles' size and shape, named props.model.<model> (a board's number: as it is); and the colours' on the map (props.card.color.<color>)
-const RALLY_MODELS = {
+export const RALLY_MODELS = {
   hatchback: { size: [1.97, 4.4], top: "hatchback" },
   sedan: { size: [2.07, 4.75], top: "sedan" },
   estate: { size: [2.07, 4.72], top: "hatchback" },
@@ -132,12 +132,12 @@ const RALLY_MODELS = {
   passenger: { size: [2.48, 6.08], top: "van" },
   tractor: { size: [2.72, 5.44], top: "tractor" },
 };
-const RALLY_PAINT = { white: "#f2f2f2", gray: "#757f81", black: "#26282a", blue: "#1f5f99", red: "#a82020", beige: "#b5a78f", brown: "#5d3b17", yellow: "#e8b82b", green: "#1b6b2a", orange: "#f4793a" };
+export const RALLY_PAINT = { white: "#f2f2f2", gray: "#757f81", black: "#26282a", blue: "#1f5f99", red: "#a82020", beige: "#b5a78f", brown: "#5d3b17", yellow: "#e8b82b", green: "#1b6b2a", orange: "#f4793a" };
 // the junction arrow's ways (core/rally.py MODELS), as a badge shows them
-const RALLY_WAYS = { left: '<path d="M2 10L16 3v14z"/>', right: '<path d="M18 10L4 3v14z"/>', straight: '<path d="M10 2l7 14H3z"/>' };
+export const RALLY_WAYS = { left: '<path d="M2 10L16 3v14z"/>', right: '<path d="M18 10L4 3v14z"/>', straight: '<path d="M10 2l7 14H3z"/>' };
 // the panel's rows: the server's groups (core/rally.py GROUPS) -> the icon's kind; the row's name and what Place by
 // rules does are props.group.<group> and props.group.<group>.title (drawn after the language is in)
-const RALLY_GROUPS = {
+export const RALLY_GROUPS = {
   signs: "stop",
   points: "radio_point",
   tape: "tape",
@@ -198,7 +198,7 @@ const rpSuv = (color, more = "") =>
 const RP_SALOON_BODY = "M2.5-8.5V-16.5Q2.5-20 6-20.7L16-22 26-27.5Q29.5-29.5 34.5-29.5H46Q52-29.5 57-26.5L67-20.7 84-18Q93-16.5 94-11V-8Q94-5.5 91.5-5.5H5Q2.5-5.5 2.5-8.5Z";
 const RP_SALOON_GLASS = "M20-21L28.5-25.7Q31-27 34.5-27H39V-20.5H21Q19-20.5 20-21ZM42-27H46Q51-27 55-24.5L61.5-20.5H42Z";
 const RP_FEET = '<path d="M93 56v6M108 56v6" stroke="#555" stroke-width="1.5"/>';
-const RALLY_PICTURE = {
+export const RALLY_PICTURE = {
   start: ["Where the stage starts, on both sides of the road", rpBoard("#e53935", RP.flag)],
   time_control: ["The clock before the start: the time control is coming", rpBoard("#fdd835", RP.clock)],
   zone_end: ["The end of the control zone, 25 m after the start", rpBoard("#ffcc80", RP.end)],

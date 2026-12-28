@@ -41,6 +41,15 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.node-version
+
+      - name: The app's page
+        shell: bash
+        working-directory: frontend
+        run: npm ci && npm run build
+
       - name: Build (the app, and the builder's tools at the same time)
         shell: pwsh
         run: |

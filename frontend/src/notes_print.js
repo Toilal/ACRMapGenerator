@@ -1,3 +1,15 @@
+import barlow from "@fontsource/barlow/700.css?inline";
+import inter from "inter-ui/variable/InterVariable.woff2?url";
+import monoBold from "@fontpkg/jet-brains-mono/JetBrainsMono-Bold.woff2?url";
+import mono from "@fontpkg/jet-brains-mono/JetBrainsMono-Regular.woff2?url";
+import { bridge } from "./api/bridge";
+import { t } from "./i18n.js";
+import { $, reportError, state } from "./app.js";
+import { api, el, setStatus } from "./helpers.js";
+import { saveView, view } from "./view.js";
+import { refreshStates } from "./build.js";
+import { esc, isSpot, noteLine, notes } from "./notes.js";
+
 // --- Print: the stage's pacenotes as a co-driver's pacenote book, A4 or A5, through the system's print dialog (print
 // it, or save it as a PDF there). The calls are the step's own (notes.view, with the edits), in the list's notation
 // (noteLine), on the line at full size: no raised or lowered words on paper. #475 ---
@@ -29,60 +41,66 @@ const printInline = (html) =>
 // a CSS string (the page's margin boxes)
 const cssText = (s) => `"${String(s).replace(/["\\]/g, "\\$&").replace(/\n/g, " ")}"`;
 
-// the calls, one line each: [{call, left, km, line, dist, flow}]
-notes.printRows = function (v) {
-  const byCall = new Map();
-  for (const c of v.calls) byCall.set(c.call, [...(byCall.get(c.call) || []), c]);
-  const rows = [];
-  for (const [n, cs] of byCall) {
-    // the call as it is: a note of words alone linked to the corner after it stays so ("! / 3L"), as the list shows
-    // it and the game says it
-    const spots = cs.filter(isSpot);
-    const dist = cs.find((c) => c.kind === "distance");
-    const fin = cs.find((c) => c.kind === "finish");
-    const first = spots[0] || fin || cs[0];
-    // the km: where the corner (or the crest, the words) is, not where the call is read; the finish line itself
-    // (finish_m), not the finish call 50 m before it
-    const at = first.corner_start_m != null ? first.corner_start_m : fin ? v.finish_m - v.start_m : (first.at_m ?? 0) - v.start_m;
-    rows.push({
-      call: n,
-      left: !rows.length ? "START" : fin ? "FINISH" : "",
-      km: at / 1000,
-      line: spots.length ? printInline(noteLine(spots)) : "",
-      dist: dist ? Math.round(dist.distance_call_m) : null,
-      // no distance after it: the next corner follows straight on, so the page does not turn between them
-      flow: !dist && !fin,
-    });
-  }
-  return rows;
-};
-
 // the variant whose calls are shown, by its title ("": the full stage)
 const printVariant = (v) => (v && v.variant && v.variant.title) || "";
 
-// the whole page, as HTML: the header, then the calls
-notes.printHTML = function (v, { location, stage, author, paper }) {
-  const p = PRINT_PAPER[paper] || PRINT_PAPER.A4;
-  const title = [location, stage, printVariant(v)].filter(Boolean).join(" · ");
-  const length = ((v.finish_m - v.start_m) / 1000).toFixed(2);
-  const rows = notes.printRows(v);
-  let lastKm = 0;
-  const body = rows
-    .map((r) => {
-      const km = Math.floor(r.km);
-      const cls = ["row", km > lastKm ? "km" : "", r.flow ? "flow" : ""].filter(Boolean).join(" ");
-      lastKm = Math.max(lastKm, km);
-      const left = (r.left ? `<span class="d">${r.left}</span>` : "") + `<span class="k">${r.km.toFixed(2)} km</span>`;
-      const right = r.line + (r.dist != null ? `<span class="dist">${r.dist}</span>` : "");
-      return `<div class="${cls}"><div class="l">${left}</div><div class="r"><span class="n">${r.call}</span><span class="c">${right}</span></div></div>`;
-    })
-    .join("");
-  const meta = [author ? t("pacenotes.print.by", { author }) : "", `${length} km`, t("pacenotes.print.calls", { count: rows.length })].filter(Boolean);
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(notes.printName(paper))}</title><style>
-@font-face { font-family: "Inter"; src: url("vendor/inter/InterVariable.woff2") format("woff2"); font-weight: 100 900; }
-@font-face { font-family: "JetBrains Mono"; src: url("vendor/jetbrains-mono/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; }
-@font-face { font-family: "JetBrains Mono"; src: url("vendor/jetbrains-mono/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; }
-@font-face { font-family: "Barlow"; src: url("vendor/barlow/Barlow-Bold.ttf") format("truetype"); font-weight: 700; }
+// the stage as the page names it: its code and its place ("SS1 Maaritsa küla"), else its label
+const printStage = () => {
+  const o = state.stage || {};
+  return [o.code, o.place].filter(Boolean).join(" ") || o.label || "";
+};
+
+export function init() {
+  // the calls, one line each: [{call, left, km, line, dist, flow}]
+  notes.printRows = function (v) {
+    const byCall = new Map();
+    for (const c of v.calls) byCall.set(c.call, [...(byCall.get(c.call) || []), c]);
+    const rows = [];
+    for (const [n, cs] of byCall) {
+      // the call as it is: a note of words alone linked to the corner after it stays so ("! / 3L"), as the list shows
+      // it and the game says it
+      const spots = cs.filter(isSpot);
+      const dist = cs.find((c) => c.kind === "distance");
+      const fin = cs.find((c) => c.kind === "finish");
+      const first = spots[0] || fin || cs[0];
+      // the km: where the corner (or the crest, the words) is, not where the call is read; the finish line itself
+      // (finish_m), not the finish call 50 m before it
+      const at = first.corner_start_m != null ? first.corner_start_m : fin ? v.finish_m - v.start_m : (first.at_m ?? 0) - v.start_m;
+      rows.push({
+        call: n,
+        left: !rows.length ? "START" : fin ? "FINISH" : "",
+        km: at / 1000,
+        line: spots.length ? printInline(noteLine(spots)) : "",
+        dist: dist ? Math.round(dist.distance_call_m) : null,
+        // no distance after it: the next corner follows straight on, so the page does not turn between them
+        flow: !dist && !fin,
+      });
+    }
+    return rows;
+  };
+  // the whole page, as HTML: the header, then the calls
+  notes.printHTML = function (v, { location, stage, author, paper }) {
+    const p = PRINT_PAPER[paper] || PRINT_PAPER.A4;
+    const title = [location, stage, printVariant(v)].filter(Boolean).join(" · ");
+    const length = ((v.finish_m - v.start_m) / 1000).toFixed(2);
+    const rows = notes.printRows(v);
+    let lastKm = 0;
+    const body = rows
+      .map((r) => {
+        const km = Math.floor(r.km);
+        const cls = ["row", km > lastKm ? "km" : "", r.flow ? "flow" : ""].filter(Boolean).join(" ");
+        lastKm = Math.max(lastKm, km);
+        const left = (r.left ? `<span class="d">${r.left}</span>` : "") + `<span class="k">${r.km.toFixed(2)} km</span>`;
+        const right = r.line + (r.dist != null ? `<span class="dist">${r.dist}</span>` : "");
+        return `<div class="${cls}"><div class="l">${left}</div><div class="r"><span class="n">${r.call}</span><span class="c">${right}</span></div></div>`;
+      })
+      .join("");
+    const meta = [author ? t("pacenotes.print.by", { author }) : "", `${length} km`, t("pacenotes.print.calls", { count: rows.length })].filter(Boolean);
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(notes.printName(paper))}</title><style>
+@font-face { font-family: "Inter"; src: url("${inter}") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono"; src: url("${mono}") format("woff2"); font-weight: 400; }
+@font-face { font-family: "JetBrains Mono"; src: url("${monoBold}") format("woff2"); font-weight: 700; }
+${barlow}
 @page {
   size: ${paper}; margin: 22mm ${p.side} 16mm ${p.side};
   @top-right { content: "ACR Map Generator"; font: 600 8pt Inter, sans-serif; color: #555; }
@@ -113,85 +131,75 @@ body { font: 700 ${p.call}/1.5 "JetBrains Mono", Consolas, monospace; }
 <div class="legend">${esc(t("pacenotes.print.legend"))}</div>${v.memo ? `<div class="memo">${esc(v.memo)}</div>` : ""}</div>
 ${body}
 </body></html>`;
-};
-
-// the stage as the page names it: its code and its place ("SS1 Maaritsa küla"), else its label
-const printStage = () => {
-  const o = state.stage || {};
-  return [o.code, o.place].filter(Boolean).join(" ") || o.label || "";
-};
-
-// the file name the dialog offers when saving a PDF: <location>-<stage>-a4, <location>-<stage>-<variant>-a4 for a variant
-notes.printName = (paper) => {
-  const f = state.file || {};
-  const loc = (f.location && (f.location.name || f.location.id)) || "";
-  const vt = notes.view && notes.view.variant;
-  const variant = vt ? printSlug(vt.title) || printSlug(vt.name) : ""; // a title with no ASCII in it: the variant's id
-  const parts = [printSlug(loc), printSlug(printStage()), variant, String(paper).toLowerCase()];
-  return parts.filter(Boolean).join("-");
-};
-
-// the page in a hidden frame, then the system's print dialog on it
-notes.print = async function (paper) {
-  const v = notes.view;
-  if (!state.stage || !v || !(v.calls || []).length) return setStatus(t("pacenotes.print.none"));
-  const f = state.file || {};
-  const html = notes.printHTML(v, {
-    location: (f.location && (f.location.name || f.location.id)) || "",
-    stage: printStage(),
-    author: (f.author && f.author.name) || "",
-    paper,
+  };
+  // the file name the dialog offers when saving a PDF: <location>-<stage>-a4, <location>-<stage>-<variant>-a4 for a variant
+  notes.printName = (paper) => {
+    const f = state.file || {};
+    const loc = (f.location && (f.location.name || f.location.id)) || "";
+    const vt = notes.view && notes.view.variant;
+    const variant = vt ? printSlug(vt.title) || printSlug(vt.name) : ""; // a title with no ASCII in it: the variant's id
+    const parts = [printSlug(loc), printSlug(printStage()), variant, String(paper).toLowerCase()];
+    return parts.filter(Boolean).join("-");
+  };
+  // the page in a hidden frame, then the system's print dialog on it
+  notes.print = async function (paper) {
+    const v = notes.view;
+    if (!state.stage || !v || !(v.calls || []).length) return setStatus(t("pacenotes.print.none"));
+    const f = state.file || {};
+    const html = notes.printHTML(v, {
+      location: (f.location && (f.location.name || f.location.id)) || "",
+      stage: printStage(),
+      author: (f.author && f.author.name) || "",
+      paper,
+    });
+    const old = document.getElementById("notes-print-frame");
+    if (old) old.remove();
+    const frame = el("iframe", { id: "notes-print-frame", title: "print", srcdoc: html });
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    frame.onload = async () => {
+      const w = frame.contentWindow;
+      await w.document.fonts.ready;
+      // the dialog's file name comes from the page's title: the frame's, and the app's while the dialog is open
+      const was = document.title;
+      document.title = notes.printName(paper);
+      w.addEventListener("afterprint", () => (document.title = was), { once: true });
+      w.focus();
+      w.print();
+      setTimeout(() => (document.title = was), 1000);
+    };
+    document.body.append(frame);
+  };
+  // the note before the stage: shown as the stage's pacenotes have it, unless it is being written
+  notes.showMemo = function () {
+    const box = $("notes-memo");
+    box.disabled = !(notes.view && notes.view.built);
+    if (document.activeElement !== box) box.value = (notes.view && notes.view.memo) || "";
+  };
+  // kept like the calls' edits: in the draft until Save, the same for every version and variant; not a step of Ctrl+Z.
+  // With a variant shown, its edits go back as its own (the full stage's stay)
+  notes.setMemo = async function (text) {
+    const o = state.stage,
+      v = notes.view;
+    if (!o || !v || text.trim() === (v.memo || "")) return;
+    try {
+      const nv = await api("set_pacenote_edits", o.label, notes.plain(v.edits), v.versions || null, !!v.crests, text, notes.variant || null);
+      if (state.stage !== o) return;
+      notes.view = nv;
+      notes.showSaved();
+      refreshStates();
+    } catch (e) {
+      reportError(e.message);
+    }
+  };
+  bridge.then(() => {
+    const memo = $("notes-memo");
+    memo.onchange = () => notes.setMemo(memo.value);
+    const pick = $("notes-print-paper");
+    pick.value = PRINT_PAPER[view.printPaper] ? view.printPaper : "A4";
+    pick.onchange = () => {
+      view.printPaper = pick.value;
+      saveView();
+    };
+    $("notes-print").onclick = () => notes.print(pick.value);
   });
-  const old = document.getElementById("notes-print-frame");
-  if (old) old.remove();
-  const frame = el("iframe", { id: "notes-print-frame", title: "print", srcdoc: html });
-  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
-  frame.onload = async () => {
-    const w = frame.contentWindow;
-    await w.document.fonts.ready;
-    // the dialog's file name comes from the page's title: the frame's, and the app's while the dialog is open
-    const was = document.title;
-    document.title = notes.printName(paper);
-    w.addEventListener("afterprint", () => (document.title = was), { once: true });
-    w.focus();
-    w.print();
-    setTimeout(() => (document.title = was), 1000);
-  };
-  document.body.append(frame);
-};
-
-// the note before the stage: shown as the stage's pacenotes have it, unless it is being written
-notes.showMemo = function () {
-  const box = $("notes-memo");
-  box.disabled = !(notes.view && notes.view.built);
-  if (document.activeElement !== box) box.value = (notes.view && notes.view.memo) || "";
-};
-
-// kept like the calls' edits: in the draft until Save, the same for every version and variant; not a step of Ctrl+Z.
-// With a variant shown, its edits go back as its own (the full stage's stay)
-notes.setMemo = async function (text) {
-  const o = state.stage,
-    v = notes.view;
-  if (!o || !v || text.trim() === (v.memo || "")) return;
-  try {
-    const nv = await api("set_pacenote_edits", o.label, notes.plain(v.edits), v.versions || null, !!v.crests, text, notes.variant || null);
-    if (state.stage !== o) return;
-    notes.view = nv;
-    notes.showSaved();
-    refreshStates();
-  } catch (e) {
-    reportError(e.message);
-  }
-};
-
-window.addEventListener("pywebviewready", () => {
-  const memo = $("notes-memo");
-  memo.onchange = () => notes.setMemo(memo.value);
-  const pick = $("notes-print-paper");
-  pick.value = PRINT_PAPER[view.printPaper] ? view.printPaper : "A4";
-  pick.onchange = () => {
-    view.printPaper = pick.value;
-    saveView();
-  };
-  $("notes-print").onclick = () => notes.print(pick.value);
-});
+}

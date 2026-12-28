@@ -1,9 +1,20 @@
-"use strict";
+import L from "leaflet";
+import { onLanguage, t } from "./i18n.js";
+import { $, RUN_COLOR, STEP, layers, map, reportError, state } from "./app.js";
+import { api, cumulativeKm, el, setStatus } from "./helpers.js";
+import { landCover, measure } from "./map_tools.js";
+import { isOn, ll, routeOn, saveView, shown, surfaceColor, surfaceLabel, updateTools, view } from "./view.js";
+import { pushUndo, refreshOutline, toggleEdit } from "./marks.js";
+import { drawing, toggleLine } from "./line.js";
+import { start } from "./start.js";
+import { EDGE_COLOURS, edgeEdit } from "./edges.js";
+import { build, edgesToggle, redrawJunctions, togglePins } from "./build.js";
+
 // --- side roads: the stage folder's sideRoads sub-folder (filled in from OSM until the file has one) ---
-const SIDE_COLOR = "#ff8a3d";
+export const SIDE_COLOR = "#ff8a3d";
 // where the side roads come from (file, osm, edited), said (in the language chosen: when drawn)
 const sideSource = (source) => (["file", "osm", "edited"].includes(source) ? t(`route.side.source.${source}`) : source);
-function drawSideRoads(p) {
+export function drawSideRoads(p) {
   layers.side.clearLayers();
   const sr = p && p.side_roads;
   if (!sr) return;
@@ -49,23 +60,18 @@ function redrawSideRoads(p, legend = true) {
 }
 
 // the side road chosen in the tree or on the map: it stays marked on both until another is chosen
-let sideSel = null; // {label, i}
-function sideSelected() {
+export let sideSel = null; // {label, i}
+export function sideSelected() {
   return sideSel && state.stage && sideSel.label === state.stage.label ? sideSel.i : -1;
 }
 // the choice dropped (a click on the map elsewhere, Esc): nothing marked on the map or in the tree
-function clearSideSelection() {
+export function clearSideSelection() {
   if (!sideSel) return;
   sideSel = null;
   for (const n of document.querySelectorAll("#tree .node[data-side].sel")) n.classList.remove("sel");
   map.closePopup();
   if (state.preview) redrawSideRoads(state.preview, false);
 }
-map.on("click", () => {
-  // a click on a side road stops before it gets here; while a tool takes clicks, the choice stays
-  if (zone.on || sideDraw.on || state.edit || state.lineEdit || measure.on || drawing.on || isOn(() => edgeEdit.on)) return;
-  clearSideSelection();
-});
 
 function selectSideRoad(i, zoom) {
   const o = state.stage,
@@ -96,7 +102,7 @@ function selectSideRoad(i, zoom) {
 
 // a click on a side road on the map: every side road under the pointer (a fork, a shared stretch), each with its
 // settings (surface, length, remove), in a popup there; the one clicked is chosen in the tree too
-function sideRoadPopup(latlng, hit) {
+export function sideRoadPopup(latlng, hit) {
   const o = state.stage,
     p = state.preview;
   if (!o || !p || !p.side_roads) return;
@@ -230,7 +236,7 @@ function refillButton(o) {
 // the stage's sideRoads folder in the tree: opens like a folder, one item per side road (click: show it on the map;
 // right-click: remove it). Which stages have it open is kept while the tree is redrawn.
 const sideOpen = new Set();
-function sideRoadsNode(o) {
+export function sideRoadsNode(o) {
   const sr = o.side_roads;
   const li = el("li", { className: sideOpen.has(o.label) ? "side-roads" : "side-roads collapsed" });
   const twisty = el("span", { className: "twisty", textContent: sideOpen.has(o.label) ? "▼" : "▶" });
@@ -315,17 +321,8 @@ function sideRoadsNode(o) {
   li.append(items);
   return li;
 }
-// another language (Settings): each stage's sideRoads folder made again, the rest of the tree kept (which stages are
-// open; the folder's own state comes from sideOpen, the chosen road from sideSel)
-onLanguage(() => {
-  if (!state.file) return;
-  for (const o of state.outlines) {
-    const old = $("tree").querySelector(`li[data-label="${CSS.escape(o.label)}"] li.side-roads`);
-    if (old && o.side_roads) old.replaceWith(sideRoadsNode(o));
-  }
-});
 // --- side-road zones: a polygon in which the side roads reach a given length (sideRoads folder, "150 m") ---
-const zone = {
+export const zone = {
   on: false,
   pts: [],
   layer: L.layerGroup(),
@@ -378,10 +375,9 @@ const zone = {
     updateTools();
   },
 };
-map.on("click", (e) => zone.on && zone.add(e.latlng));
 
 // --- a side road drawn by hand: it starts on the route or on a side road (snapped there), then its points ---
-const sideDraw = {
+export const sideDraw = {
   on: false,
   pts: [],
   layer: L.layerGroup(),
@@ -396,7 +392,7 @@ const sideDraw = {
     if (state.edit) toggleEdit(false);
     if (state.lineEdit) toggleLine(false);
     if (measure.on) measure.toggle();
-    if (state.stepNo === STEP.build && typeof build !== "undefined" && build.pinEdit) togglePins(false);
+    if (state.stepNo === STEP.build && build.pinEdit) togglePins(false);
     this.on = true;
     this.pts = [];
     this.layer.addTo(map);
@@ -473,8 +469,6 @@ const sideDraw = {
     updateTools();
   },
 };
-map.on("click", (e) => sideDraw.on && sideDraw.add(e.latlng));
-map.on("mousemove", (e) => sideDraw.move(e.latlng));
 async function editZoneLength(i) {
   const z = state.preview.side_roads.zones[i];
   const v = prompt(t("route.zone.length"), String(z.length_m));
@@ -494,7 +488,7 @@ function rememberSide() {
   const copy = JSON.parse(JSON.stringify({ roads: sr.roads, zones: sr.zones || [] }));
   pushUndo(o, { side: copy });
 }
-async function restoreSide(o, side) {
+export async function restoreSide(o, side) {
   if (state.stage !== o) return;
   sideSel = null;
   await sideCall("restore_side_roads", side.roads, side.zones, { remember: false });
@@ -548,7 +542,7 @@ async function setSideRoads(roads) {
 }
 
 // relabel: only the text redrawn (another language), so the stage's road edges are not fetched again
-function drawLegend(p, relabel = false) {
+export function drawLegend(p, relabel = false) {
   const names = [...new Set(p.segments.map((s) => s.style))];
   const cover = landCover.rows(); // the land cover view's, while it shows (map_tools.js)
   $("legend").replaceChildren(
@@ -590,7 +584,7 @@ function drawLegend(p, relabel = false) {
   $("legend").hidden = false;
 }
 
-async function showToml() {
+export async function showToml() {
   if (!state.preview) return;
   $("toml-panel").hidden = false;
   $("toml-name").textContent = state.preview.file;
@@ -600,4 +594,24 @@ async function showToml() {
   } catch (e) {
     $("toml").textContent = e.message;
   }
+}
+
+export function init() {
+  map.on("click", () => {
+    // a click on a side road stops before it gets here; while a tool takes clicks, the choice stays
+    if (zone.on || sideDraw.on || state.edit || state.lineEdit || measure.on || drawing.on || isOn(() => edgeEdit.on)) return;
+    clearSideSelection();
+  });
+  // another language (Settings): each stage's sideRoads folder made again, the rest of the tree kept (which stages are
+  // open; the folder's own state comes from sideOpen, the chosen road from sideSel)
+  onLanguage(() => {
+    if (!state.file) return;
+    for (const o of state.outlines) {
+      const old = $("tree").querySelector(`li[data-label="${CSS.escape(o.label)}"] li.side-roads`);
+      if (old && o.side_roads) old.replaceWith(sideRoadsNode(o));
+    }
+  });
+  map.on("click", (e) => zone.on && zone.add(e.latlng));
+  map.on("click", (e) => sideDraw.on && sideDraw.add(e.latlng));
+  map.on("mousemove", (e) => sideDraw.move(e.latlng));
 }

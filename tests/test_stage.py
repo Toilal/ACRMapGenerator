@@ -347,7 +347,7 @@ def test_a_dirt_look_is_three_soils_on_elatias_road():
             for part, n in sizes.items():
                 assert len(own[f"soil_Layer{i}{part}"]) == n, (name, i, part)
     for code in ("en", "ko"):
-        web = root / "src" / "acr_map_generator" / "gui" / "web"
+        web = root / "frontend" / "public"
         names = json.loads((web / "locales" / code / "map.json").read_text(encoding="utf-8"))
         shown = {look: names[f"map.look.name.{look}"] for look in looks}
         assert len({s.split(":")[0] for s in shown.values()}) == 4

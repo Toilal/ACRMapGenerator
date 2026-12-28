@@ -1,9 +1,18 @@
 // 8 · Install: each stage's ACR mod built from its Stage IR with the bundled builder and installed in the game, next
 // to the other stage mods (install/). The page shows what the builder needs and, per stage, whether it is
 // installed; the builder runs in the background (install_status), its output in the log.
-"use strict";
+import { bridge } from "./api/bridge";
+import { onLanguage, t } from "./i18n.js";
+import { $, STEP, reportError, state } from "./app.js";
+import { api, countryName, el, flagOf, setBusy, setStatus, videoCreditsButton } from "./helpers.js";
+import { lookName, shown } from "./view.js";
+import { updateFetchButtons } from "./fetch.js";
+import { selectStage } from "./stage.js";
+import { anyJob, updateBuildButtons } from "./build.js";
+import { openTestPlay, playedWithMenus } from "./play.js";
+import { wxCell } from "./weather.js";
 
-const inst = {
+export const inst = {
   states: null, // install_states(): requirements, stages, job
   job: null, // install_status() while a job runs
   labels: [], // the stages that job puts in or takes out
@@ -47,16 +56,6 @@ function reqDetail(d) {
 const instLocale = () => (document.documentElement.lang === "en" ? "en-GB" : document.documentElement.lang);
 
 inst.enter = () => inst.refresh();
-// the language changed: what install.js drew, drawn again from what it holds (nothing asked of the app)
-onLanguage(() => {
-  if (!inst.states) return;
-  renderInstallReqs(inst.states.requirements);
-  renderLostStages(inst.states.lost || []);
-  renderInstallLocation(inst.states.location);
-  renderInstallStages(inst.states);
-  if (inst.spec && !$("inst-spec").hidden && state.stage === inst.spec.o) drawInstallSpec();
-  updateInstallButtons();
-});
 inst.select = () => {
   markInstallRows();
   updateInstallButtons();
@@ -93,7 +92,7 @@ async function pollGame() {
   if (inst.asking || !shownNow()) return;
   inst.asking = true;
   try {
-    const running = await window.pywebview.api.game_running();
+    const running = await (await bridge).game_running();
     const q = inst.states.requirements.find((x) => x.key === "closed");
     if (!q || !shownNow() || q.ok === !running) return;
     q.ok = !running;
@@ -110,7 +109,7 @@ async function pollGame() {
 function installReady() {
   return inst.states && inst.states.requirements.every((q) => q.ok);
 }
-function installRow(o) {
+export function installRow(o) {
   return inst.states && inst.states.stages ? inst.states.stages[o.label] : null;
 }
 
@@ -413,7 +412,7 @@ function markInstallRows() {
   for (const tr of $("inst-stages").tBodies[0].rows) tr.classList.toggle("on", !!state.stage && tr.dataset.label === state.stage.label);
 }
 
-function updateInstallButtons() {
+export function updateInstallButtons() {
   const running = !!(inst.job && inst.job.running);
   const busy = anyJob();
   const ready = installReady();
@@ -439,7 +438,7 @@ function updateInstallButtons() {
   for (const b of document.querySelectorAll("#inst-reqs button, #inst-lost button")) b.disabled = busy;
 }
 
-async function startInstallJob(call, ...args) {
+export async function startInstallJob(call, ...args) {
   try {
     inst.job = await api(call, ...args);
     inst.labels = ["install", "uninstall"].includes(call) ? args[0] : call === "test_play" ? [args[0]] : []; // the stages it is for
@@ -474,7 +473,7 @@ function creditsNote() {
 async function pollInstall() {
   let j;
   try {
-    j = await window.pywebview.api.install_status();
+    j = await (await bridge).install_status();
   } catch (_) {
     return;
   }
@@ -542,30 +541,42 @@ function startsOk(list) {
   return confirm(t("install.narrow.confirm", { lines }));
 }
 
-window.addEventListener("pywebviewready", () => {
-  setInterval(pollGame, GAME_POLL_MS);
-  $("install-all").onclick = () => {
-    const todo = state.outlines.filter((o) => {
-      const s = installRow(o);
-      return s && !s.renamed && (s.state === "none" || s.state === "outdated");
-    });
-    if (todo.length && startsOk(todo)) startInstallJob("install", todo.map((o) => o.label));
-  };
-  $("uninstall-all").onclick = () => {
-    const todo = state.outlines.filter((o) => {
-      const s = installRow(o);
-      return s && (s.state === "installed" || s.state === "outdated");
-    });
-    if (todo.length && confirm(t("install.uninstallAll.confirm", { count: todo.length, place: state.file.location.name || state.file.location.id })))
-      startInstallJob("uninstall", todo.map((o) => o.label));
-  };
-  $("install-check").onclick = () => startInstallJob("install_check");
-  $("install-cancel").onclick = async () => {
-    await window.pywebview.api.install_cancel();
-    pollInstall();
-  };
-  $("inst-settings").onclick = (e) => {
-    e.preventDefault();
-    state.showSettings();
-  };
-});
+export function init() {
+  // the language changed: what install.js drew, drawn again from what it holds (nothing asked of the app)
+  onLanguage(() => {
+    if (!inst.states) return;
+    renderInstallReqs(inst.states.requirements);
+    renderLostStages(inst.states.lost || []);
+    renderInstallLocation(inst.states.location);
+    renderInstallStages(inst.states);
+    if (inst.spec && !$("inst-spec").hidden && state.stage === inst.spec.o) drawInstallSpec();
+    updateInstallButtons();
+  });
+  bridge.then(() => {
+    setInterval(pollGame, GAME_POLL_MS);
+    $("install-all").onclick = () => {
+      const todo = state.outlines.filter((o) => {
+        const s = installRow(o);
+        return s && !s.renamed && (s.state === "none" || s.state === "outdated");
+      });
+      if (todo.length && startsOk(todo)) startInstallJob("install", todo.map((o) => o.label));
+    };
+    $("uninstall-all").onclick = () => {
+      const todo = state.outlines.filter((o) => {
+        const s = installRow(o);
+        return s && (s.state === "installed" || s.state === "outdated");
+      });
+      if (todo.length && confirm(t("install.uninstallAll.confirm", { count: todo.length, place: state.file.location.name || state.file.location.id })))
+        startInstallJob("uninstall", todo.map((o) => o.label));
+    };
+    $("install-check").onclick = () => startInstallJob("install_check");
+    $("install-cancel").onclick = async () => {
+      await (await bridge).install_cancel();
+      pollInstall();
+    };
+    $("inst-settings").onclick = (e) => {
+      e.preventDefault();
+      state.showSettings();
+    };
+  });
+}

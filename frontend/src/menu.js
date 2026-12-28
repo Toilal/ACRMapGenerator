@@ -6,9 +6,12 @@
 // the difficulty and road width of a Stage IR built before its estimate) is marked as the template's. A stage's difficulty
 // is estimated from its pacenotes (export/difficulty.py): ±1, its inputs in the tooltip; the location's is the mean of
 // its stages'.
-"use strict";
+import { onLanguage, t } from "./i18n.js";
+import { $, state } from "./app.js";
+import { api, countryName, el, flagOf } from "./helpers.js";
+import { pictures } from "./pictures.js";
 
-const menuView = {
+export const menuView = {
   data: null, // menu_preview()
   loading: false,
   error: "",
@@ -35,7 +38,7 @@ menuView.enter = async function () {
 };
 
 // a value the template gives, not the stage: muted, with the template's name in its tooltip
-function menuTemplate(text, template) {
+export function menuTemplate(text, template) {
   return el("span", { className: "menu-template", title: t("menu.preview.templateTitle", { template }), textContent: text });
 }
 
@@ -169,4 +172,6 @@ menuView.render = function () {
   );
 };
 
-onLanguage(() => menuView.render()); // after the page's own words (data-i18n)
+export function init() {
+  onLanguage(() => menuView.render()); // after the page's own words (data-i18n)
+}

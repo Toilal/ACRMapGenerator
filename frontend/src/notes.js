@@ -5,15 +5,27 @@
 // as version keeps them under a name (<stage>.pacenotes.<name>.json), Back to version goes back
 // to that version, and Build puts the edits in use in the Stage IR. Drive runs the stage in
 // 3D with the calls ahead (viewer3d.js), and C there changes the call where the car is (Recce).
+import L from "leaflet";
+import { bridge } from "./api/bridge";
+import { onLanguage, t } from "./i18n.js";
+import { $, STEP, map, reportError, state } from "./app.js";
+import { api, el, km, legendRow, setStatus, updateSave } from "./helpers.js";
+import { measure } from "./map_tools.js";
+import { abbrev, ll, mapBadge, saveView, shown, surfaceColor, treeBadge, view } from "./view.js";
+import { markSelected } from "./project.js";
+import { variants } from "./variants.js";
+import { hideRoute, showRoute, stageLines } from "./steps.js";
+import { edgeEdit } from "./edges.js";
+import { ensureStageIr, ir3dNeed, refreshStates } from "./build.js";
+import { terrain } from "./terrain.js";
+import { boxOn, boxes } from "./boxes.js";
+import { viewer3d } from "./viewer3d.js";
 
-const notes = {
+export const notes = {
   layer: L.layerGroup(),
   view: null, // pacenote_view() of the selected stage
   undo: [], // {label, edits, versions, crests, variant} before each change (Ctrl+Z)
 };
-// the stage's [[variants]] one whose calls are shown and changed ("": the full stage): the one picked in the list under
-// the stage (variants.js), every step's
-Object.defineProperty(notes, "variant", { get: () => variants.name() || "" });
 
 const SEV_COLORS = {
   1: "#d32f2f", 2: "#f4511e", 3: "#fb8c00", 4: "#fdd835", 5: "#9ccc65", 6: "#43a047",
@@ -58,11 +70,11 @@ const postOf = (c, mine) => [...((saysWords(mine) ? mine.extras : c.extras) || [
 // the side a word goes to when clicked: the warnings before the corner, as the game says them mostly
 const isPreWord = (w) => ((notes.view && notes.view.pre_words) || []).includes(w);
 // a place on the road with a call: a corner, or words alone with no corner (kind "note": "caution, jump")
-const isSpot = (c) => c.kind === "corner" || c.kind === "note";
+export const isSpot = (c) => c.kind === "corner" || c.kind === "note";
 // a call's number as the list shows it (3, or 3.2 for its second corner)
 const callNo = (c) => `${c.call}${c.subcall > 1 ? "." + c.subcall : ""}`;
 // a side (left / right) in the language chosen, for the app's own sentences (the calls keep the co-driver's words)
-const sideName = (s) => (s === "left" || s === "right" ? t(`pacenotes.side.${s}`) : s);
+export const sideName = (s) => (s === "left" || s === "right" ? t(`pacenotes.side.${s}`) : s);
 const isTurnWord = (w) => !!(notes.view && notes.view.words && (notes.view.words.TurnDetails || []).includes(w));
 // --- the written note style (the list, the map's labels): as crews write pacenotes, e.g. a club rally's book
 // (6 fastest) and the game's own visual notes (Steam guide): "ᴸᵍ4R / !SqL + 2L<" with landmarks above (@Gate) and the
@@ -70,7 +82,7 @@ const isTurnWord = (w) => !!(notes.view && notes.view.words && (notes.view.words
 // before, plus / minus above after the side (4L⁺, so the line's + stays "and"), the corner's change after it
 // (> tightens, < opens), the cut, then the words: At... as @..., Over / Into / Through ... below, others above.
 // view.noteStyle false: the game's own words (callText) ---
-const esc = (s) => String(s).replace(/[&<>]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[ch]);
+export const esc = (s) => String(s).replace(/[&<>]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[ch]);
 const sup = (t) => `<sup>${esc(t)}</sup>`;
 const sub = (t) => `<sub>${esc(t)}</sub>`;
 const NOTE_GRADE = { flat: "F", kink: "K", square: "SQ", hairpin: "HP", acute_hairpin: "aHP", open_hairpin: "oHP", sudden: "SUD", kinks: "KNS", kinks_starting: "KNS", left_right: "L-R", right_left: "R-L", chicane: "CHQ", chicane_entry: "CHQ" };
@@ -140,7 +152,7 @@ const noteHTML = (c) => {
   return `${pre}${len}${esc(noteGradeSide(c))}${pm}${change}${cut}${words ? " " + words : ""}`;
 };
 // a whole call: its corners joined by / (into) and + (and), a distance after a gap
-const noteLine = (cs) =>
+export const noteLine = (cs) =>
   cs.map((c, i) => (i ? (c.link === "into" ? " / " : c.link === "and" ? " + " : "&nbsp;&nbsp;") : "") + noteHTML(c)).join("");
 const noteStyle = () => view.noteStyle !== false;
 // the cards (map and drive) in the notation: text only, the corner with its side (ᴸᵍ4R⁻)
@@ -162,7 +174,7 @@ const NOTE_CARD = {
   words: (c) => noteOnly(c),
   post: (c) => flat([cutLabel(c) ? esc(cutLabel(c)) : "", ...(c.extras || []).map(noteWord)].filter(Boolean).join(" ")),
 };
-notes.cardFormat = () => window.viewer3d && window.viewer3d.setCardFormat(noteStyle() ? NOTE_CARD : null);
+notes.cardFormat = () => viewer3d.setCardFormat(noteStyle() ? NOTE_CARD : null);
 // spelled out (for newcomers): the call as the co-driver says it, "caution, four right minus, long, into square left,
 // don't cut, over crest, and five right, 100 m"
 const spokenCorner = (c) => {
@@ -369,7 +381,7 @@ notes.showDrive = function () {
     drive.title = t(back ? "pacenotes.variant.noDrive" : "pacenotes.mode.drive.title");
   }
   // driving, the 3D view goes back to orbiting (its onMode puts notes.mode to "3d")
-  if (notes.drive && window.viewer3d) window.viewer3d.blockDrive(notes.noDrive());
+  if (notes.drive) viewer3d.blockDrive(notes.noDrive());
 };
 // why a 3D drive is not offered now (the button's tip), "": it is. A variant built is driven on its own road (either
 // way); one not built yet goes on the full stage's line, which a reversed one cannot be driven on
@@ -384,11 +396,6 @@ notes.drive3d = () => (notes.view && notes.view.variant && notes.view.drive_buil
 notes.pickVariant = async function () {
   if (state.stage) await notes.select(state.stage, true);
 };
-variants.onChange(({ picked }) => {
-  if (state.stepNo !== STEP.notes || !state.stage) return;
-  if (picked) notes.pickVariant();
-  else boxes.draw(); // the list read again: what is outside its road, faded
-});
 
 // the full stage's versions (a variant's calls have none: the list hides while one shows)
 notes.showVersions = function () {
@@ -411,8 +418,6 @@ notes.showVersions = function () {
     })
   );
 };
-$("notes-version-auto").onclick = () => notes.addVersion(true);
-$("notes-version-copy").onclick = () => notes.addVersion(false);
 // the map's legend: the corners' colours, then the map's boxes (boxes.js)
 notes.legend = function () {
   const v = notes.view;
@@ -555,7 +560,7 @@ notes.draw = function () {
   $("legend").hidden = notes.drive;
   if (state.stage) edgeEdit.showFor(state.stage);
   notes.timeline();
-  if (notes.drive && window.viewer3d) window.viewer3d.setNotes(v);
+  if (notes.drive) viewer3d.setNotes(v);
 };
 
 // the points of the line (one every 4 m) a variant's calls are on: its start to its stop or finish; all for the full stage
@@ -1214,7 +1219,7 @@ notes.timeline = function () {
   };
   svg.onclick = (e) => {
     const m = mAt(e);
-    if (notes.drive && window.viewer3d) window.viewer3d.goToM(m);
+    if (notes.drive) viewer3d.goToM(m);
     else if (notes.play.on || notes.play.m != null) notes.playAt(m);
     else {
       const p = v.line[Math.round(m / 4)];
@@ -1227,13 +1232,13 @@ notes.timeline = function () {
 // --- Map: the calls played along the road, without the 3D view. A car marker goes at the speed the bends allow
 // (as Drive's auto), the map follows it, and each call is read where the game reads it ---
 notes.play = { on: false, m: null, v: 0, last: 0, marker: null, profile: null, groups: null, spoken: null };
-const NP_ICONS = {
+export const NP_ICONS = {
   play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M6 4.5h4.5v15H6zM13.5 4.5H18v15h-4.5z" fill="currentColor"/></svg>',
   voice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 9.5h3.5l5-4v13l-5-4H3.5z" fill="currentColor" stroke="none"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>',
 };
 // the speed the road allows at each point of the line (m/s), from its bends (as viewer3d.js's speedProfile)
-function npProfile(line) {
+export function npProfile(line) {
   const lat0 = line[0][1],
     kx = 111320 * Math.cos((lat0 * Math.PI) / 180),
     ky = 110540;
@@ -1309,13 +1314,13 @@ notes.playToggle = function (on = !notes.play.on) {
   P.on = on;
   $("np-play").innerHTML = NP_ICONS[on ? "pause" : "play"];
   if (!on) {
-    if (window.viewer3d) window.viewer3d.hush();
+    viewer3d.hush();
     map.fire("moveend"); // the last move ends
     return notes.playDraw();
   }
   if (!P.profile || P.view !== v) [P.profile, P.groups, P.view] = [npProfile(v.line), npGroups(v), v];
   if (P.m == null || P.m >= v.finish_m) P.m = v.start_m;
-  if (window.viewer3d) window.viewer3d.setNotes(v); // the voice says the calls as the 3D view would
+  viewer3d.setNotes(v); // the voice says the calls as the 3D view would
   map.setZoom(Math.max(map.getZoom(), 16));
   P.v = 0;
   P.last = performance.now();
@@ -1335,23 +1340,23 @@ notes.playTick = function (t) {
   const before = P.m;
   P.m += Math.max(0.5, P.v) * dt;
   for (const g of P.groups)
-    if (g.read > before && g.read <= P.m && window.viewer3d && window.viewer3d.voiceOn()) window.viewer3d.speakCall(g.cs);
+    if (g.read > before && g.read <= P.m && viewer3d.voiceOn()) viewer3d.speakCall(g.cs);
   if (P.m >= end - 1) return notes.playToggle(false);
   notes.playDraw();
   requestAnimationFrame(notes.playTick);
 };
 // the map player's voice button and list, as the shared voice is
 notes.voiceShow = function () {
-  const on = !!(window.viewer3d && window.viewer3d.voiceOn());
+  const on = viewer3d.voiceOn();
   $("np-voice").classList.toggle("on", on);
   $("np-voice-pick").hidden = !on;
-  if (on && window.viewer3d && !$("np-voice-pick").options.length) window.viewer3d.fillVoices();
+  if (on && !$("np-voice-pick").options.length) viewer3d.fillVoices();
 };
 // the cards of the calls, bottom right, as in Drive: the one just passed (faded), the next ones, the one being read lit
 notes.playCards = function () {
   const P = notes.play,
     box = $("np-cards");
-  if (!P.groups || P.m == null || !window.viewer3d) return (box.hidden = true);
+  if (!P.groups || P.m == null) return (box.hidden = true);
   // a row per call, a card per corner in it (side by side: "4R / SqL + 5R"); a distance or the finish on the card
   // before it, or its own card when the call has no corner. The rows stack upwards: the call just passed on top
   const rows = P.groups.map((g) => {
@@ -1379,12 +1384,12 @@ notes.playCards = function () {
     box.replaceChildren(
       ...shown.map((r) => {
         const row = el("div", { className: "np-row" });
-        row.append(...r.items.map((x) => window.viewer3d.makeCard(x.calls)));
+        row.append(...r.items.map((x) => viewer3d.makeCard(x.calls)));
         return row;
       })
     );
     box.hidden = !shown.length;
-    window.viewer3d.alignLinks(box);
+    viewer3d.alignLinks(box);
     // the call ahead's row in the middle of the map's height (above the timeline): the passed one above it, the next
     // ones below
     const at = box.children[past ? 1 : 0];
@@ -1446,9 +1451,6 @@ notes.timelineMark = function (i) {
   if (i == null || notes.drive || !notes.view || !notes.view.line[i]) return;
   notes.tlMark = L.circleMarker(ll(notes.view.line[i]), { pane: "car", radius: 7, color: "#fff", weight: 3, fillColor: "#111", fillOpacity: 1, interactive: false }).addTo(notes.layer);
 };
-new ResizeObserver(() => {
-  if (state.stepNo === STEP.notes && notes.view && notes.view.built) notes.timeline();
-}).observe($("map-wrap"));
 
 // the view of Pacenotes: "map", "3d" (the stage from above, orbiting) or "drive"; notes.drive: a 3D one shows
 notes.mode = "map";
@@ -1457,7 +1459,7 @@ notes.markMode = () => {
   for (const b of document.querySelectorAll("#notes-switch button")) b.classList.toggle("on", b.dataset.nshow === notes.mode);
 };
 notes.setMode = async function (mode) {
-  if (mode !== "map" && !notes.drive && state.stage && window.viewer3d && !(await notes.ensureIr(state.stage, mode))) {
+  if (mode !== "map" && !notes.drive && state.stage && !(await notes.ensureIr(state.stage, mode))) {
     notes.markMode();
     return;
   }
@@ -1467,13 +1469,13 @@ notes.setMode = async function (mode) {
   notes.carry =
     !wasDriving && P.m != null
       ? { m: P.m, playing: P.on }
-      : wasDriving && window.viewer3d
-        ? { m: window.viewer3d.lineM(), playing: window.viewer3d.isPlaying() }
+      : wasDriving
+        ? { m: viewer3d.lineM(), playing: viewer3d.isPlaying() }
         : null;
-  const in3d = mode !== "map" && !!(state.stage && window.viewer3d);
+  const in3d = mode !== "map" && !!state.stage;
   notes.mode = in3d ? mode : "map";
   notes.markMode();
-  if (in3d && wasDriving) return window.viewer3d.drive(mode === "drive"); // from 3D to the drive, or back
+  if (in3d && wasDriving) return viewer3d.drive(mode === "drive"); // from 3D to the drive, or back
   notes.drive = in3d;
   if (in3d) notes.playStop(); // the map's player gives way to the 3D view (its place goes along: notes.carry)
   $("notes-mapplay").hidden = in3d || state.stepNo !== STEP.notes;
@@ -1488,18 +1490,18 @@ notes.setMode = async function (mode) {
   } else {
     notes.closeRecce();
     if (notes.timelineCar) notes.timelineCar(null);
-    if (window.viewer3d) window.viewer3d.hide();
+    viewer3d.hide();
     $("legend").hidden = !(notes.view && notes.view.built && state.stepNo === STEP.notes);
     map.invalidateSize();
     // back from the drive: the map where the car is, close in; driving, the map's player goes on from there
-    const h = wasDriving && window.viewer3d && window.viewer3d.here();
+    const h = wasDriving && viewer3d.here();
     if (h && notes.view && notes.view.line_xz && notes.view.line_xz.length) {
       const [lon, lat] = notes.lonlatOf(h.xz);
       map.setView([lat, lon], Math.max(map.getZoom(), 17));
     }
     const c = wasDriving && notes.carry;
     if (c && notes.view && notes.view.line) {
-      if (window.viewer3d) window.viewer3d.play(false);
+      viewer3d.play(false);
       notes.playAt(c.m);
       if (c.playing) notes.playToggle(true);
     }
@@ -1514,28 +1516,28 @@ notes.ensureIr = (o, mode) =>
   });
 notes.show3d = async function () {
   const o = state.stage;
-  if (!o || !window.viewer3d) return;
+  if (!o) return;
   const from = notes.mapSpot(); // the map zoomed in on a place: the drive starts there
   const want = notes.mode; // loading the scene resets the 3D view to orbiting: what was asked comes after
-  window.viewer3d.onCall = notes.openCall; // a click on a corner's label (or a card) opens it
-  window.viewer3d.onMove = (m) => {
+  viewer3d.onCall = notes.openCall; // a click on a corner's label (or a card) opens it
+  viewer3d.onMove = (m) => {
     if (notes.timelineCar) notes.timelineCar(m); // the car on the timeline
     notes.listAt(m); // and its call in the list
   };
-  window.viewer3d.setNotes(notes.view);
-  window.viewer3d.onMode = (m) => {
+  viewer3d.setNotes(notes.view);
+  viewer3d.onMode = (m) => {
     if (!notes.drive) return;
     notes.mode = m; // the 3D view's own Orbit / Drive
     notes.markMode();
   };
-  window.viewer3d.blockDrive(notes.noDrive()); // before the drive below is asked: a reversed one not built stays orbiting
-  await window.viewer3d.show(o.label, notes.drive3d()); // a variant built: its own road on the full stage's level
+  viewer3d.blockDrive(notes.noDrive()); // before the drive below is asked: a reversed one not built stays orbiting
+  await viewer3d.show(o.label, notes.drive3d()); // a variant built: its own road on the full stage's level
   if (!notes.drive || state.stage !== o) return;
   const c = notes.carry;
-  if (c) window.viewer3d.goToM(c.m);
-  else if (from) window.viewer3d.goTo(from);
-  if (notes.mode !== "map") window.viewer3d.drive(want === "drive");
-  if (c && c.playing && notes.mode !== "map") window.viewer3d.play(true);
+  if (c) viewer3d.goToM(c.m);
+  else if (from) viewer3d.goTo(from);
+  if (notes.mode !== "map") viewer3d.drive(want === "drive");
+  if (c && c.playing && notes.mode !== "map") viewer3d.play(true);
 };
 // the point of the line (Stage IR x, z) nearest the map's centre, when the map is zoomed in (15+) on the road
 // (within 300 m of it); else null
@@ -1575,10 +1577,10 @@ notes.lonlatOf = function ([x, z]) {
 // Recce (C): stop, and change the call the car is in (or the next within 60 m), or add one where it is
 notes.recce = async function () {
   if (!notes.drive || !notes.view || !notes.view.line_xz || !notes.view.line_xz.length) return;
-  const h = window.viewer3d.here();
+  const h = viewer3d.here();
   if (!h) return;
   if (h.call) return notes.recceCall(h.call);
-  window.viewer3d.play(false);
+  viewer3d.play(false);
   const close = () => notes.closeRecce();
   notes.recceShow(t("pacenotes.recce.none"), await notes.addBox(notes.lonlatOf(h.xz), close));
 };
@@ -1592,7 +1594,7 @@ notes.openCall = function (c) {
 // a call to change while driving (C there, or a click on its label): stop, and its box on the right
 notes.recceCall = function (c) {
   if (!notes.drive || !c) return;
-  window.viewer3d.play(false);
+  viewer3d.play(false);
   const close = () => notes.closeRecce();
   const reopen = () => {
     const again = notes.cornerAt(c.mid);
@@ -1610,49 +1612,64 @@ notes.closeRecce = function () {
   $("v3-recce-box").hidden = true;
   $("v3-recce-box").replaceChildren();
 };
-// the language changed (Settings): the panel, the list, the legend and the timeline drawn again from the calls kept (no
-// call to the app); a popup or the Recce box open stays as it is until opened again
-onLanguage(() => {
-  if (state.stepNo !== STEP.notes) return;
-  boxes.draw(); // the props' and rally items' tooltips (no API call)
-  if (notes.view) {
-    notes.draw();
-    notes.showSaved();
-    notes.showDrive(); // why a reverse one is not driven (both Drive buttons' tips)
-  } else if (state.stage && notes.lastError) {
-    $("notes-meta").replaceChildren(el("div", { className: "warning small", textContent: t("pacenotes.noCalls", { error: notes.lastError }) }));
-  } else if (!state.stage) notes.none();
-});
-window.addEventListener("pywebviewready", () => {
-  // the calls in words (the panel's switch), or in the pacenote notation
-  $("notes-spell").onchange = () => {
-    view.noteStyle = !$("notes-spell").checked; // spelled out when ticked
-    saveView();
+
+export function init() {
+  // the stage's [[variants]] one whose calls are shown and changed ("": the full stage): the one picked in the list under
+  // the stage (variants.js), every step's
+  Object.defineProperty(notes, "variant", { get: () => variants.name() || "" });
+  variants.onChange(({ picked }) => {
+    if (state.stepNo !== STEP.notes || !state.stage) return;
+    if (picked) notes.pickVariant();
+    else boxes.draw(); // the list read again: what is outside its road, faded
+  });
+  $("notes-version-auto").onclick = () => notes.addVersion(true);
+  $("notes-version-copy").onclick = () => notes.addVersion(false);
+  new ResizeObserver(() => {
+    if (state.stepNo === STEP.notes && notes.view && notes.view.built) notes.timeline();
+  }).observe($("map-wrap"));
+  // the language changed (Settings): the panel, the list, the legend and the timeline drawn again from the calls kept (no
+  // call to the app); a popup or the Recce box open stays as it is until opened again
+  onLanguage(() => {
+    if (state.stepNo !== STEP.notes) return;
+    boxes.draw(); // the props' and rally items' tooltips (no API call)
+    if (notes.view) {
+      notes.draw();
+      notes.showSaved();
+      notes.showDrive(); // why a reverse one is not driven (both Drive buttons' tips)
+    } else if (state.stage && notes.lastError) {
+      $("notes-meta").replaceChildren(el("div", { className: "warning small", textContent: t("pacenotes.noCalls", { error: notes.lastError }) }));
+    } else if (!state.stage) notes.none();
+  });
+  bridge.then(() => {
+    // the calls in words (the panel's switch), or in the pacenote notation
+    $("notes-spell").onchange = () => {
+      view.noteStyle = !$("notes-spell").checked; // spelled out when ticked
+      saveView();
+      notes.cardFormat();
+      notes.play.cardKey = null; // the map's cards drawn again
+      notes.draw();
+    };
+    for (const b of document.querySelectorAll("#notes-switch button")) b.onclick = () => notes.setMode(b.dataset.nshow);
+    $("v3-recce").onclick = () => notes.recce();
+    viewer3d.onCall = notes.openCall;
     notes.cardFormat();
-    notes.play.cardKey = null; // the map's cards drawn again
-    notes.draw();
-  };
-  for (const b of document.querySelectorAll("#notes-switch button")) b.onclick = () => notes.setMode(b.dataset.nshow);
-  $("v3-recce").onclick = () => notes.recce();
-  if (window.viewer3d) window.viewer3d.onCall = notes.openCall;
-  notes.cardFormat();
-  $("np-play").innerHTML = NP_ICONS.play;
-  $("np-voice").innerHTML = NP_ICONS.voice;
-  $("np-play").onclick = () => notes.playToggle();
-  $("np-voice").onclick = () => {
-    if (!window.viewer3d) return;
-    window.viewer3d.setVoice(!window.viewer3d.voiceOn()); // the same voice as Drive's
+    $("np-play").innerHTML = NP_ICONS.play;
+    $("np-voice").innerHTML = NP_ICONS.voice;
+    $("np-play").onclick = () => notes.playToggle();
+    $("np-voice").onclick = () => {
+      viewer3d.setVoice(!viewer3d.voiceOn()); // the same voice as Drive's
+      notes.voiceShow();
+    };
+    $("np-voice-pick").onchange = () => viewer3d.pickVoice($("np-voice-pick").value);
     notes.voiceShow();
-  };
-  $("np-voice-pick").onchange = () => window.viewer3d && window.viewer3d.pickVoice($("np-voice-pick").value);
-  notes.voiceShow();
-  $("export-kml").onclick = async () => {
-    try {
-      const r = await api("export_kml");
-      if (r && r.error) return reportError(r.error);
-      if (r) setStatus(t("pacenotes.exportKml.done", { count: r.stages, path: r.path }));
-    } catch (e) {
-      reportError(e.message);
-    }
-  };
-});
+    $("export-kml").onclick = async () => {
+      try {
+        const r = await api("export_kml");
+        if (r && r.error) return reportError(r.error);
+        if (r) setStatus(t("pacenotes.exportKml.done", { count: r.stages, path: r.path }));
+      } catch (e) {
+        reportError(e.message);
+      }
+    };
+  });
+}

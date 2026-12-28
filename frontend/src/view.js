@@ -1,8 +1,42 @@
-"use strict";
+import L from "leaflet";
+import { bridge } from "./api/bridge";
+import { onLanguage, t } from "./i18n.js";
+import {
+  $,
+  NATIONAL,
+  OVER_SATELLITE,
+  SHARPEST,
+  STAGE_COLORS,
+  STEP,
+  baseLabel,
+  bases,
+  highlight,
+  layers,
+  lineLayer,
+  map,
+  onTerrainStep,
+  reportError,
+  shownBases,
+  state,
+} from "./app.js";
+import { api, el, km, pullLog, showLog } from "./helpers.js";
+import { layersControl, measure, placeSearch } from "./map_tools.js";
+import { RALLY_CATEGORIES, rallyText } from "./rally_kinds.js";
+import { drawOverview } from "./fetch.js";
+import { loadPreview } from "./stage.js";
+import { clearSideSelection, sideDraw, sideSel, zone } from "./sideroads.js";
+import { redoEdit, refreshOutline, saveFile, toggleEdit, undoEdit } from "./marks.js";
+import { drawing, newStage, toggleLine } from "./line.js";
+import { setStep } from "./steps.js";
+import { edgeEdit, edgeLayer } from "./edges.js";
+import { build, peekGroups, redoManual, redrawProfile, togglePins, undoManual } from "./build.js";
+import { notes } from "./notes.js";
+import { replay } from "./replay.js";
+import { terrain } from "./terrain.js";
+import { viewer3d } from "./viewer3d.js";
+
 // --- compare with the aerial: toggles and keys (R route, M marks, B background, hold Space to peek) ---
 let baseName = "OpenStreetMap";
-// known by its own name (bases), not by the layers menu's, which is in the language chosen (labelLayers)
-map.on("baselayerchange", (e) => (baseName = Object.keys(bases).find((n) => bases[n] === e.layer) || e.name));
 function setBase(name) {
   map.removeLayer(bases[baseName]);
   bases[name].addTo(map);
@@ -10,15 +44,13 @@ function setBase(name) {
   updateTools();
 }
 // B: the map, or the sharpest imagery here (the country's own aerial where there is one, else aerial / satellite)
-function nextBase() {
+export function nextBase() {
   if (baseName !== "OpenStreetMap") return setBase("OpenStreetMap");
   const names = shownBases();
   setBase(SHARPEST.find((n) => names.includes(n)) || "Aerial / satellite");
 }
-// a country's own backgrounds are in the menu while the map's centre is in that country; leaving it with one of
-// them on goes back to the aerial / satellite one
-const listed = new Set(shownBases());
-function listNational() {
+let listed; // set by init
+export function listNational() {
   const view = map.getBounds();
   for (const [layer, area] of OVER_SATELLITE) {
     const g = bases["Aerial / satellite"];
@@ -37,18 +69,16 @@ function listNational() {
     }
   }
 }
-map.on("moveend", listNational);
 // zoomed in where a country's servers may not answer from here: asked now, so that a Fetch need not wait (reach_check)
-const ASKED_FIRST = []; // [west, south, east, north], from backgrounds()
+export const ASKED_FIRST = []; // [west, south, east, north], from backgrounds()
 const ASK_ZOOM = 9;
-function askAhead() {
+export function askAhead() {
   const { lng, lat } = map.getCenter();
   if (map.getZoom() >= ASK_ZOOM && ASKED_FIRST.some(([w, s, e, n]) => w <= lng && lng <= e && s <= lat && lat <= n))
-    window.pywebview.api.reach_check(lng, lat).then((asked) => asked === true && pullLog());
+    bridge.then((api) => api.reach_check(lng, lat)).then((asked) => asked === true && pullLog());
 }
-map.on("moveend", askAhead);
-const routeOn = { value: true };
-function setRoute(on) {
+export const routeOn = { value: true };
+export function setRoute(on) {
   routeOn.value = on;
   for (const g of [layers.route, layers.overview]) on ? g.addTo(map) : map.removeLayer(g);
   on && view.sideRoads !== false ? layers.side.addTo(map) : map.removeLayer(layers.side); // the legend can hide them
@@ -60,12 +90,11 @@ function toggleProfile(on = document.body.classList.contains("no-profile")) {
   document.body.classList.toggle("no-profile", !on);
   localStorage.setItem("acrmg.profile.off", on ? "" : "1");
   map.invalidateSize();
-  if (on && typeof redrawProfile === "function") redrawProfile();
+  if (on) redrawProfile();
   if (on && state.stepNo === STEP.notes) notes.timeline();
   updateTools();
 }
-if (localStorage.getItem("acrmg.profile.off")) document.body.classList.add("no-profile");
-function setMarks(on) {
+export function setMarks(on) {
   on ? layers.marks.addTo(map) : map.removeLayer(layers.marks);
   updateTools();
 }
@@ -74,7 +103,7 @@ function setMarks(on) {
 // are its categories (rally_kinds.js RALLY_CATEGORIES: cat), named in the language chosen (props.category.<cat>).
 // side: those that follow the road, two clicks along it (Side props), under their own caption on the map apart from
 // those put anywhere (Free props)
-const PROP_SETS = [
+export const PROP_SETS = [
   { id: "road-lines", side: true, name: "Road lines", how: "line", kinds: ["guardrail", "parapet", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net"] },
   { id: "road-objects", side: true, name: "Road objects", how: "point", kinds: [] },
   { id: "rally-lines", cat: "lines", name: "Rally lines", how: "points" },
@@ -86,13 +115,8 @@ const PROP_SETS = [
   { id: "spectators", cat: "spectators", name: "Spectators", how: "point" },
   { id: "trees", cat: "trees", name: "Trees", how: "plant" },
 ];
-for (const set of PROP_SETS.filter((s) => s.cat)) {
-  const { cat, name } = set;
-  set.kinds = RALLY_CATEGORIES[cat].kinds;
-  Object.defineProperty(set, "name", { get: () => rallyText(`props.category.${cat}`, name), enumerable: true });
-}
 // the boards' pictures (ICONS draws them on their board; a badge on the map shows them alone: rally.js)
-const SIGN_ART = {
+export const SIGN_ART = {
   radio_point: '<path d="M11 4l-3 4h3l-2 4" />',
   radio_warning: '<path d="M11 4l-3 4h3l-2 4" stroke-dasharray="2 1.5" />',
   medical_point: '<path d="M10 5v6M7 8h6" />',
@@ -109,7 +133,7 @@ const SIGN_ART = {
 };
 // the map's tools in three groups: what shows (view), what is edited (one mode at a time), and tools. Icons with
 // their key in the corner; the title says what each does.
-const ICONS = {
+export const ICONS = {
   route: '<path d="M3 15c4 0 4-10 8-10s4 10 6 10" />',
   marks: '<path d="M10 17s-5-5-5-8.5a5 5 0 0 1 10 0C15 12 10 17 10 17z" /><circle cx="10" cy="8.5" r="1.6" />',
   editMarks:
@@ -224,14 +248,12 @@ const Tools = L.Control.extend({
     return d;
   },
 });
-new Tools().addTo(map);
 // the map tools' captions and titles in the language chosen (those set as things change: updateTools)
 function labelTools() {
   for (const c of document.querySelectorAll(".map-tools .tools-cap")) c.textContent = t(c.dataset.cap);
   for (const b of document.querySelectorAll(".map-tools a[data-tip]")) b.title = b.dataset.key ? `${t(b.dataset.tip)} (${b.dataset.key})` : t(b.dataset.tip);
   updateTools();
 }
-onLanguage(labelTools);
 // the layers button and + / − start level with the left tools' first button (under the place search)
 function alignRightTools() {
   const bar = [...document.querySelectorAll(".map-tools .leaflet-bar")].find((b) => b.offsetParent && b.closest(".tools-group").style.display !== "none");
@@ -240,8 +262,7 @@ function alignRightTools() {
   const top = bar.getBoundingClientRect().top - map.getContainer().getBoundingClientRect().top - 10; // 10: the control's own margin
   corner.style.top = `${Math.max(0, Math.round(top))}px`;
 }
-new ResizeObserver(() => alignRightTools()).observe(document.querySelector(".map-tools"));
-function updateTools() {
+export function updateTools() {
   const set = (id, on) => {
     const b = document.getElementById(id);
     if (b) b.classList.toggle("off", !on);
@@ -253,7 +274,7 @@ function updateTools() {
   const lb = document.getElementById("tool-line");
   if (lb) {
     const step2 = state.stepNo === STEP.build;
-    lb.classList.toggle("active", step2 ? typeof build !== "undefined" && build.pinEdit : state.lineEdit && !state.linePoints);
+    lb.classList.toggle("active", step2 ? build.pinEdit : state.lineEdit && !state.linePoints);
     lb.title = t(step2 ? "map.tools.line.build" : "map.tools.line");
   }
   const rp = document.getElementById("tool-points");
@@ -287,7 +308,7 @@ function updateTools() {
 }
 
 // a mode's flag, false while its object is not made yet (updateTools runs before the script's end)
-function isOn(get) {
+export function isOn(get) {
   try {
     return !!get();
   } catch (_) {
@@ -318,277 +339,39 @@ let peek = null; // [layer, the group or map it was taken from] hidden while Spa
 // keys go where the mouse is: over the map (or the 3D view over it), what was clicked before (a field, a list, a
 // button) lets go of the focus, so the map's keys work; elsewhere a field keeps its keys (typing a name)
 let overMap = false;
-$("map-wrap").addEventListener("mouseenter", () => (overMap = true));
-$("map-wrap").addEventListener("mouseleave", () => (overMap = false));
-document.addEventListener(
-  "keydown",
-  () => {
-    const f = document.activeElement;
-    if (overMap && f && f !== document.body && !$("map-wrap").contains(f) && !f.closest("dialog")) f.blur();
-  },
-  true // before every other key handler
-);
-// a checkbox or button clicked with the mouse does not keep the focus: Space and Enter are the app's keys, not a
-// second click on it (the keyboard can still tab to one: that keeps it)
-document.addEventListener("click", (e) => {
-  if (!e.detail) return; // from the keyboard
-  const c = e.target instanceof Element && e.target.closest("button, input[type=checkbox], input[type=radio]");
-  if (c && !c.closest("dialog")) c.blur();
-});
-document.addEventListener("keydown", (e) => {
-  const f = document.activeElement; // the focus now (let go of above when the mouse is over the map)
-  // typing in a field: not one hidden since (e.g. the 3D view's boxes, kept focused once the map is back)
-  const inField = f instanceof Element && f.closest("input, select, textarea") && f.getClientRects().length > 0;
-  const redoKey = (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"));
-  // a slider or a list on a card over the map has nothing of its own to undo
-  const typing = inField && !f.matches(".rally-card :is(select, input[type=range])");
-  if (!typing && redoKey) {
-    e.preventDefault();
-    if (state.stepNo === STEP.build) {
-      const lineRedo = build.redo.length && state.stage && build.vertsKey === state.stage.label;
-      if (build.pinEdit || lineRedo) redoManual();
-      else redoEdit();
-      return;
-    }
-    if (state.stepNo === STEP.route) redoEdit();
-    return;
-  }
-  if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-    e.preventDefault();
-    if (state.stepNo === STEP.build) {
-      const lineUndo = build.undo.length && state.stage && build.vertsKey === state.stage.label;
-      if (build.pinEdit || lineUndo) undoManual(); // the line refined (also by Use on a LiDAR suggestion)
-      else undoEdit(); // e.g. a side road changed in Build
-      return;
-    }
-    if (state.stepNo === STEP.notes) return notes.undoLast();
-    if (state.stepNo === STEP.replay) return replay.undoLast();
-    if (drawing.on) return drawing.undoChange();
-    if (isOn(() => edgeEdit.on)) return edgeEdit.undo();
-    if (onTerrainStep() && !state.lineEdit) return terrain.undoLast();
-    undoEdit();
-    return;
-  }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && state.stepNo === STEP.route && !$("map").hidden) {
-    e.preventDefault();
-    placeSearch.focus();
-    return;
-  }
-  if ((e.ctrlKey || e.metaKey) && ["1", "2", "3", "4", "5", "6", "7", "8"].includes(e.key)) {
-    e.preventDefault();
-    setStep(+e.key);
-    return;
-  }
-  if ((e.ctrlKey || e.metaKey) && e.key === "`") {
-    e.preventDefault();
-    showLog();
-    return;
-  }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-    e.preventDefault();
-    saveFile();
-    return;
-  }
-  // no reload: it would lose unsaved edits (left on with ACRMG_GUI_DEBUG=1)
-  if ((e.key === "F5" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r")) && !(state.info && state.info.debug)) {
-    e.preventDefault();
-    return;
-  }
-  const k = e.key.toLowerCase();
-  // Esc ends a tool from its card's fields too
-  if ((inField && !(k === "escape" && f.closest(".rally-card"))) || e.ctrlKey || e.altKey || e.metaKey) return;
-  if (state.stepNo === STEP.notes && !notes.drive && k === " " && !e.repeat) {
-    e.preventDefault();
-    return notes.playToggle(); // Map: play / pause the calls along the road
-  }
-  if (state.stepNo === STEP.notes && notes.drive) {
-    // Drive: Space plays / pauses, C changes the call there (Recce), ← → 50 m back / on, Esc closes the call's box
-    if (k === " " && !e.repeat) {
-      e.preventDefault();
-      window.viewer3d.space();
-    } else if (k === "c" && !e.repeat) notes.recce();
-    else if (k === "escape") notes.closeRecce();
-    else if (k === "arrowleft" || k === "arrowright") {
-      e.preventDefault();
-      window.viewer3d.step(k === "arrowleft" ? -50 : 50);
-    }
-    return;
-  }
-  if (state.stepNo === STEP.notes) {
-    // the map's B (background) and D (measure), as in Route; S the surfaces' colours
-    if (!e.repeat && k === "b") nextBase();
-    else if (!e.repeat && k === "s" && !e.ctrlKey && !e.metaKey) $("legend-box-surfaces") && $("legend-box-surfaces").click();
-    else if (!e.repeat && k === "g") toggleProfile();
-    else if (!e.repeat && k === "d") measure.toggle();
-    else if (k === "escape" && (measure.on || measure.points.length)) measure.escape();
-    else if (k === "backspace" && measure.on) {
-      e.preventDefault();
-      measure.undo();
-    }
-    return;
-  }
-  if (state.stepNo === STEP.replay) return replay.key(e, k);
-  if (onTerrainStep()) {
-    // the line (L) and the road's edges (W) are edited here too, beside the roadside they decide
-    if (k === " ") {
-      // held: the roadside, the line and the edges away, the ground under them shows
-      e.preventDefault();
-      if (!peek) {
-        peek = [terrain.layer, terrain.sceneryLayer, lineLayer, edgeLayer].filter((g) => map.hasLayer(g)).map((g) => [g, map]);
-        peek.forEach(([g, from]) => from.removeLayer(g));
-      }
-    } else if (k === "escape" && (measure.on || measure.points.length)) measure.escape();
-    else if (k === "backspace" && measure.on) {
-      e.preventDefault();
-      measure.undo();
-    } else if (!e.repeat && k === "escape") {
-      if (!terrain.picker.hidden) return terrain.closePicker();
-      terrain.cancelAdd();
-      if (state.lineEdit) terrain.lineEdit(false);
-      if (isOn(() => edgeEdit.on)) edgeEdit.toggle(false);
-    } else if (!e.repeat && k === "b") nextBase();
-    else if (!e.repeat && k === "g") toggleProfile();
-    else if (!e.repeat && k === "d") {
-      terrain.cancelAdd(true);
-      measure.toggle();
-    }
-    else if (!e.repeat && k === "l") terrain.lineEdit();
-    else if (!e.repeat && k === "w") {
-      terrain.cancelAdd(true);
-      edgeEdit.toggle();
-    }
-    return;
-  }
-  if (state.stepNo === STEP.build && build.show === "3d") {
-    if (k === " " && !e.repeat) {
-      e.preventDefault();
-      window.viewer3d && window.viewer3d.space();
-    }
-    return;
-  }
-  if (state.stepNo === STEP.build) {
-    // the build view: B for the background, P to correct the line (pins), hold Space to hide the lines: over a
-    // picture (terrain, canopy, point cloud) all of them, in the centre line view the centre line and the side roads
-    if (sideDraw.on && !e.repeat && k === "enter") sideDraw.finish();
-    else if (sideDraw.on && !e.repeat && k === "escape") sideDraw.cancel();
-    else if (sideDraw.on && k === "backspace") {
-      e.preventDefault();
-      sideDraw.undo();
-    } else if (!e.repeat && k === "a") sideDraw.toggle();
-    else if (!e.repeat && k === "b") nextBase();
-    else if (!e.repeat && k === "g") toggleProfile();
-    else if (!e.repeat && k === "l") togglePins();
-    else if (!e.repeat && k === "escape" && build.pinEdit) togglePins(false);
-    else if (!e.repeat && k === "escape" && sideSel) clearSideSelection();
-    else if (k === " ") {
-      e.preventDefault();
-      if (!peek) {
-        const pg = peekGroups().filter((g) => build.layer.hasLayer(g));
-        if (pg.length) peek = pg.map((g) => [g, build.layer]);
-        else peek = map.hasLayer(build.layer) ? [[build.layer, map]] : [];
-        peek.forEach(([g, from]) => from.removeLayer(g));
-      }
-    }
-    return;
-  }
-  if (state.stepNo !== STEP.route) return; // the map's keys belong to Route
-  if (k === " ") {
-    e.preventDefault();
-    if (!peek) {
-      peek = [...Object.values(layers), highlight, lineLayer, edgeLayer].filter((g) => map.hasLayer(g)).map((g) => [g, map]);
-      peek.forEach(([g, from]) => from.removeLayer(g));
-    }
-  } else if (!e.repeat && k === "r") setRoute(!map.hasLayer(layers.route));
-  else if (!e.repeat && k === "m") setMarks(!map.hasLayer(layers.marks));
-  else if (!e.repeat && k === "b") nextBase();
-  else if (!e.repeat && k === "g") toggleProfile();
-  else if (!e.repeat && k === "d") measure.toggle();
-  else if (!e.repeat && k === "e") toggleEdit();
-  else if (!e.repeat && k === "z") zone.toggle();
-  else if (!e.repeat && k === "w") edgeEdit.toggle();
-  else if (!e.repeat && k === "escape" && isOn(() => edgeEdit.on)) edgeEdit.toggle(false);
-  else if (sideDraw.on && !e.repeat && k === "enter") sideDraw.finish();
-  else if (sideDraw.on && !e.repeat && k === "escape") sideDraw.cancel();
-  else if (sideDraw.on && k === "backspace") {
-    e.preventDefault();
-    sideDraw.undo();
-  } else if (!e.repeat && k === "a") sideDraw.toggle();
-  else if (!e.repeat && k === "escape" && sideSel && !zone.on && !drawing.on && !measure.on) clearSideSelection();
-  else if (zone.on && !e.repeat && k === "enter") zone.finish();
-  else if (zone.on && !e.repeat && k === "escape") zone.cancel();
-  else if (zone.on && k === "backspace") {
-    e.preventDefault();
-    zone.undo();
-  }
-  else if (drawing.on && !e.repeat && k === "f") drawing.toggleFollow();
-  else if (state.lineEdit && !e.repeat && k === "f") {
-    drawing.follow = !drawing.follow;
-    toggleLine(true, state.linePoints); // the hint says which
-  }
-  else if (drawing.on && k === "backspace") {
-    e.preventDefault();
-    drawing.undo();
-  } else if (drawing.on && !e.repeat && k === "enter") drawing.finish();
-  else if (drawing.on && !e.repeat && k === "escape") drawing.cancel();
-  else if (!e.repeat && k === "n") newStage();
-  else if (!e.repeat && k === "l") toggleLine();
-  else if (!e.repeat && k === "p" && !drawing.on) toggleLine(undefined, true);
-  else if (!e.repeat && e.key === "F2" && state.stage) {
-    e.preventDefault();
-    startRename(state.stage);
-  }
-  else if (k === "escape" && (measure.on || measure.points.length)) measure.escape();
-  else if (k === "backspace" && measure.on) {
-    e.preventDefault();
-    measure.undo();
-  }
-});
-document.addEventListener("keyup", (e) => {
-  if (e.key === " ") e.preventDefault();
-  if (e.key === " " && peek) {
-    // a group goes back only while its view still shows (a redraw meanwhile draws it anew)
-    for (const [g, from] of peek) if (from === map || (peekGroups().includes(g) && !from.hasLayer(g))) from.addLayer(g);
-    peek = null;
-  }
-});
-updateTools();
 
-const ll = (c) => [c[1], c[0]];
+export const ll = (c) => [c[1], c[0]];
 // a casing that contrasts with a line colour: white under dark lines, dark grey under pale ones (snow, concrete)
-function casingFor(color) {
+export function casingFor(color) {
   const n = parseInt(color.slice(1), 16);
   const lum = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
   return lum > 170 ? "#3a3f45" : "#ffffff";
 }
-function surfaceColor(name) {
+export function surfaceColor(name) {
   const s = state.info && state.info.surfaces.find((x) => x.name === name);
   return s ? s.color : "#2e7dff";
 }
 // stages in one colour (default: Google Earth's yellow), or each in its own: the file's line colour, else a palette
-const view = { oneColour: true, colour: "#fbc02d" };
-try {
-  const v = JSON.parse(localStorage.getItem("acrmg.view") || "{}");
-  Object.assign(view, v);
-} catch (_) {}
-function saveView() {
+export const view = { oneColour: true, colour: "#fbc02d" };
+export function saveView() {
   try {
     localStorage.setItem("acrmg.view", JSON.stringify(view));
   } catch (_) {}
 }
 // a stage's name as shown: its new name when renamed, else the file's
-function shown(o) {
+export function shown(o) {
   return (o && (o.name || o.label)) || "";
 }
 
 // the stage's name in the tree; double-click (or F2 on the selected stage) to rename it
 // code in bold, place light: "SS1 Maurines" (or folder "SS1" with description "Maurines")
-function codeOf(o) {
+export function codeOf(o) {
   return shown(o).split(" ")[0];
 }
-function placeOf(o) {
+export function placeOf(o) {
   return (o && o.place) || shown(o).split(" ").slice(1).join(" ");
 }
-function stageName(o) {
+export function stageName(o) {
   const span = el(
     "span",
     { className: "name", title: t("map.tree.rename.title") },
@@ -639,12 +422,12 @@ function startRename(o, span) {
   input.select();
 }
 
-function stageColor(o) {
+export function stageColor(o) {
   if (view.oneColour) return view.colour;
   return o.color || STAGE_COLORS[state.outlines.indexOf(o) % STAGE_COLORS.length];
 }
 // the stage's colour in the tree: a swatch, or (one colour per stage) a picker that saves into the file
-function stageSwatch(o) {
+export function stageSwatch(o) {
   if (view.oneColour) return el("span", { className: "lineicon", style: `background:${stageColor(o)}` });
   const pick = el("input", { type: "color", className: "stage-colour", value: stageColor(o), title: t("map.tree.stageColour.title") });
   pick.onclick = (e) => e.stopPropagation();
@@ -661,39 +444,39 @@ function stageSwatch(o) {
 }
 
 // badges: a flag (start), 1 / 2 (splits), a chequered flag (finish), STOP (pictures: style.css); yellow surface tags (TS = TarmacSmooth, GF = GravelFine, ...)
-function abbrev(name) {
+export function abbrev(name) {
   const caps = (name || "?").match(/[A-Z]/g);
   return caps ? caps.join("") : name.slice(0, 2);
 }
-function splitNumbers(marks) {
+export function splitNumbers(marks) {
   let n = 0;
   return marks.map((m) => (m.timing === "split" ? ++n : null));
 }
-function badgeSpec(m, n) {
+export function badgeSpec(m, n) {
   if (m.timing) return { cls: `timing ${m.timing}`, text: m.timing === "split" ? String(n || "·") : "", size: [24, 24] };
   const text = abbrev(m.surface);
   return { cls: "surface", text, size: [Math.max(22, 10 + 8 * text.length), 18] };
 }
 // a surface as the lists show it: a road's with what it drives like, the game's stages that have it ("GravelHard · firm
 // gravel, as in Wales"); the others by name
-function surfaceLabel(name) {
+export function surfaceLabel(name) {
   const like = t(`map.surface.like.${name}`, { defaultValue: "" });
   return like ? `${name} · ${like}` : name;
 }
 // the looks a stretch of this surface can take (core/surfaces.py looks_for), [] for a surface that is not a road's
-function looksOf(surface) {
+export function looksOf(surface) {
   const s = state.info && state.info.surfaces.find((x) => x.name === surface);
   return (s && s.looks) || [];
 }
 // a look's name as shown ("Wales (Hafren): dark, wet gravel"): the language's own where it has one (the dirt roads), else the
 // table's (core/surfaces.py ROAD_LOOKS)
-function lookName(look, text) {
+export function lookName(look, text) {
   return t(`map.look.name.${look}`, { defaultValue: text });
 }
 // a stretch's look: one of its surface's kind (core/surfaces.py looks_for), or its kind's own;
 // none for a surface that is not a road's (Concrete, Rock, ...). Terrain's stretches and Route's surface placemarks
 // (prefix: "look: ") use it alike.
-function roadLookSelect(surface, value, prefix = "") {
+export function roadLookSelect(surface, value, prefix = "") {
   const info = state.info || {};
   const s = (info.surfaces || []).find((x) => x.name === surface);
   const looks = (s && s.looks) || [];
@@ -721,11 +504,11 @@ function roadLookSelect(surface, value, prefix = "") {
 ${sel.title}`;
   return sel;
 }
-function markTitle(m, k) {
+export function markTitle(m, k) {
   const what = [m.timing, m.surface, m.look].filter(Boolean).join(" + ");
   return `${m.name}${what && what !== m.name ? ` (${what})` : ""}${k != null ? ` · ${km(k)}` : ""}`;
 }
-function mapBadge(m, n, { osm = false, title = null, opacity = 1, draggable = false } = {}) {
+export function mapBadge(m, n, { osm = false, title = null, opacity = 1, draggable = false } = {}) {
   const b = badgeSpec(m, n);
   return L.marker([m.lat, m.lon], {
     opacity,
@@ -740,7 +523,264 @@ function mapBadge(m, n, { osm = false, title = null, opacity = 1, draggable = fa
     }),
   }).bindTooltip(title || markTitle(m), { direction: "top", offset: [0, -b.size[1] / 2], className: "mark-label" });
 }
-function treeBadge(m, n) {
+export function treeBadge(m, n) {
   const b = badgeSpec(m, n);
   return el("span", { className: `tbadge ${b.cls}`, textContent: b.text });
+}
+
+export function init() {
+  // known by its own name (bases), not by the layers menu's, which is in the language chosen (labelLayers)
+  map.on("baselayerchange", (e) => (baseName = Object.keys(bases).find((n) => bases[n] === e.layer) || e.name));
+  // a country's own backgrounds are in the menu while the map's centre is in that country; leaving it with one of
+  // them on goes back to the aerial / satellite one
+  listed = new Set(shownBases());
+  map.on("moveend", listNational);
+  map.on("moveend", askAhead);
+  if (localStorage.getItem("acrmg.profile.off")) document.body.classList.add("no-profile");
+  for (const set of PROP_SETS.filter((s) => s.cat)) {
+    const { cat, name } = set;
+    set.kinds = RALLY_CATEGORIES[cat].kinds;
+    Object.defineProperty(set, "name", { get: () => rallyText(`props.category.${cat}`, name), enumerable: true });
+  }
+  new Tools().addTo(map);
+  onLanguage(labelTools);
+  new ResizeObserver(() => alignRightTools()).observe(document.querySelector(".map-tools"));
+  $("map-wrap").addEventListener("mouseenter", () => (overMap = true));
+  $("map-wrap").addEventListener("mouseleave", () => (overMap = false));
+  document.addEventListener(
+    "keydown",
+    () => {
+      const f = document.activeElement;
+      if (overMap && f && f !== document.body && !$("map-wrap").contains(f) && !f.closest("dialog")) f.blur();
+    },
+    true // before every other key handler
+  );
+  // a checkbox or button clicked with the mouse does not keep the focus: Space and Enter are the app's keys, not a
+  // second click on it (the keyboard can still tab to one: that keeps it)
+  document.addEventListener("click", (e) => {
+    if (!e.detail) return; // from the keyboard
+    const c = e.target instanceof Element && e.target.closest("button, input[type=checkbox], input[type=radio]");
+    if (c && !c.closest("dialog")) c.blur();
+  });
+  document.addEventListener("keydown", (e) => {
+    const f = document.activeElement; // the focus now (let go of above when the mouse is over the map)
+    // typing in a field: not one hidden since (e.g. the 3D view's boxes, kept focused once the map is back)
+    const inField = f instanceof Element && f.closest("input, select, textarea") && f.getClientRects().length > 0;
+    const redoKey = (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"));
+    // a slider or a list on a card over the map has nothing of its own to undo
+    const typing = inField && !f.matches(".rally-card :is(select, input[type=range])");
+    if (!typing && redoKey) {
+      e.preventDefault();
+      if (state.stepNo === STEP.build) {
+        const lineRedo = build.redo.length && state.stage && build.vertsKey === state.stage.label;
+        if (build.pinEdit || lineRedo) redoManual();
+        else redoEdit();
+        return;
+      }
+      if (state.stepNo === STEP.route) redoEdit();
+      return;
+    }
+    if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (state.stepNo === STEP.build) {
+        const lineUndo = build.undo.length && state.stage && build.vertsKey === state.stage.label;
+        if (build.pinEdit || lineUndo) undoManual(); // the line refined (also by Use on a LiDAR suggestion)
+        else undoEdit(); // e.g. a side road changed in Build
+        return;
+      }
+      if (state.stepNo === STEP.notes) return notes.undoLast();
+      if (state.stepNo === STEP.replay) return replay.undoLast();
+      if (drawing.on) return drawing.undoChange();
+      if (isOn(() => edgeEdit.on)) return edgeEdit.undo();
+      if (onTerrainStep() && !state.lineEdit) return terrain.undoLast();
+      undoEdit();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && state.stepNo === STEP.route && !$("map").hidden) {
+      e.preventDefault();
+      placeSearch.focus();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && ["1", "2", "3", "4", "5", "6", "7", "8"].includes(e.key)) {
+      e.preventDefault();
+      setStep(+e.key);
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === "`") {
+      e.preventDefault();
+      showLog();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      saveFile();
+      return;
+    }
+    // no reload: it would lose unsaved edits (left on with ACRMG_GUI_DEBUG=1)
+    if ((e.key === "F5" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r")) && !(state.info && state.info.debug)) {
+      e.preventDefault();
+      return;
+    }
+    const k = e.key.toLowerCase();
+    // Esc ends a tool from its card's fields too
+    if ((inField && !(k === "escape" && f.closest(".rally-card"))) || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (state.stepNo === STEP.notes && !notes.drive && k === " " && !e.repeat) {
+      e.preventDefault();
+      return notes.playToggle(); // Map: play / pause the calls along the road
+    }
+    if (state.stepNo === STEP.notes && notes.drive) {
+      // Drive: Space plays / pauses, C changes the call there (Recce), ← → 50 m back / on, Esc closes the call's box
+      if (k === " " && !e.repeat) {
+        e.preventDefault();
+        viewer3d.space();
+      } else if (k === "c" && !e.repeat) notes.recce();
+      else if (k === "escape") notes.closeRecce();
+      else if (k === "arrowleft" || k === "arrowright") {
+        e.preventDefault();
+        viewer3d.step(k === "arrowleft" ? -50 : 50);
+      }
+      return;
+    }
+    if (state.stepNo === STEP.notes) {
+      // the map's B (background) and D (measure), as in Route; S the surfaces' colours
+      if (!e.repeat && k === "b") nextBase();
+      else if (!e.repeat && k === "s" && !e.ctrlKey && !e.metaKey) $("legend-box-surfaces") && $("legend-box-surfaces").click();
+      else if (!e.repeat && k === "g") toggleProfile();
+      else if (!e.repeat && k === "d") measure.toggle();
+      else if (k === "escape" && (measure.on || measure.points.length)) measure.escape();
+      else if (k === "backspace" && measure.on) {
+        e.preventDefault();
+        measure.undo();
+      }
+      return;
+    }
+    if (state.stepNo === STEP.replay) return replay.key(e, k);
+    if (onTerrainStep()) {
+      // the line (L) and the road's edges (W) are edited here too, beside the roadside they decide
+      if (k === " ") {
+        // held: the roadside, the line and the edges away, the ground under them shows
+        e.preventDefault();
+        if (!peek) {
+          peek = [terrain.layer, terrain.sceneryLayer, lineLayer, edgeLayer].filter((g) => map.hasLayer(g)).map((g) => [g, map]);
+          peek.forEach(([g, from]) => from.removeLayer(g));
+        }
+      } else if (k === "escape" && (measure.on || measure.points.length)) measure.escape();
+      else if (k === "backspace" && measure.on) {
+        e.preventDefault();
+        measure.undo();
+      } else if (!e.repeat && k === "escape") {
+        if (!terrain.picker.hidden) return terrain.closePicker();
+        terrain.cancelAdd();
+        if (state.lineEdit) terrain.lineEdit(false);
+        if (isOn(() => edgeEdit.on)) edgeEdit.toggle(false);
+      } else if (!e.repeat && k === "b") nextBase();
+      else if (!e.repeat && k === "g") toggleProfile();
+      else if (!e.repeat && k === "d") {
+        terrain.cancelAdd(true);
+        measure.toggle();
+      }
+      else if (!e.repeat && k === "l") terrain.lineEdit();
+      else if (!e.repeat && k === "w") {
+        terrain.cancelAdd(true);
+        edgeEdit.toggle();
+      }
+      return;
+    }
+    if (state.stepNo === STEP.build && build.show === "3d") {
+      if (k === " " && !e.repeat) {
+        e.preventDefault();
+        viewer3d.space();
+      }
+      return;
+    }
+    if (state.stepNo === STEP.build) {
+      // the build view: B for the background, P to correct the line (pins), hold Space to hide the lines: over a
+      // picture (terrain, canopy, point cloud) all of them, in the centre line view the centre line and the side roads
+      if (sideDraw.on && !e.repeat && k === "enter") sideDraw.finish();
+      else if (sideDraw.on && !e.repeat && k === "escape") sideDraw.cancel();
+      else if (sideDraw.on && k === "backspace") {
+        e.preventDefault();
+        sideDraw.undo();
+      } else if (!e.repeat && k === "a") sideDraw.toggle();
+      else if (!e.repeat && k === "b") nextBase();
+      else if (!e.repeat && k === "g") toggleProfile();
+      else if (!e.repeat && k === "l") togglePins();
+      else if (!e.repeat && k === "escape" && build.pinEdit) togglePins(false);
+      else if (!e.repeat && k === "escape" && sideSel) clearSideSelection();
+      else if (k === " ") {
+        e.preventDefault();
+        if (!peek) {
+          const pg = peekGroups().filter((g) => build.layer.hasLayer(g));
+          if (pg.length) peek = pg.map((g) => [g, build.layer]);
+          else peek = map.hasLayer(build.layer) ? [[build.layer, map]] : [];
+          peek.forEach(([g, from]) => from.removeLayer(g));
+        }
+      }
+      return;
+    }
+    if (state.stepNo !== STEP.route) return; // the map's keys belong to Route
+    if (k === " ") {
+      e.preventDefault();
+      if (!peek) {
+        peek = [...Object.values(layers), highlight, lineLayer, edgeLayer].filter((g) => map.hasLayer(g)).map((g) => [g, map]);
+        peek.forEach(([g, from]) => from.removeLayer(g));
+      }
+    } else if (!e.repeat && k === "r") setRoute(!map.hasLayer(layers.route));
+    else if (!e.repeat && k === "m") setMarks(!map.hasLayer(layers.marks));
+    else if (!e.repeat && k === "b") nextBase();
+    else if (!e.repeat && k === "g") toggleProfile();
+    else if (!e.repeat && k === "d") measure.toggle();
+    else if (!e.repeat && k === "e") toggleEdit();
+    else if (!e.repeat && k === "z") zone.toggle();
+    else if (!e.repeat && k === "w") edgeEdit.toggle();
+    else if (!e.repeat && k === "escape" && isOn(() => edgeEdit.on)) edgeEdit.toggle(false);
+    else if (sideDraw.on && !e.repeat && k === "enter") sideDraw.finish();
+    else if (sideDraw.on && !e.repeat && k === "escape") sideDraw.cancel();
+    else if (sideDraw.on && k === "backspace") {
+      e.preventDefault();
+      sideDraw.undo();
+    } else if (!e.repeat && k === "a") sideDraw.toggle();
+    else if (!e.repeat && k === "escape" && sideSel && !zone.on && !drawing.on && !measure.on) clearSideSelection();
+    else if (zone.on && !e.repeat && k === "enter") zone.finish();
+    else if (zone.on && !e.repeat && k === "escape") zone.cancel();
+    else if (zone.on && k === "backspace") {
+      e.preventDefault();
+      zone.undo();
+    }
+    else if (drawing.on && !e.repeat && k === "f") drawing.toggleFollow();
+    else if (state.lineEdit && !e.repeat && k === "f") {
+      drawing.follow = !drawing.follow;
+      toggleLine(true, state.linePoints); // the hint says which
+    }
+    else if (drawing.on && k === "backspace") {
+      e.preventDefault();
+      drawing.undo();
+    } else if (drawing.on && !e.repeat && k === "enter") drawing.finish();
+    else if (drawing.on && !e.repeat && k === "escape") drawing.cancel();
+    else if (!e.repeat && k === "n") newStage();
+    else if (!e.repeat && k === "l") toggleLine();
+    else if (!e.repeat && k === "p" && !drawing.on) toggleLine(undefined, true);
+    else if (!e.repeat && e.key === "F2" && state.stage) {
+      e.preventDefault();
+      startRename(state.stage);
+    }
+    else if (k === "escape" && (measure.on || measure.points.length)) measure.escape();
+    else if (k === "backspace" && measure.on) {
+      e.preventDefault();
+      measure.undo();
+    }
+  });
+  document.addEventListener("keyup", (e) => {
+    if (e.key === " ") e.preventDefault();
+    if (e.key === " " && peek) {
+      // a group goes back only while its view still shows (a redraw meanwhile draws it anew)
+      for (const [g, from] of peek) if (from === map || (peekGroups().includes(g) && !from.hasLayer(g))) from.addLayer(g);
+      peek = null;
+    }
+  });
+  updateTools();
+  try {
+    const v = JSON.parse(localStorage.getItem("acrmg.view") || "{}");
+    Object.assign(view, v);
+  } catch (_) {}
 }

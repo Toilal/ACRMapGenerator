@@ -1,7 +1,30 @@
-"use strict";
+import L from "leaflet";
+import { setTheme } from "./theme.js";
+import { LANGUAGES, onLanguage, setLanguage, t } from "./i18n.js";
+import { $, STEP, highlight, layers, lineLayer, map, onTerrainStep, reportError, state } from "./app.js";
+import { api, copyText, countryName, el, findCountries, flagOf, km, placeUnder, setStatus } from "./helpers.js";
+import { lidarLayers, measure, placeSearch } from "./map_tools.js";
+import { ll, shown, stageColor, updateTools } from "./view.js";
+import { openFile } from "./project.js";
+import { anyEdits, drawFetch, hideProfile, markFetch, showAll } from "./fetch.js";
+import { selectStage } from "./stage.js";
+import { saveFile, toggleEdit } from "./marks.js";
+import { variants } from "./variants.js";
+import { drawing, toggleLine } from "./line.js";
+import { start } from "./start.js";
+import { askOldNamed } from "./wiring.js";
+import { build, set3d } from "./build.js";
+import { inst } from "./install.js";
+import { logo } from "./logo.js";
+import { menuView } from "./menu.js";
+import { notes } from "./notes.js";
+import { replay } from "./replay.js";
+import { fmtBytes, terrain } from "./terrain.js";
+import { boxes } from "./boxes.js";
+
 // --- steps: 1 Route, 2 Terrain, 3 Props, 4 Pacenotes, 5 Cameras, 6 Build, 7 Menu, 8 Install (STEP); the stage tree stays, the
 // toolbar and the main view change ---
-function setStep(n) {
+export function setStep(n) {
   if (n !== STEP.route) {
     if (drawing.on) drawing.cancel();
     if (drawing.on) return; // kept: the user did not want to throw the line away
@@ -64,7 +87,7 @@ function setStep(n) {
 // the location's colour); showRoute() puts back what was there
 let routeHidden = [];
 const ROUTE_TOOLS = ["tools-view", "tools-edit"];
-function hideRoute() {
+export function hideRoute() {
   for (const id of ROUTE_TOOLS) {
     const b = document.getElementById(id);
     if (b) b.style.display = "none";
@@ -76,7 +99,7 @@ function hideRoute() {
   routeHidden.forEach((g) => map.removeLayer(g));
   for (const id of ["stage-box", "location-edit", "toml-panel", "legend"]) $(id).hidden = true;
 }
-function showRoute() {
+export function showRoute() {
   for (const id of ROUTE_TOOLS) {
     const b = document.getElementById(id);
     if (b) b.style.display = "";
@@ -87,7 +110,7 @@ function showRoute() {
   $("route-views").hidden = false;
 }
 // no stage chosen: every stage's line in `layer`, each one a click away (pick)
-function stageLines(layer, pick, keepView) {
+export function stageLines(layer, pick, keepView) {
   const there = state.outlines.filter((o) => state.visible.has(o.label) && o.trace && o.trace.length > 1);
   for (const o of there) {
     L.polyline(o.trace.map(ll), { color: stageColor(o), weight: 4, opacity: 0.9 })
@@ -105,7 +128,7 @@ function stageLines(layer, pick, keepView) {
 
 // a click on a dialog's dimmed backdrop closes it: pressed and let go there both (a drag that selects text in a box
 // and ends outside it is not a click on the backdrop)
-function closeOnBackdrop(d) {
+export function closeOnBackdrop(d) {
   let down = false;
   d.addEventListener("mousedown", (e) => (down = e.target === d));
   d.addEventListener("click", (e) => {
@@ -116,7 +139,7 @@ function closeOnBackdrop(d) {
 
 // --- projects: New project, Import, Settings (the projects folder) ---
 // what is not saved yet, as list items (the leave and restore dialogs): drafts {pacenotes, terrain: stage ids, menu}
-function unsavedItems(drafts, route = []) {
+export function unsavedItems(drafts, route = []) {
   const ids = (list) => list.join(", ");
   return [
     ...route,
@@ -170,7 +193,7 @@ async function askSave(heading, drafts, note = "", refresh = false) {
 
 // another project replaces the one open (Open, New project, Import): its changes not saved are saved or dropped
 // first, asked
-async function leaveOk() {
+export async function leaveOk() {
   const f = state.file;
   if (!f || !anyEdits()) return true;
   const drafts = { pacenotes: f.pacenotes_unsaved, terrain: f.terrain_unsaved, menu: f.menu_unsaved };
@@ -179,7 +202,7 @@ async function leaveOk() {
 
 // the window's close button, asked by app.confirm_close (the window closes once answered, Api.close_app): need is
 // {running, installing, edited, drafts}. True: asked (the page shows its dialog)
-function askClose(need) {
+export function askClose(need) {
   (async () => {
     const note = [need.installing ? t("map.close.install") : "", need.running ? t("map.close.build") : ""].filter(Boolean).join(" ");
     const d = need.drafts;
@@ -201,7 +224,7 @@ function askClose(need) {
   })().catch((e) => reportError(e.message));
   return true;
 }
-function wireProjects() {
+export function wireProjects() {
   const np = $("new-project-dialog");
   let npFolder = ""; // the projects folder the dialog names
   const folderLine = () => $("np-folder").replaceChildren(t("map.np.in"), el("span", { className: "mono", textContent: npFolder }));

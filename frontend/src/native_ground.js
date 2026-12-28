@@ -5,10 +5,14 @@
 // size, the slopes, how big the patches mixing a class's textures are and the seed that places them, with a preview of
 // what the slopes and the patches do (the bar, and the drawing behind ⓘ). Each change goes into the stage's Terrain draft
 // (the stage file on Save); Install (8) uses it (the
-// stage needs no new build). terrain.render calls nativeGround.render. Uses the globals of app.js and the files loaded after it (api, el, $, state, ...).
-"use strict";
+// stage needs no new build). terrain.render calls nativeGround.render.
+import { t } from "./i18n.js";
+import { $, reportError, state } from "./app.js";
+import { api, el, setStatus } from "./helpers.js";
+import { shown } from "./view.js";
+import { terrain } from "./terrain.js";
 
-const nativeGround = { label: null, data: null, explain: false };
+export const nativeGround = { label: null, data: null, explain: false };
 
 // the classes, and each one's [name, what it covers] in the language chosen (terrain.ground.<class>, .title)
 const NG_CLASSES = ["grass", "dirt", "rock", "verge"];

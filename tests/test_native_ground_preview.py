@@ -11,10 +11,8 @@ from pathlib import Path
 import pytest
 from test_page_loads import _browser
 
-import acr_map_generator
-
 ROOT = Path(__file__).resolve().parents[1]
-JS = Path(acr_map_generator.__file__).parent / "gui" / "web" / "native_ground.js"
+JS = ROOT / "frontend" / "src" / "native_ground.js"
 CS = ROOT / "builder" / "tools" / "acr-ref" / "NativeGround.cs"
 
 
@@ -85,9 +83,11 @@ def test_the_preview_places_the_patches_as_the_builder(tmp_path):
         pytest.skip("no Chrome or Edge to run the page's script in")
     calls = ",".join(f"[{seed},{name!r},{patch},{n}]" for seed, name, patch, n in CASES)
     pts = ",".join(f"[{x},{y}]" for x, y in POINTS)
+    # without its imports: ngSalt and ngVariant use none of them
+    script = re.sub(r"^import .*?;$|^export ", "", JS.read_text(encoding="utf-8"), flags=re.M | re.S)
     page = tmp_path / "preview.html"
     page.write_text(
-        f'<!DOCTYPE html><html><body><script src="{JS.as_uri()}"></script><script>'
+        f"<!DOCTYPE html><html><body><script>{script}</script><script>"
         f"const out = [{calls}].map(([seed, name, patch, n]) => {{ const salt = ngSalt(seed, name);"
         f" return [{pts}].map(([x, y]) => ngVariant(x, y, patch, salt, n)).join(''); }});"
         'const p = document.createElement("pre"); p.id = "out"; p.textContent = "OUT[" + out.join(",") + "]";'

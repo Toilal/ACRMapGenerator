@@ -140,8 +140,10 @@ src/acr_map_generator/
   cli.py           command line
   gui/             desktop GUI (optional extra `gui`): app.py opens a pywebview window on web/index.html,
                    api.py is what the page calls (plain data in and out, errors as {"error": ...});
-                   web/ is plain HTML/CSS/JS with Leaflet, three.js and i18next vendored in web/vendor/ (no build step);
-                   its scripts share one global scope, loaded in index.html's order (app.js lists them);
+                   web/ is the page, built from frontend/ (not versioned): ES modules with Leaflet, three.js and i18next
+                   from npm, built by Vite; main.js starts them (app.js lists them), Vue and Vuetify for new parts;
+                   api_types.py has the shapes of the answers: scripts/make_api_types.py writes the page's types from
+                   them and api.py (frontend/src/api/api.gen.ts);
                    handover.py gives a file opened while the app is open to that window (Windows, a named pipe);
                    files.py serves a Stage IR's files to the page's 3D view (127.0.0.1, registered folders only)
                    and the map's national aerial tiles through tile_cache.py (on disk in the app data folder's

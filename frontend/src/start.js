@@ -1,7 +1,11 @@
 // What to do first, said on the map: with no project open, a panel over the dimmed map (make one, or open one); in a
 // project with no stage yet, a card that leaves the map free to move (draw one).
-"use strict";
-const start = {
+import { onLanguage, t } from "./i18n.js";
+import { $, STEP, state } from "./app.js";
+import { setStatus } from "./helpers.js";
+import { drawing, newStage } from "./line.js";
+
+export const start = {
   ready: false, // the app's start is over: the last project is open, or there is none
   update() {
     const none = this.ready && !state.file && $("step-pane").hidden; // Menu and Install have no map, and say it themselves
@@ -17,7 +21,10 @@ const start = {
     if (!$("start-none").hidden) $("start-none").firstElementChild.animate({ scale: [1, 1.04, 1] }, { duration: 300 });
   },
 };
-$("start-new").onclick = () => $("new-project").click();
-$("start-open").onclick = () => $("open").click();
-$("start-draw").onclick = $("new-stage").onclick = () => newStage();
-onLanguage(() => start.update());
+
+export function init() {
+  $("start-new").onclick = () => $("new-project").click();
+  $("start-open").onclick = () => $("open").click();
+  $("start-draw").onclick = $("new-stage").onclick = () => newStage();
+  onLanguage(() => start.update());
+}

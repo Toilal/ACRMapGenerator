@@ -1,11 +1,21 @@
-"use strict";
+import L from "leaflet";
+import { onLanguage, t } from "./i18n.js";
+import { $, STEP, layers, map, reportError, state } from "./app.js";
+import { api, el, km, kmAlong, lineBetween, pointAtKm, setStatus } from "./helpers.js";
+import { ll, mapBadge, markTitle, splitNumbers, treeBadge } from "./view.js";
+import { drawStageMarks, pushUndo } from "./marks.js";
+import { redrawProfile } from "./build.js";
+import { replay } from "./replay.js";
+import { terrain } from "./terrain.js";
+import { rally } from "./rally.js";
+
 // --- Under the stage chosen in the Stages list: its other ways to drive it ([[variants]]), beside it in the game's menu: a
 // shorter one, the other direction, or both. The one clicked is the one every step with the list shows (#530): 1 · Route
 // changes it (its start and finish dragged along the road), 3 · Props its own rally day items, 4 · Pacenotes its calls,
 // 5 · Cameras its cameras (#537); what is not its own is faded on their maps. 2 · Terrain is the full stage's. ---
-const VARIANT_COLOR = "#1a73e8";
+export const VARIANT_COLOR = "#1a73e8";
 const ROOM_COLOR = "#2e9d4f"; // where a point dragged may go
-const variants = { of: null, list: [], most: 0, file: false, full_m: 0, fullTurned: [], hasTurned: false, open: null, naming: false, box: el("ul", { className: "variants" }), asked: null, hooks: [], drawn: 0 };
+export const variants = { of: null, list: [], most: 0, file: false, full_m: 0, fullTurned: [], hasTurned: false, open: null, naming: false, box: el("ul", { className: "variants" }), asked: null, hooks: [], drawn: 0 };
 
 // the steps the list shows in, the one picked counting there (7 · Menu lists them all: #530)
 variants.here = (n = state.stepNo) => n === STEP.route || n === STEP.props || n === STEP.notes || n === STEP.replay || n === STEP.build;
@@ -65,7 +75,7 @@ variants.redraw = function () {
     variants.draw();
     drawStageMarks(); // the full stage's start, finish and splits, or none with a variant open
   } else layers.variant.clearLayers(); // Route's, drawn again there
-  if (typeof redrawProfile === "function") redrawProfile(); // its road only, the way it is driven
+  redrawProfile(); // its road only, the way it is driven
 };
 // the elevation profile's part for the variant open: its start to its finish along the line built (line: m, lat, lon),
 // driven backwards when reversed, with its start, splits and finish: {a, b, back, marks: [[m, class, label]]}, or null
@@ -454,6 +464,8 @@ variants.pickRows = function () {
   );
 };
 
-onLanguage(() => {
-  if (variants.mine()) variants.redraw();
-});
+export function init() {
+  onLanguage(() => {
+    if (variants.mine()) variants.redraw();
+  });
+}

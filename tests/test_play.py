@@ -18,7 +18,7 @@ from acr_map_generator.install import gamewatch, jobs, needs, play
 from acr_map_generator.job import Cancelled
 
 ROOT = Path(__file__).resolve().parents[1]
-WEB = ROOT / "src" / "acr_map_generator" / "gui" / "web"
+WEB = ROOT / "frontend"
 windows = pytest.mark.skipif(os.name != "nt", reason="the game is played on Windows only")
 
 
@@ -120,7 +120,7 @@ def test_snow_is_offered_where_the_region_has_it():
 
 def test_the_page_has_a_word_for_every_car_group_drive_and_weather():
     for lang in ("en", "es", "ko"):
-        words = json.loads((WEB / "locales" / lang / "play.json").read_text(encoding="utf-8"))
+        words = json.loads((WEB / "public" / "locales" / lang / "play.json").read_text(encoding="utf-8"))
         for c in play.CARS:
             assert f"play.group.{c['group']}" in words
             assert f"play.drive.{c['drive']}" in words
@@ -133,7 +133,7 @@ def test_the_script_and_the_app_agree():
     assert f"-in {', '.join(map(str, jobs.NOT_CHECKED))})" in script
     program = (ROOT / "builder" / "tools" / "acr-play" / "Program.cs").read_text(encoding="utf-8")
     assert all(f"return {code};" in program for code in jobs.NOT_CHECKED)
-    page = (WEB / "play.js").read_text(encoding="utf-8")
+    page = (WEB / "src" / "play.js").read_text(encoding="utf-8")
     assert f"{list(jobs.NOT_CHECKED)}.includes(j.exit_code)" in page
     assert len({c["id"] for c in play.CARS}) == len(play.CARS) == 20
 

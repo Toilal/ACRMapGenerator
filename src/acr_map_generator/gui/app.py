@@ -1,5 +1,6 @@
 """The GUI window: `acr-map-generator-gui [project | route file]` (a project: its folder or its .acrmg; another
-folder: the route file in it). ACRMG_GUI_DEBUG=1 opens the web inspector."""
+folder: the route file in it). ACRMG_GUI_DEBUG=1 opens the web inspector; ACRMG_GUI_DEV_URL loads the page
+from a Vite dev server (`npm run dev` in frontend/) in place of the built one."""
 
 from __future__ import annotations
 
@@ -7,7 +8,8 @@ import os
 import sys
 from pathlib import Path
 
-WEB = Path(__file__).parent / "web"
+WEB = Path(__file__).parent / "web"  # the page, built from frontend/ (npm run build), not versioned
+FRONTEND = Path(__file__).parents[3] / "frontend"  # its sources, in a source tree
 ICON = Path(__file__).parent / "icon.ico"  # from assets/icon/acrmg.svg (16-24 px: acrmg-small.svg)
 
 
@@ -27,7 +29,25 @@ def initial_file(arg: str) -> str | None:
     return str(found)
 
 
+def page_url() -> str:
+    """The page the window opens. Ends the app, saying what to run, where it is not built; says so where its sources
+    changed since."""
+    dev = os.environ.get("ACRMG_GUI_DEV_URL")
+    if dev:
+        return dev
+    index = WEB / "index.html"
+    build = "cd frontend && npm ci && npm run build"
+    if not index.is_file():
+        sys.exit(f"the app's page is not built. With Node 26 or later: {build}")
+    sources = [FRONTEND / "index.html", FRONTEND / "package-lock.json"]
+    sources += [f for d in ("src", "public") for f in (FRONTEND / d).rglob("*") if f.is_file()]
+    if any(f.is_file() and f.stat().st_mtime > index.stat().st_mtime for f in sources):
+        print(f"the app's page changed since it was built: {build}")
+    return str(index)
+
+
 def main() -> None:
+    url = page_url()
     try:
         import webview
     except ImportError:
@@ -43,9 +63,7 @@ def main() -> None:
 
     migrate_old_work()  # before anything reads the projects
     api = Api(file)
-    window = webview.create_window(
-        "ACR Map Generator", str(WEB / "index.html"), js_api=api, width=1400, height=900, min_size=(900, 600)
-    )
+    window = webview.create_window("ACR Map Generator", url, js_api=api, width=1400, height=900, min_size=(900, 600))
     api._window = window
     window.events.closing += lambda: confirm_close(api)
     window.events.closed += lambda: setattr(api, "_closed", True)

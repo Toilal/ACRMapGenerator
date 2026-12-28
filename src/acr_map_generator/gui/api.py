@@ -1,4 +1,4 @@
-"""What the GUI page calls (window.pywebview.api.<name> in web/*.js). Every call returns plain data; errors
+"""What the GUI page calls (window.pywebview.api.<name> in frontend/src/). Every call returns plain data; errors
 come back as {"error": message} so the page can show them."""
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from .. import logo_style, weather
 from ..core.stage import ADVANCED_RANGES, load_stage, stage_exists
 from ..core.surfaces import ROAD_AUTO, ROAD_LOOKS, SURFACES, looks_for
 from ..session import Session
+from .api_types import FileInfo, Info, Outline, Outlines
 
 PROJECT_FILES = ("ACR Map Generator projects (*.acrmg)",)
 ROUTE_FILES = ("Route files (*.kml;*.kmz;*.gpx;*.geojson)",)  # imported as a new project
@@ -66,6 +67,7 @@ def _safe(fn):
             self._errors.extend(error_lines(fn.__name__, e))
             return {"error": msg or type(e).__name__}
 
+    call.typed = fn  # its signature, for scripts/make_api_types.py (pywebview reads call's own)
     call.__name__ = fn.__name__
     call.__doc__ = fn.__doc__
     return call
@@ -121,7 +123,7 @@ def _open_path(path: Path, folder: bool = False) -> dict:
     return {"path": str(path)}
 
 
-LOCALES = Path(__file__).parent / "web" / "locales"  # the app's text, a folder per language (gui/web/i18n.js)
+LOCALES = Path(__file__).parent / "web" / "locales"  # the app's text, a folder per language (frontend/src/i18n.js)
 LANGUAGE_SETTING = "language"  # settings.json: the code of the app's language (English when not set)
 
 
@@ -168,7 +170,7 @@ class Api:
         return {"gravel": opts.get("gravel") or "GravelHard"}
 
     @_safe
-    def info(self) -> dict:
+    def info(self) -> Info:
         return {
             "surfaces": [
                 # looks: the looks a stretch of it can take (core/surfaces.py looks_for), [] for none
@@ -182,8 +184,8 @@ class Api:
             "gravels": [n for n in SURFACES if n.startswith("Gravel")],
             "initial_file": self._initial,
             "app": _app_info(),
-            "theme": _theme(),  # light, dark or the system's (gui/web/theme.js)
-            "language": _language(),  # the app's text in it (gui/web/i18n.js)
+            "theme": _theme(),  # light, dark or the system's (frontend/src/theme.js)
+            "language": _language(),  # the app's text in it (frontend/src/i18n.js)
             "debug": os.environ.get("ACRMG_GUI_DEBUG") == "1",
         }
 
@@ -230,7 +232,7 @@ class Api:
         }
 
     @_safe
-    def import_route(self, path: str, name: str, country: str) -> dict:
+    def import_route(self, path: str, name: str, country: str) -> FileInfo:
         """A route file imported as a new project named `name`: the project made, its stages written into it as
         their route files (<stage>/<stage>.route.geojson), then opened. The file itself is left as it is."""
         from ..core.stage import new_project
@@ -248,7 +250,7 @@ class Api:
         return self.open_file(str(saved))
 
     @_safe
-    def open_file(self, path: str, ask_left: bool = True) -> dict:
+    def open_file(self, path: str, ask_left: bool = True) -> FileInfo:
         """Open a project (its folder or its .acrmg file), or a route file. A route file whose location is a project opens
         that project instead: the edits saved before are there (the file given is only read). A project outside the
         projects folder is remembered."""
@@ -288,7 +290,7 @@ class Api:
         return info
 
     @_safe
-    def new_project(self, name: str, country: str) -> dict:
+    def new_project(self, name: str, country: str) -> FileInfo:
         """A new, empty project in the projects folder, opened: stages are then drawn with New stage."""
         from ..core.stage import new_project
 
@@ -587,7 +589,7 @@ class Api:
             menu_pictures.discard_draft(project)
         return {"file": self._file_info()}
 
-    def _file_info(self) -> dict:
+    def _file_info(self) -> FileInfo:
         from .. import menu_pictures
         from ..core import stage as stage_mod
 
@@ -627,11 +629,11 @@ class Api:
         }
 
     @_safe
-    def outline(self, key: str) -> dict:
+    def outline(self, key: str) -> Outline:
         return self._session.outline(key)
 
     @_safe
-    def outlines(self) -> dict:
+    def outlines(self) -> Outlines:
         """Every stage as drawn (line and placemarks): the file tree and the overview map, with no download."""
         return {"stages": [self._session.outline(st.label) for st in self._session.stages]}
 

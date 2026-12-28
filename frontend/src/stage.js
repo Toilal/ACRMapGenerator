@@ -1,7 +1,25 @@
-"use strict";
+import L from "leaflet";
+import { onLanguage, t } from "./i18n.js";
+import { $, RUN_COLOR, STEP, highlight, layers, map, onTerrainStep, reportError, state } from "./app.js";
+import { api, cumulativeKm, el, km, pollLog, roadAt, setStatus } from "./helpers.js";
+import { fillAllLidar } from "./map_tools.js";
+import { casingFor, isOn, ll, placeOf, shown, splitNumbers, surfaceColor, treeBadge } from "./view.js";
+import { markSelected } from "./project.js";
+import { checkServers, drawOverview, loadFetchChecks } from "./fetch.js";
+import { drawLegend, drawSideRoads, showToml } from "./sideroads.js";
+import { drawStageMarks, refreshOutline, toggleEdit } from "./marks.js";
+import { variants } from "./variants.js";
+import { drawLineHandles, toggleLine } from "./line.js";
+import { edgeEdit } from "./edges.js";
+import { build } from "./build.js";
+import { inst } from "./install.js";
+import { notes } from "./notes.js";
+import { replay } from "./replay.js";
+import { terrain } from "./terrain.js";
+
 // --- one stage ---
 // keepView: the map stays where it is (a step change), else it shows the stage
-async function selectStage(o, keepView = false) {
+export async function selectStage(o, keepView = false) {
   checkServers([o.label]);
   edgeEdit.showFor(o); // its road's edges drawn (those of the stage before go)
   if (state.stepNo === STEP.notes) return notes.select(o, keepView);
@@ -56,7 +74,7 @@ async function selectStage(o, keepView = false) {
 
 // the stage being matched to OSM roads (its preview asked for), null when none is
 let matching = null;
-async function loadPreview() {
+export async function loadPreview() {
   const o = state.stage;
   matching = o;
   variants.load(o); // on the line as drawn: shown before its roads are in
@@ -210,17 +228,6 @@ function renderPanel(p) {
   $("warnings").replaceChildren(...p.warnings.map((n) => noteItem("li", n)));
 }
 
-onLanguage(revertLabel);
-// another language (Settings): the stage panel and what the stage drew on the map, in it (no new matching)
-onLanguage(() => {
-  if (state.stepNo !== STEP.route || !state.stage || $("stage-box").hidden) return;
-  if (state.preview) {
-    renderPanel(state.preview);
-    drawDetail(state.preview, true);
-  } else if (matching === state.stage) matchingMeta(state.stage);
-  if (state.lineEdit) drawLineHandles();
-});
-
 // relabel: only the text redrawn (another language), nothing fetched again
 function drawDetail(p, relabel = false) {
   layers.route.clearLayers();
@@ -275,4 +282,17 @@ function drawDetail(p, relabel = false) {
   drawStageMarks();
   drawSideRoads(p);
   drawLegend(p, relabel);
+}
+
+export function init() {
+  onLanguage(revertLabel);
+  // another language (Settings): the stage panel and what the stage drew on the map, in it (no new matching)
+  onLanguage(() => {
+    if (state.stepNo !== STEP.route || !state.stage || $("stage-box").hidden) return;
+    if (state.preview) {
+      renderPanel(state.preview);
+      drawDetail(state.preview, true);
+    } else if (matching === state.stage) matchingMeta(state.stage);
+    if (state.lineEdit) drawLineHandles();
+  });
 }

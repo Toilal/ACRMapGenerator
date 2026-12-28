@@ -1,7 +1,13 @@
 // Test play (8 · Install): the game opened straight at the service park of an installed stage (install/play.py), without
 // its logos and menus. A dialog asks for the variant, the car, the weather, the start time and how wet the road is, filled
 // in with the choice made last; the job runs as Install's do (install.js: startInstallJob, install_status).
-"use strict";
+import { bridge } from "./api/bridge";
+import { t } from "./i18n.js";
+import { $, reportError } from "./app.js";
+import { api, el } from "./helpers.js";
+import { shown } from "./view.js";
+import { anyJob } from "./build.js";
+import { installRow, startInstallJob } from "./install.js";
 
 const testPlay = {
   s: null, // test_play_options() of the stage the dialog is open for
@@ -54,7 +60,7 @@ function drawPlayValues() {
   $("play-wet-v").textContent = wetWord(+$("play-wet").value, snow);
 }
 
-async function openTestPlay(o) {
+export async function openTestPlay(o) {
   const d = $("play-dialog");
   if (d.open) return;
   let s;
@@ -105,11 +111,13 @@ async function openTestPlay(o) {
 
 // a test play that ended well: the game opened at the stage, or, not checked with this version of it, with its menus
 // (install/jobs.py NOT_CHECKED)
-const playedWithMenus = (j) => j.kind === "play" && j.state === "done" && [4, 5].includes(j.exit_code);
+export const playedWithMenus = (j) => j.kind === "play" && j.state === "done" && [4, 5].includes(j.exit_code);
 
-window.addEventListener("pywebviewready", () => {
-  $("play-cancel").onclick = () => $("play-dialog").close("cancel");
-  for (const id of ["play-weather", "play-hour", "play-wet"]) $(id).oninput = drawPlayValues;
-  $("play-car").onchange = drawPlayPreferred;
-  $("play-prefer").onchange = preferPlayCar;
-});
+export function init() {
+  bridge.then(() => {
+    $("play-cancel").onclick = () => $("play-dialog").close("cancel");
+    for (const id of ["play-weather", "play-hour", "play-wet"]) $(id).oninput = drawPlayValues;
+    $("play-car").onchange = drawPlayPreferred;
+    $("play-prefer").onchange = preferPlayCar;
+  });
+}

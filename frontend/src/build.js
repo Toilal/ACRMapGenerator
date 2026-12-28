@@ -1,8 +1,51 @@
 // Build: run the build of a stage (or all) in the background, and show what it measured: the road (the
 // stage's line coloured by surface, and its edges at the LiDAR width), the timing points on it, where the start really goes (the game
-// needs a straight, level, wide enough stretch there), and the elevation profile. Uses the globals of app.js and the files loaded after it (map, state,
-// api, el, ...).
-"use strict";
+// needs a straight, level, wide enough stretch there), and the elevation profile.
+import L from "leaflet";
+import { bridge } from "./api/bridge";
+import { onLanguage, t } from "./i18n.js";
+import { $, RUN_COLOR, STEP, highlight, layers, lineLayer, map, onTerrainStep, reportError, state } from "./app.js";
+import { api, cumulativeKm, el, km, legendRow, setBusy, setStatus, showLegend, videoCreditsButton } from "./helpers.js";
+import { fillAllLidar, fmtM, layersControl, lidarLayers, measure, viewCache } from "./map_tools.js";
+import {
+  casingFor,
+  codeOf,
+  isOn,
+  ll,
+  lookName,
+  mapBadge,
+  markTitle,
+  saveView,
+  shown,
+  splitNumbers,
+  surfaceColor,
+  updateTools,
+  view,
+} from "./view.js";
+import { markSelected } from "./project.js";
+import {
+  anyEdits,
+  checkServers,
+  drawOverview,
+  fetchChecks,
+  loadFetchChecks,
+  refreshFetch,
+  renderFetchSteps,
+  showFetchChecks,
+  stageProfile,
+  updateFetchButtons,
+} from "./fetch.js";
+import { SIDE_COLOR, sideDraw, sideRoadPopup, sideSelected } from "./sideroads.js";
+import { refreshOutline, saveFile } from "./marks.js";
+import { VARIANT_COLOR, variants } from "./variants.js";
+import { setStep } from "./steps.js";
+import { edgeEdit } from "./edges.js";
+import { inst, updateInstallButtons } from "./install.js";
+import { notes } from "./notes.js";
+import { replay } from "./replay.js";
+import { ROADSIDE, terrain } from "./terrain.js";
+import { BOX_KEYS, boxOn, boxes } from "./boxes.js";
+import { applyEdges, viewer3d } from "./viewer3d.js";
 
 const STEP_ICONS = { ok: "✓", stale: "●", missing: "○", "n/a": "–", running: "", built: "✓", skipped: "✓", failed: "✗" };
 // a stage's build state in the tree (built, stale, changed, none, error), in the language chosen
@@ -13,7 +56,7 @@ const stepWord = (st) => t(`build.step.${st}`, { defaultValue: st });
 // a timing point's name (start, finish, stop; split with its number)
 const timingName = (type, n) => t(`build.timing.${type}`, { n, defaultValue: type });
 
-const build = {
+export const build = {
   layer: L.layerGroup(),
   view: null, // built_view() of the selected stage
   states: {}, // stage label -> build_states() row
@@ -75,7 +118,7 @@ build.leave = function () {
   for (const li of $("tree").querySelectorAll(".bstate")) li.textContent = "";
 };
 
-function showBuildNone() {
+export function showBuildNone() {
   togglePins(false);
   build.pinLayer.clearLayers();
   build.hl.clearLayers();
@@ -108,23 +151,6 @@ build.select = async function (o, keepView = false) {
   await loadBuilt(o, !keepView);
 };
 
-// the variant picked in the list under the stage (#530): its Stage IR, its road on the map, in the profile and in 3D;
-// one build still makes the full stage and every variant
-variants.onChange(({ picked }) => {
-  if (state.stepNo !== STEP.build || !state.stage) return;
-  if (picked) {
-    build.ir = null; // the other drive's: never shown as this one's
-    boxes.load(state.stage); // its own rally items, the rest faded
-    loadBuilt(state.stage, false);
-    if (build.show === "3d") set3d(true);
-  } else if (build.view && build.view.stage_id === state.stage.stage_id) {
-    // the list read again (another stage selected reads it before its own view is asked: that one's is drawn then)
-    boxes.draw();
-    renderResult(build.view);
-    renderStart(build.view);
-    if (build.show !== "3d") drawBuilt(build.view);
-  }
-});
 // the variant picked in Build, or null: the full stage
 function buildDrive() {
   return variants.chosen();
@@ -187,7 +213,7 @@ function drawRoadside() {
   );
 }
 
-async function loadBuilt(o, fit) {
+export async function loadBuilt(o, fit) {
   const run = (build.asked = (build.asked || 0) + 1);
   const drive = variants.name() || null; // a variant picked: its Stage IR (#530)
   try {
@@ -237,7 +263,7 @@ function buildRows(rows) {
   return [head, ...rows.filter((r) => !FETCH_STEPS.includes(r.step))];
 }
 
-function renderSteps(rows, box = $("build-steps"), stageId = build.view && build.view.stage_id) {
+export function renderSteps(rows, box = $("build-steps"), stageId = build.view && build.view.stage_id) {
   const job = build.job;
   const live = job && job.stage === stageId ? job.steps[job.stage] || {} : {};
   box.replaceChildren(
@@ -473,20 +499,18 @@ function applyShow() {
   viewNote(build.view);
 }
 
-function set3d(on) {
+export function set3d(on) {
   $("map").style.visibility = on ? "hidden" : "";
   if (on) {
     $("legend").hidden = true;
     $("profile").hidden = true;
     // a variant picked: its road on the full stage's level (#530); no calls here, and the drive not blocked as
     // Pacenotes blocks it for a reversed variant (it drives the variant's own line here)
-    if (window.viewer3d) {
-      window.viewer3d.setNotes(null);
-      window.viewer3d.blockDrive("");
-    }
-    if (window.viewer3d) window.viewer3d.show(state.stage ? state.stage.label : state.outlines.map((o) => o.label), state.stage ? variants.name() : null);
+    viewer3d.setNotes(null);
+    viewer3d.blockDrive("");
+    viewer3d.show(state.stage ? state.stage.label : state.outlines.map((o) => o.label), state.stage ? variants.name() : null);
     refreshStates(); // is it as the stage is now (note3d)
-  } else if (window.viewer3d) window.viewer3d.hide();
+  } else viewer3d.hide();
   if (!on) map.invalidateSize();
   // back to Terrain's or Props' map: the elevation graph the 3D view hid, again (stageProfile drops it when the step
   // was being left; Build draws its own; Pacenotes has its timeline)
@@ -495,7 +519,7 @@ function set3d(on) {
 
 // over the 3D view: it shows the last build, and the stage was changed since (edits not saved yet too). Pacenotes' calls
 // come live, so there a build that only lacks them is as it should be
-function note3d() {
+export function note3d() {
   const unsaved = (state.file && state.file.terrain_unsaved) || [];
   const behind = (o) => {
     const s = build.states[o.label];
@@ -702,7 +726,7 @@ function drawBuildLegend() {
 // --- the elevation profile, under the map ---
 // the elevation along the stage's centre line (Build, and Route once fetched); `layer`: where the cursor on the map
 // goes
-function drawProfile(v, layer = build.layer) {
+export function drawProfile(v, layer = build.layer) {
   build.profile = { v, layer };
   const box = $("profile");
   box.hidden = false;
@@ -713,7 +737,7 @@ function drawProfile(v, layer = build.layer) {
   const L_ = v.line;
   const len = L_.m[L_.m.length - 1];
   // the variant picked (Route, Props): only its road, the way it is driven, with its timing (#529, #530)
-  const part = typeof variants !== "undefined" ? variants.profilePart(L_) : null;
+  const part = variants.profilePart(L_);
   const a = part ? part.a : 0,
     b = part ? part.b : len,
     span = Math.max(1, b - a);
@@ -811,14 +835,12 @@ function profileCursor(i) {
   if (!build.cursor) build.cursor = L.circleMarker(p, { radius: 7, color: "#fff", weight: 3, fillColor: "#111", fillOpacity: 1, interactive: false }).addTo(layer);
   else build.cursor.setLatLng(p);
 }
-function redrawProfile() {
+export function redrawProfile() {
   const pr = build.profile;
   if ($("profile").hidden || document.body.classList.contains("no-profile") || !pr || !pr.v.built) return;
   if (state.stepNo === STEP.build && build.view && build.view.built) drawProfile(build.view);
   else if (state.stepNo === STEP.route || onTerrainStep()) drawProfile(pr.v, pr.layer); // Terrain and Props
 }
-// the profile itself: the stage file beside it makes it narrower, the box around them stays as wide
-new ResizeObserver(redrawProfile).observe($("profile"));
 
 // --- running a build ---
 // what the build button does for a stage: "build" (nothing built yet), "update" (built, something changed since),
@@ -831,7 +853,7 @@ function buildNeed(label) {
 }
 // the 3D view of Pacenotes needs the Stage IR's terrain for the line as it is now; its calls come live from
 // pacenote_view, so a Stage IR out of date only by the calls (or the menu, or the package) is enough
-function ir3dNeed(label) {
+export function ir3dNeed(label) {
   const s = build.states[label];
   if (!s || !s.file || s.state === "error" || !s.stage_ir || s.stage_ir === "missing") return true;
   const o = state.outlines.find((x) => x.label === label);
@@ -839,7 +861,7 @@ function ir3dNeed(label) {
 }
 // a step that shows the Stage IR (`part`: pacenotes' 3D, cameras) needs it for the line as it is now: when there is none, or the
 // line changed, it is built on demand (asked first; in the background, then `then`). True: it is there. False: not now.
-async function ensureStageIr(o, part, then) {
+export async function ensureStageIr(o, part, then) {
   await refreshStates();
   if (!ir3dNeed(o.label)) return true;
   if (build.job && build.job.running) {
@@ -865,17 +887,17 @@ function needTitle(label) {
   return s.todo && s.todo.length ? t("build.button.stage.update.todo", { what, todo: s.todo.join(", ") }) : t("build.button.stage.update.title", { what });
 }
 // the stage a running job is at, as a button says it: "SS2", of several "SS2 (1/4)"
-function jobStage() {
+export function jobStage() {
   const j = build.job;
   const id = j.stage || j.stages[0];
   const o = state.outlines.find((x) => x.stage_id === id);
   return `${(o && codeOf(o)) || id}${j.stages.length > 1 ? ` (${j.stages.indexOf(id) + 1}/${j.stages.length})` : ""}`;
 }
 // a build or a fetch, or an install, is running: one at a time, as they write and read the same files (Api._busy_with)
-function anyJob() {
+export function anyJob() {
   return !!(build.job && build.job.running) || !!(inst.job && inst.job.running);
 }
-function updateBuildButtons() {
+export function updateBuildButtons() {
   const running = !!(build.job && build.job.running);
   const busy = anyJob();
   const force = $("build-force").checked;
@@ -906,7 +928,7 @@ function updateBuildButtons() {
 }
 
 // targets: what to build (default every step); force: run the steps up to date too (default: Rebuild all steps)
-async function startBuild(labels, targets = null, force = $("build-force").checked) {
+export async function startBuild(labels, targets = null, force = $("build-force").checked) {
   if (!labels.length) return;
   // the build reads the project as saved (the stages' route files): edits not saved are saved first
   if (anyEdits()) {
@@ -932,10 +954,10 @@ async function startBuild(labels, targets = null, force = $("build-force").check
   build.timer = setInterval(pollBuild, 700);
 }
 
-async function pollBuild() {
+export async function pollBuild() {
   let j;
   try {
-    j = await window.pywebview.api.build_status();
+    j = await (await bridge).build_status();
   } catch (_) {
     return;
   }
@@ -976,7 +998,7 @@ async function pollBuild() {
       if (j.fetch) checkServers(state.outlines.filter((x) => j.stages.includes(x.stage_id)).map((x) => x.label));
     });
     viewCache.clear(); // remade by the build
-    if (!j.fetch && window.viewer3d) window.viewer3d.stale(); // and the 3D view's stage
+    if (!j.fetch) viewer3d.stale(); // and the 3D view's stage
     if (state.stepNo === STEP.route) {
       fillAllLidar();
       loadFetchChecks();
@@ -992,7 +1014,7 @@ async function pollBuild() {
   }
 }
 
-async function refreshStates() {
+export async function refreshStates() {
   if (!state.file) return;
   try {
     const r = await api("build_states", state.opts);
@@ -1023,26 +1045,6 @@ function drawStates() {
     span.title = stateTitle(st) + (s.error ? `: ${s.error}` : "");
   }
 }
-
-window.addEventListener("pywebviewready", () => {
-  // the view switch over the map (and over the 3D view): centre line, Stage IR, 3D
-  for (const b of document.querySelectorAll("#view-switch button")) {
-    b.onclick = () => {
-      build.show = b.dataset.show;
-      for (const x of document.querySelectorAll("#view-switch button")) x.classList.toggle("on", x === b);
-      applyShow();
-    };
-  }
-  $("build-stage").onclick = () => state.stage && startBuild([state.stage.label]);
-  // Build all / Update all: the stages with something to do (all of them with Rebuild all steps)
-  $("build-all").onclick = () =>
-    startBuild(state.outlines.filter((o) => $("build-force").checked || buildNeed(o.label) !== "current").map((o) => o.label));
-  $("build-force").addEventListener("change", updateBuildButtons);
-  $("build-cancel").onclick = async () => {
-    await window.pywebview.api.build_cancel();
-    pollBuild();
-  };
-});
 
 // --- the Stage IR: what goes to the game ---
 const IR_TIMING = { start: ["S", "#2e9d47"], time: [null, "#e08a00"], finish: ["F", "#d93025"] };
@@ -1112,7 +1114,7 @@ function irCredits(ir) {
   return el("div", { className: "meta-row wide ir-credits" }, el("span", { className: "k", textContent: t("build.ir.credits") }), el("span", {}, file, folder, copy));
 }
 
-function drawIr(ir, g = build.layer) {
+export function drawIr(ir, g = build.layer) {
   // surfaces under the road
   for (const s of ir.surfaces) {
     if (s.coords.length > 1) {
@@ -1178,13 +1180,13 @@ function drawIr(ir, g = build.layer) {
 }
 
 // the legend's road edges: shown or hidden, the Stage IR's and those drawn (W), kept as a view setting
-function edgesToggle(text, colour = "#fff") {
+export function edgesToggle(text, colour = "#fff") {
   const box = el("input", { type: "checkbox", checked: view.roadEdges !== false });
   box.onchange = () => {
     view.roadEdges = box.checked;
     saveView();
     edgeEdit.applyShown();
-    if (typeof applyEdges === "function") applyEdges(); // the 3D view's
+    applyEdges(); // the 3D view's
   };
   return el("label", { className: "legend-toggle", title: t("build.legend.edges.title") }, box, el("span", { className: "swatch", style: `background:${colour}` }), el("span", { textContent: text }));
 }
@@ -1265,7 +1267,7 @@ function renderChecks(v) {
 
 // the LiDAR suggestion's stretches and the stretches to check (the centre line step's), each shown on the map on a
 // click; `use`: with a Use button on each suggestion (Build, where the line is refined)
-function checkItems(v, use) {
+export function checkItems(v, use) {
   const kids = [];
   if (v.suggested && v.suggested.length) {
     kids.push(el("div", { className: "muted", textContent: t("build.checks.suggested") }));
@@ -1335,20 +1337,20 @@ function showCheck(c) {
 // goes into the line at once (an edit, as in Route): Save keeps it, Update builds from it.
 const SIMPLIFY_M = 0.75; // m: how far the shown vertices may let the line stray
 const MAX_GAP_M = 30; // m: longest gap between two shown vertices
-const KEEP_M = 0.1; // m: the line is kept to this (as the project stores it)
+export const KEEP_M = 0.1; // m: the line is kept to this (as the project stores it)
 build.verts = []; // [{lat, lon, touched, i}] (i: index in build.base of an untouched vertex), kept while editing
 build.base = []; // the line ([lon, lat]) when editing started: the untouched stretches come from it
 build.vertsKey = null; // the stage the list belongs to
 build.undo = []; // earlier vertex lists
 build.redo = []; // vertex lists Ctrl+Z went back from (Ctrl+Y), until the next edit
 
-function metres(lat0) {
+export function metres(lat0) {
   const k = 111320;
   return (p) => [p.lon * k * Math.cos((lat0 * Math.PI) / 180), p.lat * k];
 }
 
 // Douglas-Peucker on points {lat, lon}, keeping a vertex at least every maxGap m
-function simplify(pts, tol = SIMPLIFY_M, maxGap = MAX_GAP_M) {
+export function simplify(pts, tol = SIMPLIFY_M, maxGap = MAX_GAP_M) {
   if (pts.length < 3) return pts.slice();
   const xy = pts.map(metres(pts[0].lat));
   const keep = new Uint8Array(pts.length);
@@ -1381,14 +1383,14 @@ function simplify(pts, tol = SIMPLIFY_M, maxGap = MAX_GAP_M) {
 }
 
 // the editable vertices of the line: simplified, each with its index in the line
-function editVertices(line) {
+export function editVertices(line) {
   const pts = line.map(([lon, lat], i) => ({ lat, lon, touched: false, i }));
   return simplify(pts);
 }
 
 // a smooth curve through the vertices (centripetal Catmull-Rom), as [lat, lon]; `before` and `after`, the vertices
 // beyond its ends (when there are), set its direction there: it leaves and joins the line around it without a corner
-function curveThrough(verts, before = null, after = null) {
+export function curveThrough(verts, before = null, after = null) {
   if (verts.length < 2 || (verts.length < 3 && !before && !after)) return verts.map((p) => [p.lat, p.lon]);
   const m = metres(verts[0].lat);
   const xy = verts.map(m);
@@ -1422,7 +1424,7 @@ function curveThrough(verts, before = null, after = null) {
 // the whole line ([lon, lat]) from the vertices: the line as it was between untouched vertices, a smooth curve
 // through each run of moved ones and the vertex either side of it (from the untouched vertex before those to the one
 // after: the curve leaves the line and joins it again in its own direction, without a corner)
-function lineOf(verts, base) {
+export function lineOf(verts, base) {
   const bent = verts.map((p, i) => !!(p.touched || (verts[i - 1] && verts[i - 1].touched) || (verts[i + 1] && verts[i + 1].touched)));
   const out = [];
   const push = ([lon, lat]) => {
@@ -1524,7 +1526,7 @@ function startEditing(o) {
   build.redo = [];
 }
 
-function drawPins(v) {
+export function drawPins(v) {
   build.pinLayer.clearLayers();
   if (!build.pinLayer._map) build.pinLayer.addTo(map);
   const o = state.stage;
@@ -1579,7 +1581,7 @@ function drawPins(v) {
   }
 }
 
-async function undoManual() {
+export async function undoManual() {
   const prev = build.undo.pop();
   if (!prev) return;
   build.redo.push(build.verts.map((p) => ({ ...p })));
@@ -1588,7 +1590,7 @@ async function undoManual() {
   await commitRefined(lineOf(prev, build.base));
 }
 
-async function redoManual() {
+export async function redoManual() {
   const next = build.redo.pop();
   if (!next) return setStatus(t("build.line.noRedo"));
   build.undo.push(build.verts.map((p) => ({ ...p })));
@@ -1597,7 +1599,7 @@ async function redoManual() {
   await commitRefined(lineOf(next, build.base));
 }
 
-function togglePins(on) {
+export function togglePins(on) {
   build.pinEdit = on === undefined ? !build.pinEdit : on;
   build.verts = []; // a fresh vertex list each time editing starts
   $("map").classList.toggle("pinning", build.pinEdit);
@@ -1608,11 +1610,6 @@ function togglePins(on) {
   }
   updateTools();
 }
-
-// only the vertices in view are shown: redraw them when the map moves
-map.on("moveend", () => {
-  if (state.stepNo === STEP.build && build.pinEdit && build.view) drawPins(build.view);
-});
 
 // the lines over a picture view (terrain, point cloud) in their own group: holding Space hides them, not the picture
 build.lines = L.layerGroup();
@@ -1625,7 +1622,7 @@ const pictureView = () => ["terrain", "pointcloud", "canopy", "surface"].include
 build.centre = L.layerGroup(); // the centre line view's coloured line and bridges (drawCentre)
 // what holding Space hides in this view: the lines over a picture; the centre line and the side roads; else
 // (empty) the whole layer
-function peekGroups() {
+export function peekGroups() {
   if (pictureView()) return [build.lines];
   if (build.show === "centreline") return [build.centre, toggles.junctions.group].filter(Boolean);
   return [];
@@ -1811,7 +1808,7 @@ function drawJunctions(v, g) {
   }
 }
 // the junctions layer drawn again in place (a side road changed in Build)
-function redrawJunctions() {
+export function redrawJunctions() {
   const t = toggles.junctions;
   if (!t.host) return;
   if (t.group) t.host.removeLayer(t.group);
@@ -1828,7 +1825,7 @@ async function loadSidePreview(o) {
     boxes.legend(); // the side roads' and surfaces' boxes
   } catch (_) {} // the stage's roads not matched (no file yet): the last build's side roads stay
 }
-const junctionRow = (v) => {
+export const junctionRow = (v) => {
   const sr = state.preview && state.stage && state.preview.label === state.stage.label && state.preview.side_roads;
   if (sr) return toggleRow("junctions", JUNCTION_COLOR, t("build.side.row", { count: sr.roads.length }), t("build.side.row.title"));
   const js = (v && v.junctions) || [];
@@ -1860,7 +1857,7 @@ function toggleRow(key, color, text, title) {
 }
 // the stage's line as it is now, when it differs from the last build (refined, or saved and not built yet): the map
 // shows the last build, this blue dashed line is what Update builds from
-function lineNow(v) {
+export function lineNow(v) {
   const o = state.stage;
   const behind = (v && v.status ? v.status : []).some((r) => (r.step === "route" || r.step === "centreline") && r.state !== "ok");
   return o && v && v.built && (v.route_changed || o.edited || behind) ? o.trace : null;
@@ -1872,7 +1869,7 @@ function drawRoad(v, host, edges = true) {
   build.road = { group: L.layerGroup().addTo(host), v, edges };
   fillRoad();
 }
-function fillRoad() {
+export function fillRoad() {
   const { group: g, v, edges } = build.road;
   if (!g) return;
   g.clearLayers();
@@ -1938,28 +1935,72 @@ const roadRows = (v) => {
   ];
 };
 
-// the language changed (Settings): what Build drew, drawn again in it from what it holds (the app is not asked again)
-// text only: no network, no 3D scene, and only what belongs to the selected stage (build.view / build.ir stay the
-// last stage loaded until the selected one's arrive)
-onLanguage(() => {
-  if (state.stepNo !== STEP.build) return;
-  updateBuildButtons();
-  drawStates();
-  if (!state.stage) {
-    $("build-title").textContent = t("build.title");
-    $("build-meta").replaceChildren(el("div", { className: "muted", textContent: t("build.none") }));
-    return;
-  }
-  const mine = build.view && build.view.stage_id === state.stage.stage_id;
-  if (!mine) return drawRoadside();
-  if (build.ir) renderIr(build.ir);
-  if (build.show === "3d") {
-    // the panels only: drawBuilt would show the 3D scene again
-    renderSteps(buildRows(build.view.status || []));
-    renderResult(build.view);
-    renderStart(build.view);
-    renderChecks(build.view);
-    viewNote(build.view);
-  } else renderBuilt(build.view, false);
-  drawRoadside();
-});
+export function init() {
+  // the variant picked in the list under the stage (#530): its Stage IR, its road on the map, in the profile and in 3D;
+  // one build still makes the full stage and every variant
+  variants.onChange(({ picked }) => {
+    if (state.stepNo !== STEP.build || !state.stage) return;
+    if (picked) {
+      build.ir = null; // the other drive's: never shown as this one's
+      boxes.load(state.stage); // its own rally items, the rest faded
+      loadBuilt(state.stage, false);
+      if (build.show === "3d") set3d(true);
+    } else if (build.view && build.view.stage_id === state.stage.stage_id) {
+      // the list read again (another stage selected reads it before its own view is asked: that one's is drawn then)
+      boxes.draw();
+      renderResult(build.view);
+      renderStart(build.view);
+      if (build.show !== "3d") drawBuilt(build.view);
+    }
+  });
+  // the profile itself: the stage file beside it makes it narrower, the box around them stays as wide
+  new ResizeObserver(redrawProfile).observe($("profile"));
+  bridge.then(() => {
+    // the view switch over the map (and over the 3D view): centre line, Stage IR, 3D
+    for (const b of document.querySelectorAll("#view-switch button")) {
+      b.onclick = () => {
+        build.show = b.dataset.show;
+        for (const x of document.querySelectorAll("#view-switch button")) x.classList.toggle("on", x === b);
+        applyShow();
+      };
+    }
+    $("build-stage").onclick = () => state.stage && startBuild([state.stage.label]);
+    // Build all / Update all: the stages with something to do (all of them with Rebuild all steps)
+    $("build-all").onclick = () =>
+      startBuild(state.outlines.filter((o) => $("build-force").checked || buildNeed(o.label) !== "current").map((o) => o.label));
+    $("build-force").addEventListener("change", updateBuildButtons);
+    $("build-cancel").onclick = async () => {
+      await (await bridge).build_cancel();
+      pollBuild();
+    };
+  });
+  // only the vertices in view are shown: redraw them when the map moves
+  map.on("moveend", () => {
+    if (state.stepNo === STEP.build && build.pinEdit && build.view) drawPins(build.view);
+  });
+  // the language changed (Settings): what Build drew, drawn again in it from what it holds (the app is not asked again)
+  // text only: no network, no 3D scene, and only what belongs to the selected stage (build.view / build.ir stay the
+  // last stage loaded until the selected one's arrive)
+  onLanguage(() => {
+    if (state.stepNo !== STEP.build) return;
+    updateBuildButtons();
+    drawStates();
+    if (!state.stage) {
+      $("build-title").textContent = t("build.title");
+      $("build-meta").replaceChildren(el("div", { className: "muted", textContent: t("build.none") }));
+      return;
+    }
+    const mine = build.view && build.view.stage_id === state.stage.stage_id;
+    if (!mine) return drawRoadside();
+    if (build.ir) renderIr(build.ir);
+    if (build.show === "3d") {
+      // the panels only: drawBuilt would show the 3D scene again
+      renderSteps(buildRows(build.view.status || []));
+      renderResult(build.view);
+      renderStart(build.view);
+      renderChecks(build.view);
+      viewNote(build.view);
+    } else renderBuilt(build.view, false);
+    drawRoadside();
+  });
+}

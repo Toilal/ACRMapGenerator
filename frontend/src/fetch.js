@@ -1,13 +1,29 @@
-"use strict";
+import L from "leaflet";
+import { bridge } from "./api/bridge";
+import { onLanguage, t } from "./i18n.js";
+import { $, STEP, highlight, layers, map, onTerrainStep, reportError, state } from "./app.js";
+import { api, el, km, setBusy, setStatus, updateSave } from "./helpers.js";
+import { lidarLayers, measure, setRouteView } from "./map_tools.js";
+import { codeOf, ll, mapBadge, shown, stageColor } from "./view.js";
+import { buildTree, markSelected } from "./project.js";
+import { selectStage } from "./stage.js";
+import { saveFile, toggleEdit } from "./marks.js";
+import { drawing, reloadStages, toggleLine } from "./line.js";
+import { anyJob, build, checkItems, drawProfile, jobStage, lineNow, pollBuild, renderSteps, showBuildNone } from "./build.js";
+import { renderWeather } from "./weather.js";
+import { logo } from "./logo.js";
+import { notes } from "./notes.js";
+import { replay } from "./replay.js";
+import { terrain } from "./terrain.js";
+
 // --- Fetch (Route): each stage's data, fetched around its line; where its line has none yet ---
-state.fetch = {}; // stage label -> fetch_states() row: {state: none / update / current, missing: [[lon, lat], ...]...}
-const fetchLayer = L.layerGroup().addTo(map);
+const fetchLayer = L.layerGroup();
 let fetchTimer = null;
-function refreshFetchSoon() {
+export function refreshFetchSoon() {
   clearTimeout(fetchTimer);
   fetchTimer = setTimeout(refreshFetch, 500);
 }
-async function refreshFetch(tries = 3) {
+export async function refreshFetch(tries = 3) {
   if (!state.file) return;
   try {
     state.fetch = (await api("fetch_states")).stages || {};
@@ -25,11 +41,11 @@ async function refreshFetch(tries = 3) {
 }
 // the selected stage's data steps (Route), live while a fetch runs
 // Route's views: each once the stage has what it is made from (Fetch; the road surface and the Stage IR: Build)
-const VIEW_NEEDS = { terrain: "corridor", canopy: "canopy", cover: "ground_classes", pointcloud: "pointcloud", surface: "surface", ir: "stage_ir", "3d": "stage_ir" };
-const VIEW_BUILT = ["surface", "ir", "3d"];
+export const VIEW_NEEDS = { terrain: "corridor", canopy: "canopy", cover: "ground_classes", pointcloud: "pointcloud", surface: "surface", ir: "stage_ir", "3d": "stage_ir" };
+export const VIEW_BUILT = ["surface", "ir", "3d"];
 // why a view is not there yet, put after its button's title: in any of the app's languages (to take it off again)
-const VIEW_WHY = ["route.views.noData", "route.views.buildFirst", "route.views.fetchFirst"];
-function updateRouteViews() {
+export const VIEW_WHY = ["route.views.noData", "route.views.buildFirst", "route.views.fetchFirst"];
+export function updateRouteViews() {
   const o = state.stage;
   const f = o && state.fetch[o.label];
   for (const b of document.querySelectorAll("#route-views button")) {
@@ -43,7 +59,7 @@ function updateRouteViews() {
     if (!ok && (k === "3d" ? state.route3d : map.hasLayer(lidarLayers[k]))) setRouteView("");
   }
 }
-function renderFetchSteps() {
+export function renderFetchSteps() {
   updateRouteViews();
   const o = state.stage;
   if (!o) $("fetch-checks").replaceChildren();
@@ -53,8 +69,8 @@ function renderFetchSteps() {
   renderSteps(f.steps, $("fetch-steps"), o.stage_id);
 }
 // the selected stage's checks (Route): the LiDAR suggestion and the stretches to look at, from its last Fetch
-const fetchCursor = L.layerGroup().addTo(map); // the elevation graph's place on the map (Route)
-function hideProfile() {
+const fetchCursor = L.layerGroup(); // the elevation graph's place on the map (Route)
+export function hideProfile() {
   if ($("profile").hidden) return;
   $("profile").hidden = true;
   fetchCursor.clearLayers();
@@ -94,22 +110,8 @@ function graphHoverAt(pt) {
     graphHover.shown = false;
   }
 }
-map.on("mousemove", (e) => {
-  graphHover.at = e.containerPoint;
-  if (!graphHover.raf)
-    graphHover.raf = requestAnimationFrame(() => {
-      graphHover.raf = 0;
-      graphHoverAt(graphHover.at);
-    });
-});
-map.on("mouseout", () => {
-  if (!graphHover.shown) return;
-  const g = graphLine();
-  if (g) g.show(null);
-  graphHover.shown = false;
-});
 // the selected stage's elevation graph in Terrain, as in Route (once fetched); Pacenotes has its timeline
-async function stageProfile(o) {
+export async function stageProfile(o) {
   const here = () => onTerrainStep();
   if (!o) return hideProfile();
   try {
@@ -124,8 +126,8 @@ async function stageProfile(o) {
   }
 }
 // the checks last read (loadFetchChecks), drawn again in another language without reading them again
-const fetchChecks = { o: null, v: null };
-async function loadFetchChecks() {
+export const fetchChecks = { o: null, v: null };
+export async function loadFetchChecks() {
   const o = state.stage;
   const box = $("fetch-checks");
   build.hl.clearLayers();
@@ -152,7 +154,7 @@ async function loadFetchChecks() {
     box.replaceChildren(el("div", { className: "error", textContent: e.message }));
   }
 }
-function showFetchChecks(o, v) {
+export function showFetchChecks(o, v) {
   const box = $("fetch-checks");
   if (!v.built) return box.replaceChildren(el("div", { className: "muted", textContent: t("route.checks.none") }));
   const kids = checkItems(v, false);
@@ -164,7 +166,7 @@ function showFetchChecks(o, v) {
 // answers now (asked in the background when the project opens, when a stage is selected and when a Fetch ends; each
 // server at most every 10 minutes, and after a Fetch). Where it does, Fetch has the sharper imagery to get: the buttons
 // turn orange. The same for a stage whose land cover is missing because its server failed
-async function checkServers(labels) {
+export async function checkServers(labels) {
   if (!labels.length) return;
   await checkServer(labels, "imagery_check", "imagery_fallback", "route.imagery");
   await checkServer(labels, "landuse_check", "landuse_failed", "route.landuse");
@@ -259,7 +261,7 @@ function drawSiteFiles() {
       if (v[k].missing.length) kids.push(missingFiles(v[k].missing));
       for (let i = 0; i < v[k].links.length; i++) {
         const b = el("button", { type: "button", textContent: v[k].links.length > 1 ? t("route.site.searchPart", { n: i + 1, total: v[k].links.length }) : t("route.site.search") });
-        b.onclick = () => window.pywebview.api.open_url(v[k].links[i]);
+        b.onclick = () => bridge.then((api) => api.open_url(v[k].links[i]));
         kids.push(b, " ");
       }
       const open = el("button", { type: "button", textContent: t("route.site.openFolder") });
@@ -278,34 +280,11 @@ function missingFiles(files) {
   list.firstChild.onclick = () => (siteFiles.open = !list.open); // kept when the window is drawn again
   return list;
 }
-// the site has no 50 cm terrain there yet: the 5 m one on the rest of the road, after a warning
-$("sf-coarse").onclick = () => {
-  const o = siteFiles.o;
-  if (!o || !confirm(t("route.site.coarseAsk"))) return;
-  $("site-files-dialog").close();
-  startFetch([o.label], true);
-};
-$("sf-fetch").onclick = () => {
-  $("site-files-dialog").close();
-  if (siteFiles.o) startFetch([siteFiles.o.label]);
-};
-// another language (Settings): the Fetch buttons, the stage's data steps and checks, the tree's marks and the map's
-// stretches with no data, in it (from what was read last: nothing is asked again)
-onLanguage(() => {
-  updateFetchButtons();
-  if (!state.file) return;
-  drawSiteFiles();
-  renderFetchSteps();
-  markFetch();
-  drawFetch();
-  const o = state.stage;
-  if (o && state.stepNo === STEP.route && fetchChecks.o === o && fetchChecks.v) showFetchChecks(o, fetchChecks.v);
-});
-function fetchNeed(label) {
+export function fetchNeed(label) {
   const f = state.fetch[label];
   return f ? f.state : null; // null: not known yet
 }
-function updateFetchButtons() {
+export function updateFetchButtons() {
   if (!$("fetch-stage")) return;
   const running = !!(build.job && build.job.running);
   const busy = anyJob();
@@ -328,7 +307,7 @@ function updateFetchButtons() {
   $("fetch-cancel").hidden = !running;
 }
 // the stretches of the lines with no data yet: red dashes (the rest of each line has its data)
-function drawFetch() {
+export function drawFetch() {
   fetchLayer.clearLayers();
   if (state.stepNo !== STEP.route || !state.file) return;
   for (const o of state.outlines) {
@@ -343,7 +322,7 @@ function drawFetch() {
     }
   }
 }
-function markFetch() {
+export function markFetch() {
   if (state.stepNo !== STEP.route) return;
   for (const li of $("tree").querySelectorAll("li[data-label]")) {
     const span = li.querySelector(".bstate");
@@ -354,7 +333,7 @@ function markFetch() {
     span.title = s === "none" || s === "update" ? t(`route.fetch.tree.${s}`) : "";
   }
 }
-async function startFetch(labels, coarse = false) {
+export async function startFetch(labels, coarse = false) {
   if (!labels.length) return;
   // the fetch reads the project as saved (the stages' route files): edits not saved are saved first
   if (anyEdits()) {
@@ -392,7 +371,7 @@ async function startFetch(labels, coarse = false) {
   build.timer = setInterval(pollBuild, 700);
 }
 
-function drawOverview() {
+export function drawOverview() {
   layers.overview.clearLayers();
   for (const o of state.outlines) {
     if (!state.visible.has(o.label)) continue;
@@ -426,7 +405,7 @@ function drawOverview() {
 }
 
 // edits waiting to be saved: a stage's, or the location's
-function anyEdits() {
+export function anyEdits() {
   // edits, a route file opened that is not the project yet (Save writes it into the project), pacenotes, Terrain
   // choices and 7 · Menu's pictures not saved
   const f = state.file;
@@ -437,7 +416,7 @@ function anyEdits() {
 }
 
 // the location panel: the KML document's name and description
-function showLocation() {
+export function showLocation() {
   const f = state.file;
   if (!f) return;
   $("loc-name").value = f.location.name || "";
@@ -457,12 +436,6 @@ function locMeta() {
   const l = state.file.location;
   $("loc-meta").textContent = `id ${l.id} · ${l.country ? t("route.location.country", { country: l.country }) : t("route.location.noCountry")}`;
 }
-// another language (Settings): the location panel's text in it (what is typed in its fields stays)
-onLanguage(() => {
-  if (!state.file || $("location-edit").hidden) return;
-  locMeta();
-  renderLicence();
-});
 
 // the licence of the project's design: the project file's [project] licence, set at once (set_licence)
 function renderLicence() {
@@ -502,7 +475,7 @@ function locationTyped() {
 // the location panel's name, description and author into the app: when a field is left (or Enter), by Apply, and
 // before saving; they wait for Save like every edit (a renamed location's folder moves then, after a question).
 // false when it could not be
-async function applyLocation() {
+export async function applyLocation() {
   if (!locationTyped()) return true;
   try {
     const renamed = $("loc-name").value.trim() !== (state.file.location.name || "").trim();
@@ -524,7 +497,7 @@ async function applyLocation() {
   }
 }
 
-function showAll(keepView = false) {
+export function showAll(keepView = false) {
   if (onTerrainStep()) {
     state.stage = null;
     markSelected();
@@ -570,4 +543,53 @@ function showAll(keepView = false) {
   drawOverview();
   const pts = state.outlines.filter((o) => state.visible.has(o.label)).flatMap((o) => o.trace.map(ll));
   if (pts.length > 1 && !keepView) map.fitBounds(L.latLngBounds(pts).pad(0.08));
+}
+
+export function init() {
+  state.fetch = {}; // stage label -> fetch_states() row: {state: none / update / current, missing: [[lon, lat], ...]...}
+  fetchLayer.addTo(map);
+  fetchCursor.addTo(map);
+  map.on("mousemove", (e) => {
+    graphHover.at = e.containerPoint;
+    if (!graphHover.raf)
+      graphHover.raf = requestAnimationFrame(() => {
+        graphHover.raf = 0;
+        graphHoverAt(graphHover.at);
+      });
+  });
+  map.on("mouseout", () => {
+    if (!graphHover.shown) return;
+    const g = graphLine();
+    if (g) g.show(null);
+    graphHover.shown = false;
+  });
+  // the site has no 50 cm terrain there yet: the 5 m one on the rest of the road, after a warning
+  $("sf-coarse").onclick = () => {
+    const o = siteFiles.o;
+    if (!o || !confirm(t("route.site.coarseAsk"))) return;
+    $("site-files-dialog").close();
+    startFetch([o.label], true);
+  };
+  $("sf-fetch").onclick = () => {
+    $("site-files-dialog").close();
+    if (siteFiles.o) startFetch([siteFiles.o.label]);
+  };
+  // another language (Settings): the Fetch buttons, the stage's data steps and checks, the tree's marks and the map's
+  // stretches with no data, in it (from what was read last: nothing is asked again)
+  onLanguage(() => {
+    updateFetchButtons();
+    if (!state.file) return;
+    drawSiteFiles();
+    renderFetchSteps();
+    markFetch();
+    drawFetch();
+    const o = state.stage;
+    if (o && state.stepNo === STEP.route && fetchChecks.o === o && fetchChecks.v) showFetchChecks(o, fetchChecks.v);
+  });
+  // another language (Settings): the location panel's text in it (what is typed in its fields stays)
+  onLanguage(() => {
+    if (!state.file || $("location-edit").hidden) return;
+    locMeta();
+    renderLicence();
+  });
 }

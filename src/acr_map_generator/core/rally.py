@@ -117,7 +117,7 @@ def livery_of(country: str | None) -> str:
     return LIVERY.get(country or "", "spain")
 
 
-GROUPED = ("spectator", "tape")  # what a group has (gui/web/rally_groups.js)
+GROUPED = ("spectator", "tape")  # what a group has (frontend/src/rally_groups.js)
 
 
 class RallyObject(BaseModel):

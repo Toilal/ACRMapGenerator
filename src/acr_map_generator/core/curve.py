@@ -3,7 +3,7 @@
 A line drawn along OSM roads is a polygon: its vertices are 9-12 m apart (up to 200 m on straights), and a curve is a
 row of corners (on Perafort SS4, 248 vertices turn by more than 10 degrees at once, up to 46 degrees in 2 m). Measured
 from a polygon, the road's edges and the mesh have corners too. The build follows a centripetal Catmull-Rom curve
-through every vertex instead (the same curve the app draws through moved vertices, gui/web/build.js curveThrough): it
+through every vertex instead (the same curve the app draws through moved vertices, frontend/src/build.js curveThrough): it
 passes through each vertex the line was drawn through, rounds the corners between them and does not overshoot or loop.
 A long segment (a straight drawn with two vertices) is held straight up to ANCHOR m from its ends: without that, the
 curve leaves a 100 m straight beside a hairpin drawn as one corner at half the corner's angle and runs up to 10 m off

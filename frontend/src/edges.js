@@ -1,4 +1,15 @@
-"use strict";
+import L from "leaflet";
+import { onLanguage, t } from "./i18n.js";
+import { map, reportError, state } from "./app.js";
+import { api, setStatus } from "./helpers.js";
+import { measure } from "./map_tools.js";
+import { shown, updateTools, view } from "./view.js";
+import { refreshOutline, toggleEdit } from "./marks.js";
+import { toggleLine } from "./line.js";
+import { start } from "./start.js";
+import { build, curveThrough, simplify } from "./build.js";
+import { boxes } from "./boxes.js";
+
 // --- the road's edges (Route, W): each side one line to edit, as the line in Build (L): points to drag, a faint
 // middle point drags in a new one, right-click deletes one; a smooth curve (build.js curveThrough) through them.
 // A side not drawn yet shows the edge the last Fetch measured (blue from the aerial imagery, orange from the terrain),
@@ -10,11 +21,11 @@
 const EDGE_SMOOTH = 5; // measured points (2 m apart) averaged into the guide, against the noise of the measure
 const EDGE_TOL = 0.4; // m: how far the guide's points may let the measured edge stray
 const EDGE_GAP = 30; // m: longest gap between two points of the guide
-const EDGE_COLOURS = { 0: "#ff9f1c", 1: "#2d9cff", 2: "#3ddc84" }; // the DTM, the imagery, drawn
+export const EDGE_COLOURS = { 0: "#ff9f1c", 1: "#2d9cff", 2: "#3ddc84" }; // the DTM, the imagery, drawn
 const EDGE_SIDES = ["left", "right"];
 
-const edgeLayer = L.layerGroup().addTo(map);
-const edgeEdit = {
+export const edgeLayer = L.layerGroup();
+export const edgeEdit = {
   on: false,
   label: null,
   view: null, // road_edges: {left, right, left_source, right_source, drawn}
@@ -92,7 +103,7 @@ const edgeEdit = {
   // editing, the lines edited show and the Stage IR's do not
   applyShown() {
     const shown = view.roadEdges !== false;
-    const ir = typeof build !== "undefined" && build.irRoad;
+    const ir = build.irRoad;
     if (ir) this.on || !shown ? ir.group.removeLayer(ir.layer) : ir.group.addLayer(ir.layer);
     if (!this.on) this.passive();
   },
@@ -107,7 +118,7 @@ const edgeEdit = {
       Object.assign(this, { label: o.label, view: v, undoStack: [] });
       this.take(v.drawn || []);
       this.passive();
-      if (typeof boxes !== "undefined") boxes.legend(); // its road edges drawn box
+      boxes.legend(); // its road edges drawn box
     } catch (e) {
       reportError(e.message);
     }
@@ -214,7 +225,11 @@ const edgeEdit = {
     }
   },
 };
-// the points are drawn where the map shows
-map.on("moveend", () => edgeEdit.on && edgeEdit.draw());
-// another language (Settings) while the edges are edited: their points' tips in it
-onLanguage(() => edgeEdit.on && edgeEdit.draw());
+
+export function init() {
+  edgeLayer.addTo(map);
+  // the points are drawn where the map shows
+  map.on("moveend", () => edgeEdit.on && edgeEdit.draw());
+  // another language (Settings) while the edges are edited: their points' tips in it
+  onLanguage(() => edgeEdit.on && edgeEdit.draw());
+}

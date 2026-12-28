@@ -33,6 +33,10 @@ locations/*
 !locations/LICENSE
 !locations/README.md
 
+# The app's page (frontend/): its packages, and its build
+node_modules/
+src/acr_map_generator/gui/web/
+
 # Tool caches
 .pytest_cache/
 .ruff_cache/

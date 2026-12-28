@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **The app's page is built with Vite**, from `frontend/`: its scripts are ES modules that import each other, its libraries
+  and fonts come from npm in place of copies in `vendor/`, and Vue 3, Vuetify and TypeScript are ready for new parts of
+  it. Nothing changes in the app. Running it from source now needs Node 26 to build the page (README, Run from source).
 - **The terms of use, for ACRMG Hub and for changes of the game** (TERMS.md, README, docs/licensing.md): the supporter
   option of ACRMG Hub (in development) is not selling and needs no permission. The terms may change with Assetto Corsa
   Rally's policy on mods and its licence agreement (EULA), which apply whatever these terms allow.

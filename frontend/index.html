@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ACR Map Generator</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="style.css">
-<script src="theme.js"></script>
+<script>
+// the colours chosen (src/theme.js), before the page is drawn
+try {
+  document.documentElement.style.colorScheme = { light: "light", dark: "dark" }[localStorage.getItem("acrmg.theme")] || "";
+} catch (_) {}
+</script>
 </head>
 <body>
 <div id="projectbar">
@@ -705,44 +708,6 @@
   <span id="status"></span>
   <span id="status-detail"></span>
 </footer>
-<script src="vendor/leaflet/leaflet.js"></script>
-<script src="vendor/i18next/i18next.min.js"></script>
-<script src="i18n.js"></script>
-<script src="app.js"></script>
-<script src="helpers.js"></script>
-<script src="map_tools.js"></script>
-<script src="rally_kinds.js"></script>
-<script src="view.js"></script>
-<script src="project.js"></script>
-<script src="fetch.js"></script>
-<script src="stage.js"></script>
-<script src="sideroads.js"></script>
-<script src="marks.js"></script>
-<script src="points.js"></script>
-<script src="variants.js"></script>
-<script src="line.js"></script>
-<script src="steps.js"></script>
-<script src="start.js"></script>
-<script src="wiring.js"></script>
-<script src="welcome.js"></script>
-<script src="edges.js"></script>
-<script src="build.js"></script>
-<script src="install.js"></script>
-<script src="play.js"></script>
-<script src="weather.js"></script>
-<script src="logo.js"></script>
-<script src="menu.js"></script>
-<script src="pictures.js"></script>
-<script src="notes.js"></script>
-<script src="notes_print.js"></script>
-<script src="replay.js"></script>
-<script src="terrain.js"></script>
-<script src="native_ground.js"></script>
-<script src="rally.js"></script>
-<script src="rally_groups.js"></script>
-<script src="planting.js"></script>
-<script src="boxes.js"></script>
-<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }</script>
-<script type="module" src="viewer3d.js"></script>
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>

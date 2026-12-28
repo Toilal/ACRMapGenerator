@@ -1,7 +1,10 @@
 // The weather in the game (weather.py): which of the game's regions the project's stages draw their weather from.
 // The Location panel picks it (auto: by the place's climate), with each region's figures as the game's tables have
 // them; Install's Weather column shows the region of each stage, its figures on hover.
-"use strict";
+import { t } from "./i18n.js";
+import { $, STEP, reportError, state } from "./app.js";
+import { api, el, setStatus } from "./helpers.js";
+import { inst } from "./install.js";
 
 // [kind, its name's key (map.json), colour]: t() when drawn
 const WX_KINDS = [
@@ -54,7 +57,7 @@ function wxCard(key, note) {
 }
 
 // Install's Weather cell: the region's bar and name, its figures on hover
-function wxCell(key) {
+export function wxCell(key) {
   const w = wxInfo();
   if (!key || !w || !w.regions[key]) return el("span", { className: "muted", textContent: key || "" });
   const note = w.choice === "auto" ? t("map.wx.autoNote") : "";
@@ -62,7 +65,7 @@ function wxCell(key) {
 }
 
 // The Location panel's weather: Auto and each region, the one in use marked; a click keeps it in the project file
-function renderWeather() {
+export function renderWeather() {
   const box = $("loc-weather");
   const w = wxInfo();
   box.hidden = !w;

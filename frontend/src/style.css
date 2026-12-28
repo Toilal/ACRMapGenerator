@@ -1,10 +1,10 @@
-/* Inter (OFL, vendor/inter/), the app's type: the Latin letters and figures; Korean falls back to Malgun Gothic */
-@font-face { font-family: "Inter"; src: url("vendor/inter/InterVariable.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
-/* the countries' flags as pictures: Windows' own emoji font has none (Twemoji Country Flags, vendor/twemoji-flags) */
-@font-face { font-family: "JetBrains Mono"; src: url("vendor/jetbrains-mono/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; font-display: block; }
-@font-face { font-family: "JetBrains Mono"; src: url("vendor/jetbrains-mono/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; font-display: block; }
+/* Inter (OFL), the app's type: the Latin letters and figures; Korean falls back to Malgun Gothic */
+@font-face { font-family: "Inter"; src: url("inter-ui/variable/InterVariable.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+/* the countries' flags as pictures: Windows' own emoji font has none (Twemoji Country Flags) */
+@font-face { font-family: "JetBrains Mono"; src: url("@fontpkg/jet-brains-mono/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; font-display: block; }
+@font-face { font-family: "JetBrains Mono"; src: url("@fontpkg/jet-brains-mono/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; font-display: block; }
 code, pre, kbd, samp { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; }
-@font-face { font-family: "Twemoji Country Flags"; src: url("vendor/twemoji-flags/TwemojiCountryFlags.woff2") format("woff2");
+@font-face { font-family: "Twemoji Country Flags"; src: url("country-flag-emoji-polyfill/dist/TwemojiCountryFlags.woff2") format("woff2");
   unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E007F; font-display: block; }
 .flag { font-family: "Twemoji Country Flags", "Segoe UI Emoji", sans-serif; font-style: normal; }
 * { scrollbar-width: thin; } /* not inherited: on every scrolling box */

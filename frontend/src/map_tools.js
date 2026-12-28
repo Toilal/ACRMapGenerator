@@ -1,9 +1,19 @@
-"use strict";
+import L from "leaflet";
+import { onLanguage, t } from "./i18n.js";
+import { $, STEP, baseLabel, bases, layers, map, onTerrainStep, reportError, shownBases, state } from "./app.js";
+import { api, cumulativeKm, el, legendRow, setStatus } from "./helpers.js";
+import { ll, shown, updateTools } from "./view.js";
+import { VIEW_BUILT, loadFetchChecks, updateRouteViews } from "./fetch.js";
+import { drawLegend } from "./sideroads.js";
+import { drawing } from "./line.js";
+import { drawIr, set3d } from "./build.js";
+import { terrain } from "./terrain.js";
+
 // --- tape measure ---
-const measure = {
+export const measure = {
   on: false,
   points: [], // {latlng, km}: km along the selected route when snapped to it, else null
-  layer: L.layerGroup().addTo(map),
+  layer: L.layerGroup(),
   rubber: null,
   toggle() {
     this.on ? this.finish() : this.start();
@@ -80,30 +90,11 @@ const measure = {
     });
   },
 };
-function fmtM(m) {
+export function fmtM(m) {
   return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`;
 }
-map.on("click", (e) => measure.on && !drawing.on && measure.add(e.latlng));
-// measuring: a right-click takes the last point away (the map's own right-click menus wait)
-map.on("contextmenu", (e) => {
-  if (!measure.on || drawing.on) return;
-  L.DomEvent.stop(e);
-  measure.undo();
-});
-map.on("mousemove", (e) => {
-  if (!measure.on || !measure.points.length) return;
-  const last = measure.points[measure.points.length - 1].latlng;
-  const q = measure.snap(e.latlng).latlng;
-  if (!measure.rubber) measure.rubber = L.polyline([last, q], { color: "#fff", weight: 2, dashArray: "2 6", interactive: false }).addTo(map);
-  measure.rubber.setLatLngs([last, q]);
-  measure.rubber.bindTooltip(fmtM(map.distance(last, q)), { sticky: true, className: "measure-label" }).openTooltip(q);
-});
-// the layers box: backgrounds and OSM's surfaces (R and M toggle the route and the placemarks); Build adds what it
-// shows (build.js)
-// the built stage's LiDAR pictures under the route (Route): what Build shows, once the stage was built
-map.createPane("lidar").style.zIndex = 350; // above the background (200), under the lines (overlayPane 400)
 // title: its name's key (map.json), t() when shown
-const LIDAR = {
+export const LIDAR = {
   terrain: { title: "map.lidar.terrain", api: "terrain_view", opacity: 1 },
   canopy: { title: "map.lidar.canopy", api: "canopy_view", opacity: 1 },
   cover: { title: "map.lidar.cover", api: "land_cover_view", opacity: 1 },
@@ -111,10 +102,10 @@ const LIDAR = {
   surface: { title: "map.lidar.surface", api: "surface_view", opacity: 1 },
   ir: { title: "map.lidar.ir", api: "ir_view", opacity: 1 },
 };
-const lidarLayers = Object.fromEntries(Object.keys(LIDAR).map((k) => [k, L.layerGroup()]));
+export const lidarLayers = Object.fromEntries(Object.keys(LIDAR).map((k) => [k, L.layerGroup()]));
 // the built stage's views from Python (their tiles, the Stage IR), per view and stage: asked once and kept, for the
 // pictures under the route here and Build's views alike, until a build or a fetch makes them again (clear)
-const viewCache = {
+export const viewCache = {
   got: {}, // "api name|label" -> the view
   async get(name, o, saying) {
     const key = `${name}|${o.label}`;
@@ -133,7 +124,7 @@ const viewCache = {
   },
 };
 // the land cover view's rows in the legend (Route, Terrain, Props) while it shows: its classes with their hectares
-const landCover = {
+export const landCover = {
   view: null, // land_cover_view() of the stage shown
   rows() {
     const v = this.view;
@@ -155,7 +146,7 @@ const landCover = {
     else if (state.stepNo === STEP.route && state.stage && state.preview) drawLegend(state.preview, true);
   },
 };
-async function fillLidar(kind) {
+export async function fillLidar(kind) {
   const g = lidarLayers[kind];
   g.clearLayers();
   const o = state.stage;
@@ -176,14 +167,11 @@ async function fillLidar(kind) {
   if (kind === "cover") landCover.show(v);
   for (const t of v.tiles) L.imageOverlay(t.url, [t.south_west, t.north_east], { opacity: LIDAR[kind].opacity, interactive: false, pane: "lidar" }).addTo(g);
 }
-function fillAllLidar() {
+export function fillAllLidar() {
   for (const k of Object.keys(LIDAR)) if (map.hasLayer(lidarLayers[k])) fillLidar(k);
   if (state.route3d && state.stepNo === STEP.route) set3d(true); // the stage selected now
 }
-// named here by their keys: labelLayers gives them their names in the language chosen
-const layersControl = L.control
-  .layers(Object.fromEntries(shownBases().map((n) => [n, bases[n]])), { "map.layers.osm": layers.osm, ...Object.fromEntries(Object.entries(LIDAR).map(([k, d]) => [d.title, lidarLayers[k]])) })
-  .addTo(map);
+export let layersControl; // set by init
 // the layers menu's names in the language chosen (a background is still known by its own name: baseName, bases)
 function labelLayers() {
   for (const l of layersControl._layers) {
@@ -196,11 +184,9 @@ function labelLayers() {
   map.zoomControl._zoomInButton.title = t("map.zoom.in");
   map.zoomControl._zoomOutButton.title = t("map.zoom.out");
 }
-onLanguage(labelLayers);
-map.zoomControl.setPosition("topright"); // + and − under the layers button; the top left is the search's and the tools'
 // the switch over the map (Route): one LiDAR picture at a time, or none; the layers menu stays in step with it
 // and 3D, over the map like Build's
-function setRouteView(kind) {
+export function setRouteView(kind) {
   for (const k of Object.keys(LIDAR)) {
     if (k === kind) lidarLayers[k].addTo(map);
     else map.removeLayer(lidarLayers[k]);
@@ -218,20 +204,6 @@ function syncRouteViews() {
     b.classList.toggle("on", !!on);
   }
 }
-for (const b of document.querySelectorAll("#route-views button")) b.onclick = () => setRouteView(b.dataset.lidar);
-onLanguage(() => updateRouteViews()); // their titles say why one is off (fetch.js)
-map.on("overlayremove", syncRouteViews);
-map.on("overlayremove", (e) => e.layer === lidarLayers.cover && landCover.legend());
-map.on("overlayadd", syncRouteViews);
-map.on("overlayadd", (e) => {
-  for (const k of Object.keys(LIDAR)) if (e.layer === lidarLayers[k]) {
-    if (!state.stage) setStatus(t("map.lidar.selectStage"));
-    fillLidar(k);
-  }
-});
-L.control.scale({ imperial: false }).addTo(map);
-// the map itself, not the box around it: the stage file beside it makes only the map narrower
-new ResizeObserver(() => map.invalidateSize()).observe($("map"));
 // the legend is a map control: in the bottom right corner, over the attribution, away from the tools on the left
 const legendControl = L.control({ position: "bottomright" });
 legendControl.onAdd = () => {
@@ -239,11 +211,10 @@ legendControl.onAdd = () => {
   L.DomEvent.disableClickPropagation(d);
   return d;
 };
-legendControl.addTo(map);
 
 // --- finding a place (Ctrl+F): a name looked up in OSM's Nominatim on Enter (never while typing: its usage policy),
 // or a position typed in ("58.03, 26.48"); the map goes there, a list when there are several ---
-const placeSearch = {
+export const placeSearch = {
   box: null,
   input: null,
   list: null,
@@ -328,4 +299,48 @@ const SearchControl = L.Control.extend({
     return box;
   },
 });
-new SearchControl().addTo(map);
+
+export function init() {
+  measure.layer.addTo(map);
+  map.on("click", (e) => measure.on && !drawing.on && measure.add(e.latlng));
+  // measuring: a right-click takes the last point away (the map's own right-click menus wait)
+  map.on("contextmenu", (e) => {
+    if (!measure.on || drawing.on) return;
+    L.DomEvent.stop(e);
+    measure.undo();
+  });
+  map.on("mousemove", (e) => {
+    if (!measure.on || !measure.points.length) return;
+    const last = measure.points[measure.points.length - 1].latlng;
+    const q = measure.snap(e.latlng).latlng;
+    if (!measure.rubber) measure.rubber = L.polyline([last, q], { color: "#fff", weight: 2, dashArray: "2 6", interactive: false }).addTo(map);
+    measure.rubber.setLatLngs([last, q]);
+    measure.rubber.bindTooltip(fmtM(map.distance(last, q)), { sticky: true, className: "measure-label" }).openTooltip(q);
+  });
+  // the layers box: backgrounds and OSM's surfaces (R and M toggle the route and the placemarks); Build adds what it
+  // shows (build.js)
+  // the built stage's LiDAR pictures under the route (Route): what Build shows, once the stage was built
+  map.createPane("lidar").style.zIndex = 350; // above the background (200), under the lines (overlayPane 400)
+  // named here by their keys: labelLayers gives them their names in the language chosen
+  layersControl = L.control
+    .layers(Object.fromEntries(shownBases().map((n) => [n, bases[n]])), { "map.layers.osm": layers.osm, ...Object.fromEntries(Object.entries(LIDAR).map(([k, d]) => [d.title, lidarLayers[k]])) })
+    .addTo(map);
+  onLanguage(labelLayers);
+  map.zoomControl.setPosition("topright"); // + and − under the layers button; the top left is the search's and the tools'
+  for (const b of document.querySelectorAll("#route-views button")) b.onclick = () => setRouteView(b.dataset.lidar);
+  onLanguage(() => updateRouteViews()); // their titles say why one is off (fetch.js)
+  map.on("overlayremove", syncRouteViews);
+  map.on("overlayremove", (e) => e.layer === lidarLayers.cover && landCover.legend());
+  map.on("overlayadd", syncRouteViews);
+  map.on("overlayadd", (e) => {
+    for (const k of Object.keys(LIDAR)) if (e.layer === lidarLayers[k]) {
+      if (!state.stage) setStatus(t("map.lidar.selectStage"));
+      fillLidar(k);
+    }
+  });
+  L.control.scale({ imperial: false }).addTo(map);
+  // the map itself, not the box around it: the stage file beside it makes only the map narrower
+  new ResizeObserver(() => map.invalidateSize()).observe($("map"));
+  legendControl.addTo(map);
+  new SearchControl().addTo(map);
+}

@@ -12,7 +12,7 @@ Read [docs/architecture.md](docs/architecture.md) first. It describes the struct
 | A new stage, or corrections to one (its line, road surfaces, reference notes) | `examples/<location>/` ([examples/README.md](examples/README.md#adding-one)) | CC BY-SA 4.0 |
 | Open data for another country or region | a provider in `src/acr_map_generator/sources/<kind>/` | MIT OR Apache-2.0 |
 | A new processing or export step | `src/acr_map_generator/`, registered in `pipeline.STEPS` | MIT OR Apache-2.0 |
-| The app's text in your language | `src/acr_map_generator/gui/web/locales/<lang>/` ([Translating the app](#translating-the-app)) | MIT OR Apache-2.0 |
+| The app's text in your language | `frontend/public/locales/<lang>/` ([Translating the app](#translating-the-app)) | MIT OR Apache-2.0 |
 
 By submitting a contribution you agree that it is licensed under the licence of the part you change
 (inbound = outbound): code under MIT OR Apache-2.0, stage files under CC BY-SA 4.0.
@@ -40,7 +40,7 @@ By submitting a contribution you agree that it is licensed under the licence of 
 
 ## Translating the app
 
-The app's text (menus, buttons, tooltips, messages) is in `src/acr_map_generator/gui/web/locales/`, a folder per
+The app's text (menus, buttons, tooltips, messages) is in `frontend/public/locales/`, a folder per
 language with a file for each part of the app: `app.json` (the top bar, Settings, About), `map.json` (the project
 tree and the map), then one per step (`route.json`, `terrain.json`, ... `install.json`). `en/` is the reference, the
 others follow its keys ([i18next](https://www.i18next.com)'s JSON v4, flat keys). A key not translated, a file not
@@ -49,7 +49,7 @@ one, at once.
 
 - **A new language**: copy `en/` to `<code>/` (ISO 639-1: `fr`, `es`, `pl`, ...), translate the values (all the
   parts, or `app.json` and some of the others), add the code and the language's own name to `LANGUAGES` in
-  `gui/web/i18n.js` and its plural forms to `PLURALS` in `tests/test_i18n.py`. One language per pull request,
+  `frontend/src/i18n.js` and its plural forms to `PLURALS` in `tests/test_i18n.py`. One language per pull request,
   ideally with someone else who reads it to review.
 - **Terms**: `terms.json` in each language's folder lists the app's things (stage, line, call, rally items, ...):
   in `en/` what each means (`terms.<thing>.note`), in yours the word you use for it, so the whole app calls a thing
@@ -85,6 +85,22 @@ uv run pytest                                # tests run offline on synthetic da
 uv run ruff check . && uv run ruff format .
 uv run python scripts/check_repo_content.py  # no game data, generated data or big files
 ```
+
+The app's page is in `frontend/`: ES modules, with Leaflet, three.js and i18next from npm, built by
+[Vite](https://vite.dev) into `src/acr_map_generator/gui/web/` (not versioned). Vue 3, Vuetify and TypeScript are there
+for new parts of it (`frontend/src/vue/mount.ts`). It needs Node 26, the version in `frontend/.node-version`
+([fnm](https://github.com/Schniz/fnm) installs it: `fnm install && fnm use` in `frontend/`):
+
+```
+cd frontend && npm ci
+npm run build       # type check, then the page the app opens: again after each change or pull
+npm run lint        # a name neither declared nor imported
+npm test
+```
+
+To see changes as you make them: `npm run dev` there, then the app with `ACRMG_GUI_DEV_URL=http://127.0.0.1:42100`
+(the page has to be built once for the languages). After a change to a method of `gui/api.py` or to a shape in
+`gui/api_types.py`, run `uv run python scripts/make_api_types.py`, which writes their TypeScript types.
 
 CI runs the same checks on every push and pull request. User-visible changes go into `CHANGELOG.md`
 under `[Unreleased]`.

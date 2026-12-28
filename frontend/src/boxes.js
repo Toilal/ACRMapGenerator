@@ -1,4 +1,21 @@
-"use strict";
+import L from "leaflet";
+import { onLanguage, t } from "./i18n.js";
+import { STEP, TIMING_COLORS, map, onTerrainStep, state } from "./app.js";
+import { api, el, fillLegend, km } from "./helpers.js";
+import { RALLY } from "./rally_kinds.js";
+import { badgeSpec, ll, markTitle, saveView, surfaceColor, view } from "./view.js";
+import { SIDE_COLOR } from "./sideroads.js";
+import { FAR_MARK_M } from "./marks.js";
+import { variants } from "./variants.js";
+import { EDGE_COLOURS, edgeEdit } from "./edges.js";
+import { build, fillRoad, junctionRow, redrawJunctions } from "./build.js";
+import { notes, sideName } from "./notes.js";
+import { replay } from "./replay.js";
+import { PART_KINDS, ROADSIDE, terrain } from "./terrain.js";
+import { rally } from "./rally.js";
+import { planting } from "./planting.js";
+import { applyBoxes3d } from "./viewer3d.js";
+
 // --- the map legend's boxes (#280): the same six, in this order and look, in Terrain, Props, Pacenotes and Build:
 // side roads, trees and buildings, surfaces, road edges drawn, along the road, rally items. Each shows or hides what it
 // names on the map; one with nothing to show stays out. One setting each (view[...], kept), shared by the four steps
@@ -7,25 +24,17 @@
 // in Terrain, the side roads in Pacenotes. Props has one more: the stage's start, finish and stop. Build's legend keeps its own rows (the road, its views'): the boxes go under
 // them, its side roads' row (Build edits them) the first box.
 
-const BOX_KEYS = { side: "mapSideRoads", scenery: "mapScenery", surfaces: "mapSurfaces", edges: "roadEdges", props: "mapProps", rally: "mapRally", timing: "mapTiming" };
-// one step's settings in an older app, carried over (the props along the road were off in Pacenotes only: not those)
-for (const [k, old] of [
-  ["mapSideRoads", "terrainSideRoads"],
-  ["mapSurfaces", "noteSurfaces"],
-  ["mapRally", "notesRally"],
-])
-  if (view[k] === undefined && view[old] !== undefined) view[k] = view[old];
+export const BOX_KEYS = { side: "mapSideRoads", scenery: "mapScenery", surfaces: "mapSurfaces", edges: "roadEdges", props: "mapProps", rally: "mapRally", timing: "mapTiming" };
 // each shown unless turned off
-const boxOn = (name) => view[BOX_KEYS[name]] !== false;
+export const boxOn = (name) => view[BOX_KEYS[name]] !== false;
 
-map.createPane("boxes").style.zIndex = 450; // above the lines (overlay 400), under the markers and labels (600)
-const boxes = {
-  layer: L.layerGroup().addTo(map),
+export const boxes = {
+  layer: L.layerGroup(),
   label: null, // the stage the views below are of
   props: null, // roadside_view, built
   rally: null, // rally_view, enabled with objects
 };
-const onBoxStep = (n = state.stepNo) => onTerrainStep(n) || n === STEP.notes || n === STEP.replay || n === STEP.build;
+export const onBoxStep = (n = state.stepNo) => onTerrainStep(n) || n === STEP.notes || n === STEP.replay || n === STEP.build;
 
 // the stage's props and rally items as saved (Props changes them: read again on each step's stage), and the side roads
 // in Pacenotes (Route's preview: Terrain and Build read it themselves)
@@ -102,7 +111,7 @@ boxes.surfacesShown = function () {
 };
 
 // --- the rows ---
-function boxRow(name, swatch, text, title) {
+export function boxRow(name, swatch, text, title) {
   const box = el("input", { type: "checkbox", id: `legend-box-${name}`, checked: boxOn(name) });
   box.onchange = () => {
     view[BOX_KEYS[name]] = box.checked;
@@ -111,7 +120,7 @@ function boxRow(name, swatch, text, title) {
   };
   return el("label", { className: "legend-toggle", title }, box, swatch, el("span", { textContent: text }));
 }
-const boxSwatch = (style) => el("span", { className: "swatch", style });
+export const boxSwatch = (style) => el("span", { className: "swatch", style });
 
 boxes.rows = function () {
   if (!state.stage || !onBoxStep()) return [];
@@ -168,7 +177,6 @@ boxes.label3d = function () {
   const items = on ? boxes.rallyItems() : [];
   text("v3-rally", items.length ? t("map.box.rally", { n: items.length }) : t("map.v3.rally"));
 };
-onLanguage(() => boxes.label3d()); // after the page's own words (data-i18n)
 
 // a box turned on or off: what it names drawn again or shown or hidden, in the step and the 3D view
 boxes.apply = function (name) {
@@ -180,7 +188,7 @@ boxes.apply = function (name) {
   else if (n === STEP.build && name === "surfaces") fillRoad();
   else if (n === STEP.build && name === "side") redrawJunctions();
   if (n === STEP.notes || n === STEP.replay || n === STEP.build || n === STEP.terrain) boxes.draw();
-  if (typeof window.applyBoxes3d === "function") window.applyBoxes3d();
+  applyBoxes3d();
   boxes.legend(); // the same box in another row of the legend (Build's Stage IR road edges)
 };
 
@@ -283,5 +291,18 @@ boxes.draw = function () {
     }
   }
 };
-// the rally items are drawn at their size where the zoom shows it (rally.icon): drawn again as it changes
-map.on("zoomend", () => boxOn("rally") && boxes.layer.getLayers().length && boxes.draw());
+
+export function init() {
+  // one step's settings in an older app, carried over (the props along the road were off in Pacenotes only: not those)
+  for (const [k, old] of [
+    ["mapSideRoads", "terrainSideRoads"],
+    ["mapSurfaces", "noteSurfaces"],
+    ["mapRally", "notesRally"],
+  ])
+    if (view[k] === undefined && view[old] !== undefined) view[k] = view[old];
+  map.createPane("boxes").style.zIndex = 450; // above the lines (overlay 400), under the markers and labels (600)
+  boxes.layer.addTo(map);
+  onLanguage(() => boxes.label3d()); // after the page's own words (data-i18n)
+  // the rally items are drawn at their size where the zoom shows it (rally.icon): drawn again as it changes
+  map.on("zoomend", () => boxOn("rally") && boxes.layer.getLayers().length && boxes.draw());
+}

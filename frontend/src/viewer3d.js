@@ -3,10 +3,15 @@
 // Orbit with the mouse, or drive along the centre line. Coordinates are the IR's: x east, y up, z south (metres).
 // Pacenotes drives with the co-driver's calls: the corners on the road and as cards ahead (visual pacenotes), read
 // aloud if wanted, at a speed the bends allow (auto).
+import barlow from "@fontsource/barlow/files/barlow-latin-700-normal.woff2?url";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { bridge } from "./api/bridge";
 import { rallyShape } from "./rally_shapes3d.js";
+import { onLanguage, t } from "./i18n.js";
+import { saveView, view } from "./view.js";
+import { BOX_KEYS, boxes } from "./boxes.js";
 
 const SKY = 0xbfd4e6;
 const EYE = 1.4; // m above the road when driving
@@ -46,7 +51,7 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 
-function init() {
+function initScene() {
   v3.box = document.getElementById("view3d");
   const canvas = el("canvas");
   v3.box.prepend(canvas);
@@ -102,7 +107,7 @@ function status(key, opts) {
 async function show(keys, drive = null) {
   keys = [].concat(keys);
   if (keys.length !== 1) drive = null;
-  if (!v3.renderer) init();
+  if (!v3.renderer) initScene();
   v3.visible = true;
   wake();
   v3.box.hidden = false;
@@ -116,7 +121,7 @@ async function show(keys, drive = null) {
   const scs = [];
   for (const k of keys) {
     try {
-      const sc = drive ? await window.pywebview.api.scene3d(k, null, drive) : await window.pywebview.api.scene3d(k);
+      const sc = drive ? await (await bridge).scene3d(k, null, drive) : await (await bridge).scene3d(k);
       if (sc && sc.error) throw new Error(sc.error);
       if (sc.exists) scs.push(sc);
       else if (sc.drive) {
@@ -748,7 +753,7 @@ function placeCamera(scs, groups) {
 // driving, a click on a corner's label (or its strip on the road) hands the call to whoever listens (Pacenotes opens it
 // to change)
 function pickCall(e) {
-  if (!v3.drive.on || !v3.notes.group || !window.viewer3d.onCall) return;
+  if (!v3.drive.on || !v3.notes.group || !viewer3d.onCall) return;
   const r = v3.renderer.domElement.getBoundingClientRect();
   const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   const ray = new THREE.Raycaster();
@@ -756,7 +761,7 @@ function pickCall(e) {
   ray.setFromCamera(ndc, v3.camera);
   const objs = v3.notes.group.children.filter((o) => o.userData.call && o.visible !== false && (o.isSprite || o.layers.isEnabled(0)));
   const hit = ray.intersectObjects(objs, false)[0];
-  if (hit) window.viewer3d.onCall(hit.object.userData.call);
+  if (hit) viewer3d.onCall(hit.object.userData.call);
 }
 
 // the ground (or a tree, a building) under the cursor: the first mesh a ray from the camera meets, or null
@@ -1163,7 +1168,7 @@ function wingLabel(P) {
   };
   draw();
   if (![...document.fonts].some((f) => f.family === "AcrmgBarlow")) {
-    const font = new FontFace("AcrmgBarlow", "url(vendor/barlow/Barlow-Bold.ttf)", { weight: "bold" });
+    const font = new FontFace("AcrmgBarlow", `url(${barlow})`, { weight: "bold" });
     document.fonts.add(font);
     font.load().then(draw, () => {});
   } else document.fonts.load("bold 10px AcrmgBarlow").then(draw, () => {});
@@ -1271,7 +1276,7 @@ function placeCar(follow = true) {
 // the bar, the timeline, the labels and the cards, where the car is
 function hud() {
   wake();
-  if (window.viewer3d.onMove) window.viewer3d.onMove(v3.drive.s - (v3.notes.shift || 0)); // the timeline follows
+  if (viewer3d.onMove) viewer3d.onMove(v3.drive.s - (v3.notes.shift || 0)); // the timeline follows
   document.getElementById("v3-pos").value = Math.round(v3.drive.s);
   const kmh = v3.drive.playing ? ` · ${Math.round(v3.drive.v * 3.6)} km/h` : "";
   const total = v3.line.s[v3.line.s.length - 1] / 1000;
@@ -1304,7 +1309,7 @@ function setDrive(on) {
   document.getElementById("v3-mode-drive").classList.toggle("on", v3.drive.on);
   showPlayer();
   document.getElementById("v3-mm").hidden = !v3.drive.on;
-  if (window.viewer3d && window.viewer3d.onMode) window.viewer3d.onMode(v3.drive.on ? "drive" : "3d");
+  if (viewer3d.onMode) viewer3d.onMode(v3.drive.on ? "drive" : "3d");
   showMinimap();
   if (v3.drive.on) placeDriver();
   else {
@@ -1374,7 +1379,6 @@ function stopCountdown() {
   document.getElementById("v3-count").hidden = true;
   setPlaying(false);
 }
-
 
 function setPlaying(on) {
   if (on && !v3.drive.on && !carInView()) placeCar(); // orbiting: to the car, when it is out of the view
@@ -1742,7 +1746,7 @@ function makeCard(calls) {
   const open = (c) => (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (window.viewer3d.onCall) window.viewer3d.onCall(c);
+    if (viewer3d.onCall) viewer3d.onCall(c);
   };
   const first = g.xs.find((x) => x.c.kind === "corner" || x.c.kind === "note");
   if (first) card.oncontextmenu = open(first.c);
@@ -1894,10 +1898,8 @@ function acrHush() {
   ACR.playing = null;
 }
 async function loadAcrVoices() {
-  const api = window.pywebview && window.pywebview.api;
-  if (!api || !api.codriver_voices) return [];
   try {
-    const r = await api.codriver_voices();
+    const r = await (await bridge).codriver_voices();
     for (const v of r.voices || []) {
       const lower = {};
       for (const name of Object.keys(v.clips)) lower[name.toLowerCase()] = name;
@@ -1915,11 +1917,10 @@ const liveSpeech = new Set();
 const VOICE_KEY = "acrmg.voice";
 async function fillVoices() {
   const pick = document.getElementById("v3-voice-pick");
-  const api = window.pywebview && window.pywebview.api;
   let app = [];
   let fetchable = []; // Piper voices this machine could fetch (Linux, Piper installed, none fetched yet)
   try {
-    const r = api && api.voices ? await api.voices() : {};
+    const r = await (await bridge).voices();
     app = r.voices || [];
     fetchable = r.fetch || [];
   } catch (_) {}
@@ -1968,7 +1969,7 @@ async function fetchVoice() {
   }
   let r = {};
   try {
-    r = await window.pywebview.api.fetch_voices();
+    r = await (await bridge).fetch_voices();
   } catch (e) {
     r = { error: String(e) };
   }
@@ -2005,10 +2006,9 @@ async function say(text, tokens = null) {
     if (urls.length) acrPlay(urls);
     return; // the game's co-driver only: a token with no recording stays silent
   }
-  const api = window.pywebview && window.pywebview.api;
-  if (api && api.speak && !choice.startsWith("page:") && !(pageSpeech && !choice)) {
+  if (!choice.startsWith("page:") && !(pageSpeech && !choice)) {
     try {
-      const r = await api.speak(text, choice.startsWith("app:") ? choice.slice(4) : null);
+      const r = await (await bridge).speak(text, choice.startsWith("app:") ? choice.slice(4) : null);
       if (r && r.ok) return;
       console.warn(r && r.error);
     } catch (e) {
@@ -2030,8 +2030,7 @@ async function say(text, tokens = null) {
 }
 function hush() {
   acrHush();
-  const api = window.pywebview && window.pywebview.api;
-  if (api && api.stop_speaking) api.stop_speaking().catch(() => {});
+  bridge.then((api) => api.stop_speaking()).catch(() => {});
   if (window.speechSynthesis) speechSynthesis.cancel();
 }
 
@@ -2190,30 +2189,29 @@ function voiceShow() {
 
 // the road's edges toggle (the map legends' too: one setting)
 function edgesShown() {
-  return typeof view === "undefined" || view.roadEdges !== false;
+  return view.roadEdges !== false;
 }
-function applyEdges() {
+export function applyEdges() {
   wake();
   const box = document.querySelector("#v3-edges input");
   if (box) box.checked = edgesShown();
   if (v3.root) v3.root.traverse((o) => o.name === "edges" && (o.visible = edgesShown()));
 }
-window.applyEdges = applyEdges; // the map legends' toggle (build.js) sets it here too
 
 // the map's boxes (boxes.js): one setting each, the map legends' and these
-const boxShown = (key) => typeof view === "undefined" || view[key] !== false;
+const boxShown = (key) => view[key] !== false;
 function setBox(name, on) {
   view[BOX_KEYS[name]] = on;
   saveView();
-  if (typeof boxes !== "undefined") boxes.apply(name); // the map's too, and these (applyBoxes3d)
+  boxes.apply(name); // the map's too, and these (applyBoxes3d)
 }
-window.applyBoxes3d = () => {
-  if (typeof boxes !== "undefined") boxes.label3d(); // their words and counts, as the map's
+export function applyBoxes3d() {
+  boxes.label3d(); // their words and counts, as the map's
   applyEdges();
   applyRoadside();
   applyScenery();
   applyRally();
-};
+}
 
 // the roadside toggle: the map's "along the road" box
 function roadsideShown() {
@@ -2271,18 +2269,6 @@ function labelVoices() {
     }
   }
 }
-// what the 3D view drew, in another language (once it was made). The voice lists first: the Pacenotes map player's is
-// filled (notes.js) without the 3D view being opened
-onLanguage(() => {
-  labelVoices();
-  if (!v3.renderer) return;
-  if (statusShown) status(...statusShown);
-  playIcon();
-  voiceShow();
-  showMinimap();
-  cdShow();
-  for (const c of document.querySelectorAll(".v3-card")) c.title = t("map.v3.card.title");
-});
 
 function wireHud() {
   document.querySelector("#v3-roadside input").onchange = (e) => setBox("props", e.target.checked);
@@ -2293,7 +2279,7 @@ function wireHud() {
     v3.groundChoice = b.dataset.look === "native";
     applyGround();
  }));
-  window.applyBoxes3d();
+  applyBoxes3d();
   icon("v3-start", "start");
   icon("v3-countdown", "countdown");
   icon("v3-recce", "recce");
@@ -2370,7 +2356,7 @@ function step(d) {
   catchUp();
 }
 
-window.viewer3d = {
+export const viewer3d = {
   show,
   hide,
   tv,
@@ -2412,3 +2398,18 @@ window.viewer3d = {
   card, // for checks
   acr: { voices: ACR.voices, clips: acrClips }, // for checks
 };
+
+export function init() {
+  // what the 3D view drew, in another language (once it was made). The voice lists first: the Pacenotes map player's is
+  // filled (notes.js) without the 3D view being opened
+  onLanguage(() => {
+    labelVoices();
+    if (!v3.renderer) return;
+    if (statusShown) status(...statusShown);
+    playIcon();
+    voiceShow();
+    showMinimap();
+    cdShow();
+    for (const c of document.querySelectorAll(".v3-card")) c.title = t("map.v3.card.title");
+  });
+}

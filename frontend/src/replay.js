@@ -5,9 +5,23 @@
 // whether the changes are saved and in the last build. The camera shown is always the one in use
 // where the car is, so choosing a camera moves the car to it. From the camera: the 3D view through its lens (viewer3d.js tv).
 // A variant picked in the list under the stage (#530): its own cameras along its own road ([[variants]] replay, #537).
-"use strict";
+import L from "leaflet";
+import { bridge } from "./api/bridge";
+import { onLanguage, t } from "./i18n.js";
+import { $, STEP, TIMING_COLORS, map, reportError, state } from "./app.js";
+import { api, el, km, legendRow, setStatus } from "./helpers.js";
+import { measure } from "./map_tools.js";
+import { ll, nextBase, shown, stageColor } from "./view.js";
+import { markSelected } from "./project.js";
+import { variants } from "./variants.js";
+import { hideRoute, showRoute, stageLines } from "./steps.js";
+import { build, ensureStageIr, ir3dNeed, refreshStates, startBuild } from "./build.js";
+import { NP_ICONS, npProfile } from "./notes.js";
+import { terrain } from "./terrain.js";
+import { boxes } from "./boxes.js";
+import { viewer3d } from "./viewer3d.js";
 
-const replay = {
+export const replay = {
   layer: L.layerGroup(),
   view: null, // replay_view() of the selected stage
   label: null, // its stage
@@ -24,12 +38,6 @@ const replay = {
 const REPLAY_FAR_ZOOM = 14; // further out the cameras are dots
 const REPLAY_LOW = 0.9; // sees less of its road than this: shown in the warning colour
 const replayBuilt = () => !!(replay.view && replay.view.built && replay.view.cameras && replay.view.cameras.length);
-// the variant picked in the list under the stage (null: the full stage)
-Object.defineProperty(replay, "drive", { get: () => variants.name() || null });
-variants.onChange(({ picked }) => {
-  if (state.stepNo !== STEP.replay || !state.stage || !picked) return;
-  replay.select(state.stage, true);
-});
 // Ctrl+Z of one removed (1 · Route): its changes here forgotten, as a new one may take its name
 replay.forget = function (o, names) {
   const list = replay.undo[o.label];
@@ -585,7 +593,7 @@ replay.tick = function (now) {
 // --- from the camera: the last build in 3D through the lens of the camera in use ---
 replay.setMode = async function (mode) {
   const o = state.stage;
-  if (mode === "tv" && (!replayBuilt() || !window.viewer3d)) mode = "map";
+  if (mode === "tv" && (!replayBuilt())) mode = "map";
   if (mode === replay.mode) return;
   replay.mode = mode;
   const tv = mode === "tv";
@@ -596,13 +604,11 @@ replay.setMode = async function (mode) {
     map.closePopup();
     $("legend").hidden = true;
     replay.film();
-    await window.viewer3d.show(o.label, replay.shownDrive); // a variant: its road on the full stage's level
+    await viewer3d.show(o.label, replay.shownDrive); // a variant: its road on the full stage's level
     return;
   }
-  if (window.viewer3d) {
-    window.viewer3d.tv(null);
-    window.viewer3d.hide();
-  }
+  viewer3d.tv(null);
+  viewer3d.hide();
   $("legend").hidden = !replayBuilt();
   map.invalidateSize();
   if (replayBuilt()) map.setView(replay.latlng(replay.m), map.getZoom());
@@ -610,7 +616,7 @@ replay.setMode = async function (mode) {
 replay.film = function () {
   const { xyz } = replay.view.line;
   const ahead = Math.min(replay.view.length_m, replay.m + 4);
-  window.viewer3d.tv({ camera: replay.view.cameras[replay.at(replay.m)].position, car: replay.lerp(xyz, replay.m), ahead: replay.lerp(xyz, ahead) });
+  viewer3d.tv({ camera: replay.view.cameras[replay.at(replay.m)].position, car: replay.lerp(xyz, replay.m), ahead: replay.lerp(xyz, ahead) });
 };
 
 // --- keys (view.js): Space plays, ← → the camera before and after, Delete turns it off; B (background), D (measure) as in Route ---
@@ -633,21 +639,30 @@ replay.key = function (e, k) {
   } else if (k === "delete" && !e.repeat && replay.off === null) replay.turnOff(replay.view.cameras[i]);
 };
 const replayDots = () => map.getContainer().classList.toggle("tvcam-dots", map.getZoom() < REPLAY_FAR_ZOOM);
-map.on("zoomend", replayDots);
-replayDots();
-new ResizeObserver(() => {
-  if (state.stepNo !== STEP.replay || !replayBuilt()) return;
-  replay.strip();
-  replay.stripCar();
-}).observe($("replay-road"));
-onLanguage(() => {
-  if (state.stepNo !== STEP.replay) return;
-  if (!state.stage) return replay.none();
-  replay.draw();
-});
-window.addEventListener("pywebviewready", () => {
-  $("rp-play").innerHTML = NP_ICONS.play;
-  $("rp-play").onclick = () => replay.playToggle();
-  $("replay-auto").onclick = () => replay.allAutomatic();
-  for (const b of document.querySelectorAll("#replay-switch button[data-rshow]")) b.onclick = () => replay.setMode(b.dataset.rshow);
-});
+
+export function init() {
+  // the variant picked in the list under the stage (null: the full stage)
+  Object.defineProperty(replay, "drive", { get: () => variants.name() || null });
+  variants.onChange(({ picked }) => {
+    if (state.stepNo !== STEP.replay || !state.stage || !picked) return;
+    replay.select(state.stage, true);
+  });
+  map.on("zoomend", replayDots);
+  replayDots();
+  new ResizeObserver(() => {
+    if (state.stepNo !== STEP.replay || !replayBuilt()) return;
+    replay.strip();
+    replay.stripCar();
+  }).observe($("replay-road"));
+  onLanguage(() => {
+    if (state.stepNo !== STEP.replay) return;
+    if (!state.stage) return replay.none();
+    replay.draw();
+  });
+  bridge.then(() => {
+    $("rp-play").innerHTML = NP_ICONS.play;
+    $("rp-play").onclick = () => replay.playToggle();
+    $("replay-auto").onclick = () => replay.allAutomatic();
+    for (const b of document.querySelectorAll("#replay-switch button[data-rshow]")) b.onclick = () => replay.setMode(b.dataset.rshow);
+  });
+}

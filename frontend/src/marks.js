@@ -1,12 +1,28 @@
-"use strict";
+import L from "leaflet";
+import { onLanguage, t } from "./i18n.js";
+import { $, STEP, layers, map, reportError, state } from "./app.js";
+import { api, km, setStatus, updateSave } from "./helpers.js";
+import { measure } from "./map_tools.js";
+import { isOn, ll, looksOf, mapBadge, markTitle, setMarks, shown, splitNumbers, updateTools } from "./view.js";
+import { markSelected, openFile, stageNode } from "./project.js";
+import { anyEdits, applyLocation, drawOverview, refreshFetchSoon } from "./fetch.js";
+import { loadPreview, selectStage } from "./stage.js";
+import { restoreSide } from "./sideroads.js";
+import { variants } from "./variants.js";
+import { TIMING_WORDS, commitLine, drawLineHandles, markMenu, reloadStages, toggleLine } from "./line.js";
+import { start } from "./start.js";
+import { edgeEdit } from "./edges.js";
+import { build, drawPins, loadBuilt, refreshStates, togglePins } from "./build.js";
+import { rally } from "./rally.js";
+
 // --- the selected stage's placemarks: shown, or edited ---
-function drawStageMarks() {
+export function drawStageMarks() {
   layers.marks.clearLayers();
   const o = state.stage;
   if (!o) return;
   const p = state.preview;
   // a variant open (Route): its start, finish and splits are drawn instead of the full stage's; a surface change stays
-  const mine = typeof variants !== "undefined" && variants.shown();
+  const mine = variants.shown();
   const shown = (m) => !mine || !m.timing || m.surface;
   const look = (m) => (mine && m.timing ? { ...m, timing: null } : m);
   if (state.edit) {
@@ -84,7 +100,7 @@ function drawOsmSuggestions(o) {
   }
 }
 
-function snapToRoute(latlng, px) {
+export function snapToRoute(latlng, px) {
   const p = state.preview;
   if (!p) return latlng;
   const at = map.latLngToContainerPoint(latlng);
@@ -97,7 +113,7 @@ function snapToRoute(latlng, px) {
   return bd <= px ? L.latLng(ll(best)) : latlng;
 }
 
-function toggleEdit(on) {
+export function toggleEdit(on) {
   const want = on === undefined ? !state.edit : on;
   if (want && !state.stage) {
     start.stageFirst("route.marks.selectFirst");
@@ -123,14 +139,13 @@ function toggleEdit(on) {
 function editLabel() {
   $("edit").textContent = state.edit ? t("route.edit.done") : t("route.edit");
 }
-onLanguage(editLabel);
 
-function markName(word) {
+export function markName(word) {
   const o = state.stage;
   return o.in_folder ? word : `${o.code} ${word}`;
 }
 
-const FAR_MARK_M = 200; // a placemark this far from its stage's line (a start before it: the run-up is ~100 m)
+export const FAR_MARK_M = 200; // a placemark this far from its stage's line (a start before it: the run-up is ~100 m)
 // metres from a placemark to the stage's line (as drawn), along the ground
 function metresFromLine(o, m) {
   const R = 6371008.8,
@@ -144,7 +159,7 @@ function metresFromLine(o, m) {
   return d;
 }
 
-async function editMarks(change) {
+export async function editMarks(change) {
   const o = state.stage;
   const before = o.marks.map((m) => ({ name: m.name, lat: m.lat, lon: m.lon }));
   const ms = before.map((m) => ({ ...m }));
@@ -159,7 +174,7 @@ async function editMarks(change) {
 }
 
 // an edit kept for Ctrl+Z (what was there before it); a new edit ends what Ctrl+Y could redo
-function pushUndo(o, entry) {
+export function pushUndo(o, entry) {
   (state.undo[o.label] = state.undo[o.label] || []).push(entry);
   state.redo[o.label] = [];
 }
@@ -179,7 +194,7 @@ async function applyEntry(o, entry) {
   else if (entry.line) await commitLine(o, entry.line);
   else await commitMarks(o, entry.marks);
 }
-async function undoEdit() {
+export async function undoEdit() {
   const o = state.stage;
   const stack = o && state.undo[o.label];
   if (!stack || !stack.length) return;
@@ -188,7 +203,7 @@ async function undoEdit() {
   if (now) (state.redo[o.label] = state.redo[o.label] || []).push(now);
   await applyEntry(o, last);
 }
-async function redoEdit() {
+export async function redoEdit() {
   const o = state.stage;
   const stack = o && state.redo[o.label];
   if (!stack || !stack.length) return setStatus(t("route.redo.none"));
@@ -216,7 +231,7 @@ async function commitMarks(o, ms) {
   }
 }
 
-async function refreshOutline(o) {
+export async function refreshOutline(o) {
   Object.assign(o, await api("outline", o.label));
   refreshFetchSoon(); // the line may have left its data
   const old = $("tree").querySelector(`li[data-label="${CSS.escape(o.label)}"]`);
@@ -237,7 +252,7 @@ async function refreshOutline(o) {
 
 // Delete stage (right-click in the tree): a new one at once; one in the project is struck through until Save, which
 // puts its folder into the recycle bin
-async function deleteStage(o) {
+export async function deleteStage(o) {
   const what = o.new ? t("route.stage.removeNew", { stage: shown(o) }) : t("route.stage.delete", { stage: shown(o) });
   if (!confirm(what)) return;
   try {
@@ -250,7 +265,7 @@ async function deleteStage(o) {
     reportError(e.message);
   }
 }
-async function keepStage(o) {
+export async function keepStage(o) {
   try {
     const r = await api("keep_stage", o.label);
     state.file = r.file;
@@ -261,7 +276,7 @@ async function keepStage(o) {
   }
 }
 
-async function revertStage() {
+export async function revertStage() {
   const o = state.stage;
   if (o && o.new) {
     if (!confirm(t("route.stage.removeNewShort", { stage: shown(o) }))) return;
@@ -304,7 +319,7 @@ async function afterSave(r, what) {
   setStatus(`${what} ${r.path || state.file.project || ""}` + (r.from ? ` ${t("route.save.fromFile")}` : "") + notesSaved);
 }
 
-async function saveFile() {
+export async function saveFile() {
   if (!state.file || !(await applyLocation())) return;
   rally.settle(); // a turn still shown only is saved too
   await rally.queue;
@@ -333,7 +348,7 @@ async function saveFile() {
 }
 
 // OSM's surfaces as placemarks: the start surface at the line start, a placemark at each change; then edit them
-async function osmToMarks() {
+export async function osmToMarks() {
   const p = state.preview;
   if (!p || p.surfaces.source !== "OSM") return;
   const sp = p.surfaces;
@@ -345,4 +360,8 @@ async function osmToMarks() {
   await editMarks((ms) => ms.push(...add));
   if (!state.edit) toggleEdit(true);
   setStatus(t("route.marks.fromOsm", { count: add.length }));
+}
+
+export function init() {
+  onLanguage(editLabel);
 }

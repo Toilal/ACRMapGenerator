@@ -13,9 +13,35 @@
 // finish and stop; what every drive shares is seen, changed with the full stage picked; the full stage's and the other
 // variants' own, and what is outside its road, are faded (#530).
 // terrain.js calls load, render, draw, startAdd, cancelAdd.
-"use strict";
+import L from "leaflet";
+import { onLanguage, t } from "./i18n.js";
+import { $, STEP, map, onTerrainStep, reportError, state } from "./app.js";
+import { api, el, setStatus } from "./helpers.js";
+import { measure } from "./map_tools.js";
+import {
+  RALLY,
+  RALLY_BY_HAND,
+  RALLY_CARS,
+  RALLY_CATEGORIES,
+  RALLY_GROUPS,
+  RALLY_LINES,
+  RALLY_MODELS,
+  RALLY_PAINT,
+  RALLY_ROUND,
+  RALLY_TOP,
+  RALLY_WAYS,
+  TAPE_COLORS,
+  rallyCategory,
+} from "./rally_kinds.js";
+import { ICONS, SIGN_ART, isOn, shown } from "./view.js";
+import { variants } from "./variants.js";
+import { edgeEdit } from "./edges.js";
+import { terrain, toolIcon } from "./terrain.js";
+import { GROUP_KIND, groupCount, groupTurn } from "./rally_groups.js";
+import { planting } from "./planting.js";
+import { boxOn } from "./boxes.js";
 
-const rally = {
+export const rally = {
   label: null, // the stage whose rally day `data` is
   data: null, // rally_view(): {config, groups, placed, objects, notes, drives, drive_groups, drive, shared, others}
   layer: L.layerGroup(), // in terrain.layer: redrawn with it
@@ -34,8 +60,6 @@ rally.on = () => !!(rally.data && rally.data.config && rally.data.config.enabled
 rally.ownKinds = () => (rally.data && rally.data.drive_groups ? rally.data.drive_groups.flatMap((g) => rally.data.groups[g]) : []);
 // a variant's own shown: what every drive shares is not changed then (only with the full stage chosen)
 rally.shared = (kind) => !!rally.drive && !rally.ownKinds().includes(kind);
-// the variant whose own items are shown ("": the full stage): the one picked in the list under the stage
-Object.defineProperty(rally, "drive", { get: () => variants.name() || "" });
 // the variant shown, as Route has it (its line and points), or null
 rally.driveShown = () => (rally.drive && rally.label === (state.stage || {}).label ? variants.chosen() : null);
 
@@ -55,18 +79,6 @@ rally.load = async function (o) {
   rally.data = d;
   rally.show(o);
 };
-// another picked in the list under the stage (or the list read again: its road may have moved there)
-variants.onChange(({ picked }) => {
-  const o = state.stage;
-  if (!o || rally.label !== o.label || !onTerrainStep()) return;
-  if (picked && !rally.quiet) {
-    terrain.cancelAdd(true);
-    rally.closeCard();
-    rally.hl = null;
-    return rally.load(o);
-  }
-  if (rally.here()) rally.redrawAll();
-});
 rally.show = function (o) {
   if (state.stage !== o || !onTerrainStep()) return;
   rally.render();
@@ -279,22 +291,12 @@ rally.render = function () {
   $("rally-marshals").checked = !!d.config.marshals;
   $("rally-marshals").disabled = variant;
 };
-// put in by the builder at the install, not in the Stage IR: a change shows in 8 · Install as to install again
-$("rally-marshals").onchange = (e) =>
-  rally.set({ marshals: e.target.checked }, t(e.target.checked ? "props.did.marshals" : "props.did.noMarshals"));
-$("rally-on").onchange = (e) => rally.set({ enabled: e.target.checked }, t(e.target.checked ? "props.did.on" : "props.did.off"));
-$("rally-public").oninput = (e) => ($("rally-public-v").textContent = +e.target.value || t("props.none"));
 // the spectators' number and places: those on the map are placed again; none there, it is for the next By rules
 rally.public = (change, what) =>
   !rally.data.waits && rally.data.objects.some((o) => o.kind === "spectator") ? rally.place(["spectator"], what, change) : rally.set(change, what);
-$("rally-public").onchange = (e) => {
-  e.target.blur();
-  rally.public({ max_spectators: +e.target.value }, +e.target.value ? t("props.did.spectators", { count: +e.target.value }) : t("props.did.noSpectators"));
-};
-$("rally-shuffle").onclick = () => rally.public({ seed: (rally.data.config.seed + 1) % 1000000 }, t("props.did.shuffled"));
 
 // --- the map ---
-const metresPerPixel = () => (156543.034 * Math.cos((map.getCenter().lat * Math.PI) / 180)) / 2 ** map.getZoom();
+export const metresPerPixel = () => (156543.034 * Math.cos((map.getCenter().lat * Math.PI) / 180)) / 2 ** map.getZoom();
 const RALLY_FAR = 16; // below this zoom they are dots
 const RALLY_REACH = 190; // m from the road: the build leaves out what is more than 200 m away
 const RALLY_BADGE = 20; // px: a badge's size; one bigger than this on the map is drawn at its size instead
@@ -414,7 +416,7 @@ rally.drawPoint = function (o, i) {
   });
   if (rally.hl === i && !o.group) rally.drawHandle(o, i, mk);
 };
-const rallyDot = (at, cls, title) =>
+export const rallyDot = (at, cls, title) =>
   L.marker(at, { draggable: true, zIndexOffset: 900, title, icon: L.divIcon({ className: `rally-turn ${cls}`, html: "<span></span>", iconSize: [14, 14] }) });
 // the handle that turns the one picked, in front of it
 rally.drawHandle = function (o, i, mk) {
@@ -509,7 +511,6 @@ const RallyCard = L.Control.extend({
     return rally.box;
   },
 });
-new RallyCard().addTo(map);
 rally.closeCard = function () {
   if (!rally.toolHasCard()) rally.box.hidden = true; // a tool's stays with it (an undo)
   rally.unpick();
@@ -654,9 +655,6 @@ rally.unpick = function () {
   rally.hl = null;
   if (rally.here()) rally.draw();
 };
-map.on("click", () => !rally.adding && !planting.adding && rally.closeCard()); // beside everything: nothing picked
-map.on("zoomend", () => rally.here() && rally.draw());
-map.on("moveend", () => rally.here() && rally.drawn && !rally.drawn.contains(map.getBounds()) && rally.draw());
 
 // whether an item stands by the road of the variant shown (the full stage: every one does): its place, a line's middle
 rally.onRoad = function (o) {
@@ -899,48 +897,6 @@ const WHEEL_TURN = 15; // degrees
 const WHEEL_FINE = 5; // degrees, with Ctrl
 const WHEEL_STEP = 50; // px
 let wheeled = { sum: 0, at: 0 };
-map.getContainer().addEventListener(
-  "wheel",
-  (e) => {
-    if (!e.shiftKey || e.altKey || e.metaKey || state.stepNo !== STEP.props || !rally.here()) return;
-    if (e.target.closest(".leaflet-control")) return;
-    const next = rally.placing();
-    if (!next && rally.hl === null) return;
-    e.preventDefault();
-    e.stopImmediatePropagation(); // no zoom
-    const by = (e.deltaY || e.deltaX) * (e.deltaMode ? 33 : 1);
-    if (e.timeStamp - wheeled.at > 300 || by * wheeled.sum < 0) wheeled.sum = 0;
-    wheeled = { sum: wheeled.sum + by, at: e.timeStamp };
-    if (Math.abs(wheeled.sum) < WHEEL_STEP) return;
-    const turn = (e.ctrlKey ? WHEEL_FINE : WHEEL_TURN) * Math.sign(wheeled.sum);
-    wheeled.sum = 0;
-    if (next) rally.turnNext(turn);
-    else rally.nudge(turn);
-  },
-  { capture: true, passive: false } // before Leaflet's zoom
-);
-addEventListener("keydown", (e) => {
-  if (state.stepNo !== STEP.props) return;
-  const field = e.target.closest && e.target.closest("input, textarea, select");
-  // in the card's own fields Q, E, Ctrl+D and Esc work on (no letters go there)
-  if (field && !(rally.box.contains(field) && ["KeyQ", "KeyE", "KeyD", "Escape"].includes(e.code))) return;
-  if (e.key === "Enter" && rally.adding) rally.finishLine();
-  if (e.key === "Delete" && rally.hl !== null) rally.remove(rally.hl);
-  if (e.key === "Escape" && !rally.adding && !rally.box.hidden) rally.closeCard();
-  if (e.code === "KeyD" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
-    e.preventDefault(); // not the browser's bookmark, with the page in one
-    if (!e.repeat) rally.duplicate();
-    return;
-  }
-  if (e.ctrlKey || e.altKey || e.metaKey) return;
-  const next = rally.placing();
-  if ((e.code === "KeyQ" || e.code === "KeyE") && (next || rally.hl !== null)) {
-    e.preventDefault();
-    const by = (e.code === "KeyQ" ? -1 : 1) * (e.shiftKey ? WHEEL_TURN : 1);
-    if (next) rally.turnNext(by);
-    else rally.nudge(by);
-  }
-});
 // Q and E turn the one picked 1° left and right (with Shift 15°; held, on), Shift and the wheel 15°, with Ctrl 5°: shown at once, made
 // one change (one undo) once they rest, or before anything else is done (rally.settle)
 rally.nudge = function (by) {
@@ -976,12 +932,85 @@ rally.settle = function () {
   // else it went, or another stage or variant is there (its list is not the one turned: variants.pick settles before)
   if (rally.hl === n.i && state.stage && state.stage.label === rally.label && rally.drive === n.drive) n.make();
 };
-// the language changed (Settings): the panel, the map's tooltips and the card of the one picked drawn again in it
-onLanguage(() => {
-  const o = state.stage;
-  if (!o || !rally.data || rally.label !== o.label) return;
-  rally.show(o);
-  const picked = rally.hl !== null && rally.data.objects[rally.hl];
-  if (picked && !rally.box.hidden) rally.card(rally.hl);
-  if (rally.placing()) rally.toolCard();
-});
+
+export function init() {
+  // the variant whose own items are shown ("": the full stage): the one picked in the list under the stage
+  Object.defineProperty(rally, "drive", { get: () => variants.name() || "" });
+  // another picked in the list under the stage (or the list read again: its road may have moved there)
+  variants.onChange(({ picked }) => {
+    const o = state.stage;
+    if (!o || rally.label !== o.label || !onTerrainStep()) return;
+    if (picked && !rally.quiet) {
+      terrain.cancelAdd(true);
+      rally.closeCard();
+      rally.hl = null;
+      return rally.load(o);
+    }
+    if (rally.here()) rally.redrawAll();
+  });
+  // put in by the builder at the install, not in the Stage IR: a change shows in 8 · Install as to install again
+  $("rally-marshals").onchange = (e) =>
+    rally.set({ marshals: e.target.checked }, t(e.target.checked ? "props.did.marshals" : "props.did.noMarshals"));
+  $("rally-on").onchange = (e) => rally.set({ enabled: e.target.checked }, t(e.target.checked ? "props.did.on" : "props.did.off"));
+  $("rally-public").oninput = (e) => ($("rally-public-v").textContent = +e.target.value || t("props.none"));
+  $("rally-public").onchange = (e) => {
+    e.target.blur();
+    rally.public({ max_spectators: +e.target.value }, +e.target.value ? t("props.did.spectators", { count: +e.target.value }) : t("props.did.noSpectators"));
+  };
+  $("rally-shuffle").onclick = () => rally.public({ seed: (rally.data.config.seed + 1) % 1000000 }, t("props.did.shuffled"));
+  new RallyCard().addTo(map);
+  map.on("click", () => !rally.adding && !planting.adding && rally.closeCard()); // beside everything: nothing picked
+  map.on("zoomend", () => rally.here() && rally.draw());
+  map.on("moveend", () => rally.here() && rally.drawn && !rally.drawn.contains(map.getBounds()) && rally.draw());
+  map.getContainer().addEventListener(
+    "wheel",
+    (e) => {
+      if (!e.shiftKey || e.altKey || e.metaKey || state.stepNo !== STEP.props || !rally.here()) return;
+      if (e.target.closest(".leaflet-control")) return;
+      const next = rally.placing();
+      if (!next && rally.hl === null) return;
+      e.preventDefault();
+      e.stopImmediatePropagation(); // no zoom
+      const by = (e.deltaY || e.deltaX) * (e.deltaMode ? 33 : 1);
+      if (e.timeStamp - wheeled.at > 300 || by * wheeled.sum < 0) wheeled.sum = 0;
+      wheeled = { sum: wheeled.sum + by, at: e.timeStamp };
+      if (Math.abs(wheeled.sum) < WHEEL_STEP) return;
+      const turn = (e.ctrlKey ? WHEEL_FINE : WHEEL_TURN) * Math.sign(wheeled.sum);
+      wheeled.sum = 0;
+      if (next) rally.turnNext(turn);
+      else rally.nudge(turn);
+    },
+    { capture: true, passive: false } // before Leaflet's zoom
+  );
+  addEventListener("keydown", (e) => {
+    if (state.stepNo !== STEP.props) return;
+    const field = e.target.closest && e.target.closest("input, textarea, select");
+    // in the card's own fields Q, E, Ctrl+D and Esc work on (no letters go there)
+    if (field && !(rally.box.contains(field) && ["KeyQ", "KeyE", "KeyD", "Escape"].includes(e.code))) return;
+    if (e.key === "Enter" && rally.adding) rally.finishLine();
+    if (e.key === "Delete" && rally.hl !== null) rally.remove(rally.hl);
+    if (e.key === "Escape" && !rally.adding && !rally.box.hidden) rally.closeCard();
+    if (e.code === "KeyD" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+      e.preventDefault(); // not the browser's bookmark, with the page in one
+      if (!e.repeat) rally.duplicate();
+      return;
+    }
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const next = rally.placing();
+    if ((e.code === "KeyQ" || e.code === "KeyE") && (next || rally.hl !== null)) {
+      e.preventDefault();
+      const by = (e.code === "KeyQ" ? -1 : 1) * (e.shiftKey ? WHEEL_TURN : 1);
+      if (next) rally.turnNext(by);
+      else rally.nudge(by);
+    }
+  });
+  // the language changed (Settings): the panel, the map's tooltips and the card of the one picked drawn again in it
+  onLanguage(() => {
+    const o = state.stage;
+    if (!o || !rally.data || rally.label !== o.label) return;
+    rally.show(o);
+    const picked = rally.hl !== null && rally.data.objects[rally.hl];
+    if (picked && !rally.box.hidden) rally.card(rally.hl);
+    if (rally.placing()) rally.toolCard();
+  });
+}

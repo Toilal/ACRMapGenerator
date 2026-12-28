@@ -1,4 +1,11 @@
-"use strict";
+import L from "leaflet";
+import { t } from "./i18n.js";
+import { lineLayer, map, reportError, state } from "./app.js";
+import { api, pollLog, setStatus } from "./helpers.js";
+import { ll } from "./view.js";
+import { commitLineEdit, drawLineHandles, drawing, lineHint, sameLine } from "./line.js";
+import { metres } from "./build.js";
+
 // --- the route's points: those a line follows the roads through. Drag one and only the legs either side of it are
 // made again; grab the line anywhere and drag: a new point there. The points beside the changed one stay, and so does
 // the rest of the line, as it was drawn or refined. Used while a stage is drawn (line.js: drawing) and on a stage
@@ -7,7 +14,7 @@
 // (none for the first)
 
 // the whole line through the points
-function lineThrough(pts) {
+export function lineThrough(pts) {
   const out = [];
   for (const { p, leg } of pts) {
     for (const c of leg.length ? leg : [p]) {
@@ -40,7 +47,7 @@ function splitLeg(leg, at) {
 // the points after a change at i, the legs beside it along the roads (or straight): `to`, where the point i goes
 // (null: it is taken out); insert: a new point before i, pulled out of the line at `insert` ([lon, lat]). A leg that
 // went the long way round keeps its detour when its point moves; taking the point out lets go of it. -> {pts, onRoads}
-async function changePoint(pts, i, to, { insert = null, follow = true } = {}) {
+export async function changePoint(pts, i, to, { insert = null, follow = true } = {}) {
   const before = pts[i - 1],
     after = pts[insert ? i : i + 1];
   const given = [before && before.p, to, after && after.p].filter(Boolean);
@@ -58,7 +65,7 @@ async function changePoint(pts, i, to, { insert = null, follow = true } = {}) {
 }
 
 // the points on the map, to drag (one set at a time: the line drawn, or the selected stage's)
-const pointPins = {
+export const pointPins = {
   opts: null,
   lines: [], // a line per leg, at its point's index
   grab: null, // the point under the mouse on the line, to drag a new one out of it
@@ -157,7 +164,6 @@ const pointPins = {
     this.grab.on("contextmenu", (ev) => (L.DomEvent.preventDefault(ev.originalEvent), context && context()));
   },
 };
-map.getContainer().addEventListener("mousemove", (e) => pointPins.hover(e));
 
 // --- the points of a stage there already (P in Route) ---
 // The line is what is saved, all of it: the points are only where a change of it starts and ends, and the roads are
@@ -167,7 +173,7 @@ map.getContainer().addEventListener("mousemove", (e) => pointPins.hover(e));
 // made. Deleting points joins their legs.
 const WAY_GAP_M = 500;
 const ON_LINE_M = 1; // a point this close to the line is still on it
-const routePoints = {
+export const routePoints = {
   known: {}, // stage label -> [{line, pts}], the last ones: undo and redo find the points of the line they go back to
   busy: false,
   // the roads around the whole stage, so that the first point dropped does not wait for them
@@ -261,3 +267,7 @@ const routePoints = {
     else setStatus(follow && !r.onRoads ? t("route.points.noRoad") : lineHint());
   },
 };
+
+export function init() {
+  map.getContainer().addEventListener("mousemove", (e) => pointPins.hover(e));
+}

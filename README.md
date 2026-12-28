@@ -168,10 +168,12 @@ This project is developed with the help of AI coding assistants. Every change is
 
 ### Run from source
 
-Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 and the dependencies on first run). The app runs on
+Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 and the dependencies on first run) and, for the app,
+[Node](https://nodejs.org) 26, which builds its page: once, and again after an update. The app runs on
 Windows and Linux; on Linux, `--extra gui` brings Qt WebEngine and Piper for the co-driver's voice in Drive.
 
 ```
+(cd frontend && npm ci && npm run build)                 # the app's page
 uv run --extra gui acr-map-generator-gui [project]       # the app
 uv run acr-map-generator import-route --all rally.kml   # or the command line: stage files from a KML/KMZ/GPX/GeoJSON route
 uv run acr-map-generator list                            # all stages, by id: <location>_<stage>, e.g. rally_ss1

@@ -3,9 +3,14 @@
 // shape around one centre, made smaller by one zoom, as the builder's MenuArt.Placed. The crops are drawn as frames
 // over the image: drag to move them, the slider to zoom, or the wheel once the image is clicked (a page scrolled past it
 // is not caught). Small previews show each slot as the game will.
-"use strict";
+import { t } from "./i18n.js";
+import { $, reportError, state } from "./app.js";
+import { api, el, setStatus, updateSave } from "./helpers.js";
+import { saveFile } from "./marks.js";
+import { logo, rasterSvg } from "./logo.js";
+import { menuTemplate, menuView } from "./menu.js";
 
-const pictures = {
+export const pictures = {
   got: {}, // "<kind>:<key>" -> menu_picture() (image, origin, placement, slots)
   loading: {}, // "<kind>:<key>" -> true while asked
   timers: {},

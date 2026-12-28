@@ -1,4 +1,4 @@
-"""The app's text in more than English (#234): gui/web/locales/<lang>/<part>.json (i18next's JSON v4, flat keys), the page's
+"""The app's text in more than English (#234): frontend/public/locales/<lang>/<part>.json (i18next's JSON v4, flat keys), the page's
 marked text (data-i18n, data-i18n-html, data-i18n-title, data-i18n-placeholder) and the language setting."""
 
 import html
@@ -9,8 +9,9 @@ from pathlib import Path
 
 import pytest
 
-WEB = Path(__file__).resolve().parents[1] / "src" / "acr_map_generator" / "gui" / "web"
-LOCALES = WEB / "locales"
+WEB = Path(__file__).resolve().parents[1] / "frontend"
+SRC = WEB / "src"
+LOCALES = WEB / "public" / "locales"
 
 # each language's plural forms (CLDR), as i18next names its keys (key_one, key_other, ...): a language added needs its
 # row here, so its plurals are checked
@@ -24,7 +25,7 @@ TERMS = (
 
 def _parts() -> list[str]:
     """i18n.js's LOCALE_PARTS: the files of each language's folder."""
-    js = (WEB / "i18n.js").read_text(encoding="utf-8")
+    js = (SRC / "i18n.js").read_text(encoding="utf-8")
     return re.findall(r'"(\w+)"', re.search(r"const LOCALE_PARTS = \[([^\]]*)\]", js)[1])
 
 
@@ -192,7 +193,7 @@ def test_no_script_writes_over_marked_text():
     marked = set(re.findall(r'<\w+ [^>]*?id="([^"]+)"[^>]*? data-i18n(?:-html)?="', page))
     titled = set(re.findall(r'<\w+ [^>]*?id="([^"]+)"[^>]*? data-i18n-title="', page))
     assert marked
-    for js in WEB.glob("*.js"):
+    for js in SRC.glob("*.js"):
         text = js.read_text(encoding="utf-8")
         for i in marked:
             assert not re.search(rf'\$\("{re.escape(i)}"\)\.(textContent|innerHTML|innerText)\s*=', text), (
@@ -206,6 +207,8 @@ def test_no_script_writes_over_marked_text():
 def test_the_language_setting(monkeypatch):
     from acr_map_generator.gui import api as api_mod
 
+    monkeypatch.setattr(api_mod, "LOCALES", LOCALES)
+
     a = api_mod.Api()
     assert a.info()["language"] == "en"  # none chosen
     assert set(api_mod.languages()) >= {"en", "ko"}
@@ -218,7 +221,7 @@ def test_the_language_setting(monkeypatch):
 @pytest.mark.parametrize("code", ["en", "es", "ko"])
 def test_i18n_js_knows_each_language_file(code):
     """Settings lists the languages from i18n.js's LANGUAGES: each file there, each there a file."""
-    js = (WEB / "i18n.js").read_text(encoding="utf-8")
+    js = (SRC / "i18n.js").read_text(encoding="utf-8")
     listed = set(re.findall(r"(\w+): \"[^\"]+\"", re.search(r"const LANGUAGES = {([^}]*)}", js)[1]))
     assert listed == set(_codes())
     assert code in listed

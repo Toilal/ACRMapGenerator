@@ -1,7 +1,23 @@
-"use strict";
+import L from "leaflet";
+import { onLanguage, t } from "./i18n.js";
+import { $, STEP, layers, lineLayer, map, onTerrainStep, reportError, state } from "./app.js";
+import { api, el, pollLog, setStatus, updateSave } from "./helpers.js";
+import { fmtM, measure } from "./map_tools.js";
+import { abbrev, isOn, ll, looksOf, roadLookSelect, routeOn, setRoute, shown, surfaceLabel, updateTools, view } from "./view.js";
+import { buildTree, matchAll } from "./project.js";
+import { drawOverview, showAll } from "./fetch.js";
+import { loadPreview, selectStage } from "./stage.js";
+import { editMarks, markName, pushUndo, refreshOutline, snapToRoute, toggleEdit } from "./marks.js";
+import { changePoint, lineThrough, pointPins, routePoints } from "./points.js";
+import { variants } from "./variants.js";
+import { setStep } from "./steps.js";
+import { start } from "./start.js";
+import { edgeEdit } from "./edges.js";
+import { KEEP_M, editVertices, lineOf, metres } from "./build.js";
+
 // --- the drawn line: points to drag, faint middle points to drag in a new one, right-click to delete ---
 // points: the route's points instead (P: points.js), the line followed along the roads from one to the next
-function toggleLine(on, points = false) {
+export function toggleLine(on, points = false) {
   const want = on === undefined ? !(state.lineEdit && state.linePoints === points) : on;
   if (want && !state.stage) {
     start.stageFirst("route.line.selectFirst");
@@ -23,7 +39,7 @@ function toggleLine(on, points = false) {
   setStatus(want ? lineHint() : "");
   if (state.linePoints && drawing.follow) routePoints.roads(state.stage);
 }
-const lineHint = () =>
+export const lineHint = () =>
   t(state.linePoints ? "route.points.editing" : "route.line.editing", { stage: shown(state.stage), how: t(drawing.follow ? "route.line.alongRoads" : "route.line.straight"), max: fmtM(EXTEND_MAX_M) });
 
 // the line's vertices as Build shows them (build.js): few where it is straight, more in bends; moved ones are joined
@@ -31,7 +47,7 @@ const lineHint = () =>
 // stay while the line is what they made (as in Build); the line changed otherwise (undo, extended, rounded, another
 // stage), they are taken from it again.
 const lineVerts = { label: null, base: null, verts: null, line: null };
-const sameLine = (a, b) => a && b && a.length === b.length && a.every((p, i) => Math.abs(p[0] - b[i][0]) < 2e-7 && Math.abs(p[1] - b[i][1]) < 2e-7);
+export const sameLine = (a, b) => a && b && a.length === b.length && a.every((p, i) => Math.abs(p[0] - b[i][0]) < 2e-7 && Math.abs(p[1] - b[i][1]) < 2e-7);
 // whether the line at its point i is a curve as a refined line is kept (#219): a double-click or a drag makes a curve,
 // written as points ~2 m apart with those within KEEP_M of it dropped, so a point there turns about 8 KEEP_M / its
 // spacing (radians) and no more; a line as drawn or imported turns at its points far more for their spacing. Saved
@@ -44,7 +60,7 @@ function curveAt(line, i) {
   const turn = Math.abs(((Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
   return turn <= (1.5 * 8 * KEEP_M) / Math.max(s, 0.5) + Math.PI / 180;
 }
-function drawLineHandles() {
+export function drawLineHandles() {
   if (!drawing.on) pointPins.clear();
   lineLayer.clearLayers();
   const o = state.stage;
@@ -132,7 +148,7 @@ function drawLineHandles() {
   }
 }
 
-async function commitLineEdit(change) {
+export async function commitLineEdit(change) {
   const o = state.stage;
   const before = o.trace.map((c) => [...c]);
   const coords = before.map((c) => [...c]);
@@ -141,7 +157,7 @@ async function commitLineEdit(change) {
   await commitLine(o, coords);
 }
 
-async function commitLine(o, coords) {
+export async function commitLine(o, coords) {
   try {
     await api("set_line", o.label, coords);
     await refreshOutline(o);
@@ -156,13 +172,13 @@ async function commitLine(o, coords) {
 }
 
 // adding: a click on the map while editing opens a small menu at that point (snapped to the route)
-const TIMING_WORDS = [["start", ""], ["split", "1·2"], ["finish", ""], ["stop", ""]]; // and the text in its badge
+export const TIMING_WORDS = [["start", ""], ["split", "1·2"], ["finish", ""], ["stop", ""]]; // and the text in its badge
 // the surfaces with their own button in the placemark menu (the others are in its list)
 const QUICK_SURFACES = ["TarmacSmooth", "GravelHard", "GravelFine", "Concrete"];
 
 // the placemark menu: timing badges, the main surfaces, the others in a list; for an existing placemark also
 // "delete". Used to add a placemark (a click on the map) and to change one (a click on it).
-function markMenu(at, title, pick, { current = null, look = null, onDelete = null } = {}) {
+export function markMenu(at, title, pick, { current = null, look = null, onDelete = null } = {}) {
   const box = el("div", { className: "add-menu" });
   const choose = (word) => {
     map.closePopup();
@@ -214,26 +230,11 @@ function markMenu(at, title, pick, { current = null, look = null, onDelete = nul
   L.popup({ closeButton: true, autoPan: true }).setLatLng(at).setContent(box).openOn(map);
 }
 
-map.on("click", (e) => {
-  if (!state.edit || measure.on || drawing.on) return;
-  const at = snapToRoute(e.latlng, 30);
-  // with a variant open, its start, finish, stop or a split (#529); a surface is the stage's, every variant's
-  markMenu(at, at === e.latlng ? t("route.menu.addHere") : t("route.menu.addOnRoute"), (word) =>
-    variants.shown() && TIMING_WORDS.some(([w]) => w === word) ? variants.setPoint(word, at) : editMarks((ms) => ms.push({ name: markName(word), lat: at.lat, lon: at.lng }))
-  );
-});
-
-document.addEventListener("contextmenu", (e) => {
-  if (state.info && state.info.debug) return;
-  if (e.target instanceof Element && e.target.closest("pre, input, select, textarea")) return;
-  e.preventDefault();
-});
-
 // --- drawing a new stage: click points; legs between them follow the roads (F: straight), Enter / double-click
 // to finish, Backspace to take back the last leg, Esc to cancel. The points and the line can be dragged meanwhile
 // (points.js), Ctrl+Z takes back the last change ---
-const drawLayer = L.layerGroup().addTo(map);
-const drawing = {
+const drawLayer = L.layerGroup();
+export const drawing = {
   on: false,
   name: "",
   pts: [], // the points so far, each with its leg (points.js), for the clicks that have come back
@@ -448,30 +449,6 @@ const drawing = {
     }
   },
 };
-// a dashed line from the last point to the mouse while drawing
-map.on("mousemove", (e) => {
-  if (!drawing.on) return;
-  const last = drawing.queue.length ? ll(drawing.queue.at(-1).p) : drawing.pts.length ? ll(drawing.pts.at(-1).p) : null;
-  if (!last || pointPins.dragging) {
-    if (drawing.rubber) map.removeLayer(drawing.rubber), (drawing.rubber = null);
-    return;
-  }
-  if (!drawing.rubber) {
-    drawing.rubber = L.polyline([last, e.latlng], { pane: "lineEdit", color: view.colour, weight: 2, dashArray: "2 6", interactive: false }).addTo(map);
-    drawing.rubber.bindTooltip("", { sticky: true, className: "measure-label" });
-  }
-  drawing.rubber.setLatLngs([last, e.latlng]);
-  const { done, pending } = drawing.lengthKm();
-  const total = done + pending + map.distance(last, e.latlng) / 1000;
-  drawing.rubber.setTooltipContent(`~${total.toFixed(2)} km`).openTooltip(e.latlng);
-});
-map.on("click", (e) => drawing.on && drawing.add(e.latlng));
-// another language (Settings) while a stage is drawn: its row in the tree and its hint, in it
-onLanguage(() => {
-  if (!drawing.on) return;
-  drawing.draw();
-  drawing.hint();
-});
 
 // extending a stage's line: while its line is edited, its start or end chosen (a click on it), a Shift+click on the map
 // adds a leg from that end to there. Both asked for: a plain click (to pan, or to let go of something) added
@@ -481,64 +458,13 @@ onLanguage(() => {
 const EXTEND_MAX_M = 1000;
 let extending = false;
 let extendFrom = null; // "start" or "end": the end of the line chosen to extend from (a click on it)
-map.on("click", async (e) => {
-  if (!state.lineEdit || state.linePoints || drawing.on || measure.on || extending || !state.stage) return;
-  const o = state.stage;
-  // a click right by the line was meant for it (a handle), not for extending
-  const at = map.latLngToContainerPoint(e.latlng);
-  if (o.trace.some((c) => map.latLngToContainerPoint(ll(c)).distanceTo(at) < 30)) return;
-  if (!extendFrom || !e.originalEvent.shiftKey) {
-    setStatus(
-      extendFrom
-        ? t(`route.line.shiftClick_${extendFrom}`, { stage: shown(o) })
-        : t("route.line.howToExtend", { stage: shown(o) })
-    );
-    return;
-  }
-  const first = o.trace[0],
-    last = o.trace[o.trace.length - 1];
-  const atEnd = extendFrom === "end";
-  const p = [e.latlng.lng, e.latlng.lat];
-  const tooFar = (m) => setStatus(t(atEnd ? "route.line.tooFar_end" : "route.line.tooFar_start", { far: fmtM(m), max: fmtM(EXTEND_MAX_M) }));
-  const straight = map.distance(e.latlng, ll(atEnd ? last : first));
-  if (straight > EXTEND_MAX_M) return tooFar(straight);
-  extending = true;
-  setStatus(t(atEnd ? "route.line.extending_end" : "route.line.extending_start", { stage: shown(o) }));
-  try {
-    const r = atEnd ? await api("draw_leg", last, p, drawing.follow) : await api("draw_leg", p, first, drawing.follow);
-    const leg = r.coords;
-    const along = leg.slice(1).reduce((s, q, i) => s + map.distance(ll(leg[i]), ll(q)), 0);
-    if (along > EXTEND_MAX_M) return tooFar(along); // the roads go round: longer than the click looks
-    await commitLineEdit((c) => {
-      if (atEnd) c.push(...leg.filter((q, i) => !(i === 0 && q[0] === last[0] && q[1] === last[1])));
-      else c.unshift(...leg.filter((q, i) => !(i === leg.length - 1 && q[0] === first[0] && q[1] === first[1])));
-    });
-    toggleLine(true); // the hint again
-    if (drawing.follow && !r.on_roads) setStatus(t("route.line.noRoad"));
-  } catch (err) {
-    reportError(err.message);
-  } finally {
-    extending = false;
-    pollLog(false);
-  }
-});
-map.on("contextmenu", (e) => {
-  if (!drawing.on) return;
-  L.DomEvent.preventDefault(e.originalEvent);
-  drawing.undo(); // right-click: take back the last point
-});
-map.on("dblclick", (e) => {
-  if (!drawing.on) return;
-  L.DomEvent.stop(e);
-  setTimeout(() => drawing.finish(), 0); // after the click of the double-click is in
-});
 
 function nextStageName() {
   const nums = state.outlines.map((o) => parseInt((shown(o).match(/^SS(\d+)/i) || [])[1] || "0", 10));
   return `SS${Math.max(0, ...nums) + 1} `;
 }
 
-function newStage() {
+export function newStage() {
   if (!state.file) return start.stageFirst();
   if (drawing.on) return;
   const name = (prompt(t("route.new.code"), nextStageName().trim()) || "").trim();
@@ -558,7 +484,7 @@ function newStage() {
 }
 
 // the stages again after one was added or removed; `select`: the label to select
-async function reloadStages(select) {
+export async function reloadStages(select) {
   state.outlines = (await api("outlines")).stages;
   for (const o of state.outlines) state.visible.add(o.label);
   buildTree();
@@ -567,4 +493,96 @@ async function reloadStages(select) {
   if (o) await selectStage(o);
   else showAll();
   matchAll();
+}
+
+export function init() {
+  map.on("click", (e) => {
+    if (!state.edit || measure.on || drawing.on) return;
+    const at = snapToRoute(e.latlng, 30);
+    // with a variant open, its start, finish, stop or a split (#529); a surface is the stage's, every variant's
+    markMenu(at, at === e.latlng ? t("route.menu.addHere") : t("route.menu.addOnRoute"), (word) =>
+      variants.shown() && TIMING_WORDS.some(([w]) => w === word) ? variants.setPoint(word, at) : editMarks((ms) => ms.push({ name: markName(word), lat: at.lat, lon: at.lng }))
+    );
+  });
+  document.addEventListener("contextmenu", (e) => {
+    if (state.info && state.info.debug) return;
+    if (e.target instanceof Element && e.target.closest("pre, input, select, textarea")) return;
+    e.preventDefault();
+  });
+  drawLayer.addTo(map);
+  // a dashed line from the last point to the mouse while drawing
+  map.on("mousemove", (e) => {
+    if (!drawing.on) return;
+    const last = drawing.queue.length ? ll(drawing.queue.at(-1).p) : drawing.pts.length ? ll(drawing.pts.at(-1).p) : null;
+    if (!last || pointPins.dragging) {
+      if (drawing.rubber) map.removeLayer(drawing.rubber), (drawing.rubber = null);
+      return;
+    }
+    if (!drawing.rubber) {
+      drawing.rubber = L.polyline([last, e.latlng], { pane: "lineEdit", color: view.colour, weight: 2, dashArray: "2 6", interactive: false }).addTo(map);
+      drawing.rubber.bindTooltip("", { sticky: true, className: "measure-label" });
+    }
+    drawing.rubber.setLatLngs([last, e.latlng]);
+    const { done, pending } = drawing.lengthKm();
+    const total = done + pending + map.distance(last, e.latlng) / 1000;
+    drawing.rubber.setTooltipContent(`~${total.toFixed(2)} km`).openTooltip(e.latlng);
+  });
+  map.on("click", (e) => drawing.on && drawing.add(e.latlng));
+  // another language (Settings) while a stage is drawn: its row in the tree and its hint, in it
+  onLanguage(() => {
+    if (!drawing.on) return;
+    drawing.draw();
+    drawing.hint();
+  });
+  map.on("click", async (e) => {
+    if (!state.lineEdit || state.linePoints || drawing.on || measure.on || extending || !state.stage) return;
+    const o = state.stage;
+    // a click right by the line was meant for it (a handle), not for extending
+    const at = map.latLngToContainerPoint(e.latlng);
+    if (o.trace.some((c) => map.latLngToContainerPoint(ll(c)).distanceTo(at) < 30)) return;
+    if (!extendFrom || !e.originalEvent.shiftKey) {
+      setStatus(
+        extendFrom
+          ? t(`route.line.shiftClick_${extendFrom}`, { stage: shown(o) })
+          : t("route.line.howToExtend", { stage: shown(o) })
+      );
+      return;
+    }
+    const first = o.trace[0],
+      last = o.trace[o.trace.length - 1];
+    const atEnd = extendFrom === "end";
+    const p = [e.latlng.lng, e.latlng.lat];
+    const tooFar = (m) => setStatus(t(atEnd ? "route.line.tooFar_end" : "route.line.tooFar_start", { far: fmtM(m), max: fmtM(EXTEND_MAX_M) }));
+    const straight = map.distance(e.latlng, ll(atEnd ? last : first));
+    if (straight > EXTEND_MAX_M) return tooFar(straight);
+    extending = true;
+    setStatus(t(atEnd ? "route.line.extending_end" : "route.line.extending_start", { stage: shown(o) }));
+    try {
+      const r = atEnd ? await api("draw_leg", last, p, drawing.follow) : await api("draw_leg", p, first, drawing.follow);
+      const leg = r.coords;
+      const along = leg.slice(1).reduce((s, q, i) => s + map.distance(ll(leg[i]), ll(q)), 0);
+      if (along > EXTEND_MAX_M) return tooFar(along); // the roads go round: longer than the click looks
+      await commitLineEdit((c) => {
+        if (atEnd) c.push(...leg.filter((q, i) => !(i === 0 && q[0] === last[0] && q[1] === last[1])));
+        else c.unshift(...leg.filter((q, i) => !(i === leg.length - 1 && q[0] === first[0] && q[1] === first[1])));
+      });
+      toggleLine(true); // the hint again
+      if (drawing.follow && !r.on_roads) setStatus(t("route.line.noRoad"));
+    } catch (err) {
+      reportError(err.message);
+    } finally {
+      extending = false;
+      pollLog(false);
+    }
+  });
+  map.on("contextmenu", (e) => {
+    if (!drawing.on) return;
+    L.DomEvent.preventDefault(e.originalEvent);
+    drawing.undo(); // right-click: take back the last point
+  });
+  map.on("dblclick", (e) => {
+    if (!drawing.on) return;
+    L.DomEvent.stop(e);
+    setTimeout(() => drawing.finish(), 0); // after the click of the double-click is in
+  });
 }

@@ -1,7 +1,7 @@
 """Write src/acr_map_generator/core/markers/*.png: the icons of an exported KMZ (core/kml_edit.location_kml), as rally
 stage maps have them: a flag for the start (on green), a chequered flag for the finish and STOP (on red), and the splits'
 numbers (on white), each in a disc with a black ring. Drawn as SVG here and turned into PNG: Google My Maps and Google Earth take no SVG icons.
-The app's badges (gui/web/style.css .timing) are the same drawings.
+The app's badges (frontend/src/style.css .timing) are the same drawings.
 
     python scripts/make_markers.py      # needs rsvg-convert (librsvg)
 """

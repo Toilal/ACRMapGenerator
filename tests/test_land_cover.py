@@ -23,6 +23,7 @@ from acr_map_generator.process import landuse
 from acr_map_generator.sources.landuse import estonia_etak as etak
 
 PKG = Path(acr_map_generator.__file__).parent
+FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
 ESTONIA = Area("t", "t", 26.69, 58.14, 26.75, 58.19, "EPSG:3301", 1.0)
 LATVIA = Area("t", "t", 25.0, 57.0, 25.1, 57.1, "EPSG:32635", 1.0)
 
@@ -431,7 +432,7 @@ def test_no_step_where_no_map_serves(example_location, monkeypatch):
 
 
 def test_the_pages_list_of_fetch_steps_is_the_pipelines():
-    js = (PKG / "gui" / "web" / "build.js").read_text(encoding="utf-8")
+    js = (FRONTEND / "src" / "build.js").read_text(encoding="utf-8")
     listed = json.loads(re.search(r"const FETCH_STEPS = (\[[^\]]*\]);", js)[1])
     assert listed == list(pipeline.FETCH_STEPS)
 
@@ -444,7 +445,7 @@ def test_every_class_has_its_colour_and_its_words():
         {*gc.ORDER} - {land_cover.CLEAR}
     )
     for code in ("en", "ko"):
-        f = PKG / "gui" / "web" / "locales" / code / "map.json"
+        f = FRONTEND / "public" / "locales" / code / "map.json"
         words = json.loads(f.read_text(encoding="utf-8"))
         assert all(words.get(f"map.cover.{n}") for n in names), code
 

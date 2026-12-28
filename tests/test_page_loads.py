@@ -1,8 +1,8 @@
 """The GUI page loads without a script error, in a headless Chrome or Edge (skipped when there is none).
 
-The page is plain scripts sharing one global scope (web/app.js and the files after it). A function declared in a
-later file does not exist yet while an earlier one loads, so a call to it at the top of a file fails only in the
-app, at start. Loading the page here catches that, without pywebview: the code that waits for it does not run.
+The page is ES modules importing each other both ways (frontend/src/main.js): one that uses another as it loads, before
+that one is ready, fails only in the app, at start. Loading the built page here catches that, without pywebview: the
+code that waits for it does not run.
 """
 
 import functools
@@ -51,7 +51,7 @@ class _Page(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):  # noqa: N802 - http.server's name
         if self.path.split("?")[0] in ("/", "/index.html"):
             text = (WEB / "index.html").read_text(encoding="utf-8")
-            i = text.index("<script src=")
+            i = text.index("<script")
             body = (text[:i] + COLLECT + text[i:]).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -66,6 +66,8 @@ class _Page(http.server.SimpleHTTPRequestHandler):
 
 
 def test_the_page_loads_without_a_script_error(tmp_path):
+    if not (WEB / "index.html").is_file():
+        pytest.skip("the page is not built (npm run build in frontend/)")
     browser = _browser()
     if browser is None:
         pytest.skip("no Chrome or Edge to load the page in")

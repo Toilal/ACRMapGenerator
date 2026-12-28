@@ -1,11 +1,14 @@
 // The welcome card: once after the app is installed or updated (Api.welcome), a thank-you, how to credit a stage that
 // is shown or published, and a word on supporting the app. It can be closed after a 5 second countdown (the button
 // and Esc wait), then it is not shown again until the next version (Api.welcome_seen).
-"use strict";
-const WELCOME_WAIT = 5; // s before it can be closed
-let welcomeClosed = Promise.resolve(); // a question asked as the app starts waits for the card (askRestore, #542)
+import { t } from "./i18n.js";
+import { $ } from "./app.js";
+import { api } from "./helpers.js";
 
-async function showWelcome(openUrl) {
+const WELCOME_WAIT = 5; // s before it can be closed
+export let welcomeClosed = Promise.resolve(); // a question asked as the app starts waits for the card (askRestore, #542)
+
+export async function showWelcome(openUrl) {
   let closed;
   welcomeClosed = new Promise((done) => (closed = done)); // set before the first await: the project opens meanwhile
   let w;

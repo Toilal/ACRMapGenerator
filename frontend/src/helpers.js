@@ -1,10 +1,18 @@
-"use strict";
+import i18next from "i18next";
+import { bridge } from "./api/bridge";
+import { onLanguage, t } from "./i18n.js";
+import { $, map, state } from "./app.js";
+import { ll, shown } from "./view.js";
+import { anyEdits } from "./fetch.js";
+import { note3d } from "./build.js";
+import { boxes } from "./boxes.js";
+
 // --- helpers ---
 // every call to Python shows in the status bar: a spinner while any is running, and the latest log line
 const QUIET_CALLS = new Set(["log", "page_error", "site_files"]); // the last: asked every 2 s while its window is open
 let busyCount = 0,
   busyTimer = null;
-function setBusy(delta) {
+export function setBusy(delta) {
   busyCount = Math.max(0, busyCount + delta);
   $("spinner").hidden = busyCount === 0;
   if (busyCount > 0 && !busyTimer) busyTimer = setInterval(pullLog, 400);
@@ -14,9 +22,9 @@ function setBusy(delta) {
     pullLog().then(() => ($("status-detail").textContent = ""));
   }
 }
-async function pullLog() {
+export async function pullLog() {
   try {
-    const r = await window.pywebview.api.log();
+    const r = await (await bridge).log();
     if (r && r.lines && r.lines.length) {
       $("log").textContent += r.lines.join("\n") + "\n";
       $("log").scrollTop = $("log").scrollHeight;
@@ -50,12 +58,11 @@ function showDownloads(list) {
     el("div", { className: "muted", textContent: t("map.download.help") })
   );
 }
-onLanguage(() => showDownloads(downloadsShown));
-async function api(name, ...args) {
+export async function api(name, ...args) {
   const quiet = QUIET_CALLS.has(name);
   if (!quiet) setBusy(+1);
   try {
-    const r = await window.pywebview.api[name](...args);
+    const r = await (await bridge)[name](...args);
     if (r && r.error) throw new Error(r.error);
     return r;
   } finally {
@@ -63,29 +70,29 @@ async function api(name, ...args) {
   }
 }
 // the project bar: the location, its stages, unsaved edits (Save is there in every step)
-function projectBar() {
+export function projectBar() {
   const f = state.file;
   const dirty = !!f && anyEdits();
   $("project-name").textContent = f ? t("map.bar.project", { name: f.location.name || f.location.id, count: state.outlines.length }) : "";
   $("unsaved").hidden = !dirty;
   $("save").classList.toggle("unsaved", dirty);
 }
-function updateSave() {
+export function updateSave() {
   $("save").disabled = !anyEdits();
   projectBar();
   note3d(); // an edit the 3D view does not show
 }
-function setStatus(text) {
+export function setStatus(text) {
   $("status").textContent = text || "";
 }
-function el(tag, props = {}, ...children) {
+export function el(tag, props = {}, ...children) {
   const e = Object.assign(document.createElement(tag), props);
   for (const c of children) if (c != null) e.append(c);
   return e;
 }
-const km = (v) => `${v.toFixed(2)} km`;
+export const km = (v) => `${v.toFixed(2)} km`;
 // text to the clipboard; the old way when the page may not use the clipboard API
-async function copyText(text) {
+export async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -104,7 +111,7 @@ async function copyVideoCredits(stageId, stage) {
   setStatus(t("credits.copied", { stage }));
 }
 // its button: 📋, its tooltip says where to paste it
-function videoCreditsButton(stageId, stage) {
+export function videoCreditsButton(stageId, stage) {
   const b = el("button", { textContent: t("credits.copy"), title: t("credits.copy.title") });
   b.onclick = (e) => {
     e.stopPropagation();
@@ -114,7 +121,7 @@ function videoCreditsButton(stageId, stage) {
 }
 // Markdown as the release notes write it, built as nodes (never as HTML): headings, "- " lists, paragraphs, and
 // **bold**, `code` and [links](https://...) inside them; a link opens in the system browser
-function markdownNodes(text) {
+export function markdownNodes(text) {
   const inline = (s) => {
     const out = [];
     const re = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
@@ -129,7 +136,7 @@ function markdownNodes(text) {
         const a = el("a", { href: "#", textContent: m[3], title: url });
         a.onclick = (e) => {
           e.preventDefault();
-          window.pywebview.api.open_url(url);
+          bridge.then((api) => api.open_url(url));
         };
         out.push(a);
       }
@@ -186,28 +193,31 @@ function markdownNodes(text) {
   return nodes;
 }
 // a country (ISO 3166-1 alpha-2): its flag (two regional indicator letters, drawn by the .flag font) and its English name
-function flagOf(code) {
+export function flagOf(code) {
   if (!/^[A-Za-z]{2}$/.test(code || "")) return "";
   return String.fromCodePoint(...[...code.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 }
 // a legend row: a colour swatch (or a dashed line: dash) and what it stands for
-function legendRow(color, text, dash = false) {
+export function legendRow(color, text, dash = false) {
   return el("div", {}, el("span", { className: dash ? "dash" : "swatch", style: dash ? `border-color:${color}` : `background:${color}` }), el("span", { textContent: text }));
 }
 // the map's legend with these rows, shown (in Terrain, Props and Build: the map's boxes under them, boxes.js)
 let legendRows = [];
-function showLegend(...rows) {
+export function setLegendRows(rows) {
   legendRows = rows;
+}
+export function showLegend(...rows) {
+  setLegendRows(rows);
   fillLegend();
   $("legend").hidden = false;
 }
 // the legend's rows again, with the boxes as they are now (shown or hidden as it was)
-function fillLegend() {
-  const more = typeof boxes !== "undefined" ? boxes.rows() : []; // none outside those steps
+export function fillLegend() {
+  const more = boxes.rows(); // none outside those steps
   $("legend").replaceChildren(...legendRows, ...(legendRows.length && more.length ? [el("div", { className: "legend-sep" })] : []), ...more);
 }
 // a country's name, in the app's language (lang: another one)
-function countryName(code, lang = appLanguage()) {
+export function countryName(code, lang = appLanguage()) {
   try {
     return new Intl.DisplayNames(lang, { type: "region" }).of(code.toUpperCase()) || code;
   } catch {
@@ -215,7 +225,7 @@ function countryName(code, lang = appLanguage()) {
   }
 }
 function appLanguage() {
-  return (window.i18next && i18next.isInitialized && i18next.language) || "en";
+  return (i18next.isInitialized && i18next.language) || "en";
 }
 // every country Intl can name (its region codes; the groupings and private-use codes left out), by name in the app's
 // language; found by its English name too (english)
@@ -236,7 +246,7 @@ function countries() {
   return COUNTRIES;
 }
 // the countries a typed text finds: its code first, then names starting with it, then names holding it
-function findCountries(q, n = 8) {
+export function findCountries(q, n = 8) {
   q = q.trim().toLowerCase();
   if (!q) return [];
   const fold = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -251,33 +261,33 @@ function findCountries(q, n = 8) {
     .map(([, c]) => c);
 }
 // a pick list just under its field, on the screen itself: a dialog or a panel around it does not cut it off
-function placeUnder(list, field) {
+export function placeUnder(list, field) {
   const r = field.getBoundingClientRect();
   const below = innerHeight - r.bottom - 8;
   Object.assign(list.style, { position: "fixed", left: `${r.left}px`, minWidth: `${Math.max(240, r.width)}px` });
   if (below >= 160 || below >= r.top) Object.assign(list.style, { top: `${r.bottom + 2}px`, bottom: "", maxHeight: `${Math.min(260, below)}px` });
   else Object.assign(list.style, { top: "", bottom: `${innerHeight - r.top + 2}px`, maxHeight: `${Math.min(260, r.top - 8)}px` }); // no room below: above it
 }
-function countryTag(code) {
+export function countryTag(code) {
   if (!code) return "";
   return el("span", { title: countryName(code) }, el("span", { className: "flag", textContent: flagOf(code) }), ` ${code}`);
 }
-function pollLog(on) {
+export function pollLog(on) {
   if (!on) pullLog(); // while a call runs, the status bar polls the log (setBusy)
 }
-function cumulativeKm(coords) {
+export function cumulativeKm(coords) {
   const out = [0];
   for (let i = 1; i < coords.length; i++) out.push(out[i - 1] + map.distance(ll(coords[i - 1]), ll(coords[i])) / 1000);
   return out;
 }
 // the same of a line kept as it is (a change replaces it): worked out once
 const kmOfLine = new WeakMap();
-function kmAlong(line) {
+export function kmAlong(line) {
   if (!kmOfLine.has(line)) kmOfLine.set(line, cumulativeKm(line));
   return kmOfLine.get(line);
 }
 // [lon, lat] at k km along such a line
-function pointAtKm(line, k) {
+export function pointAtKm(line, k) {
   const cum = kmAlong(line);
   if (k <= 0) return line[0];
   const i = cum.findIndex((c, n) => n && c >= k);
@@ -286,18 +296,18 @@ function pointAtKm(line, k) {
   return [line[i - 1][0] + t * (line[i][0] - line[i - 1][0]), line[i - 1][1] + t * (line[i][1] - line[i - 1][1])];
 }
 // the line from a to b km along it, as the map takes it
-function lineBetween(line, a, b) {
+export function lineBetween(line, a, b) {
   const cum = kmAlong(line);
   return [pointAtKm(line, a), ...line.filter((_, i) => cum[i] > a && cum[i] < b), pointAtKm(line, b)].map(ll);
 }
-function roadAt(runs, k) {
+export function roadAt(runs, k) {
   const r = runs.find((x) => k >= x.from_km && k <= x.to_km);
   return r ? r.road : "";
 }
 
 // --- the log: a panel over the status bar, shown and hidden with its button (Ctrl+`); its height dragged ---
 const LOG_KEY = "acrmg.log";
-function showLog(on) {
+export function showLog(on) {
   const want = on === undefined ? $("log-panel").hidden : on;
   $("log-panel").hidden = !want;
   $("log-toggle").classList.toggle("on", want);
@@ -315,64 +325,68 @@ function logNews(lines) {
   $("log-toggle").classList.add("new");
   if (lines.some((x) => /warning|error|failed|⚠/i.test(x))) $("log-toggle").classList.add("warn");
 }
-(function logPanel() {
-  try {
-    const h = localStorage.getItem(LOG_KEY + ".h");
-    if (h) document.documentElement.style.setProperty("--log-h", h);
-    if (localStorage.getItem(LOG_KEY + ".open") === "1") showLog(true);
-  } catch (_) {}
-  $("log-toggle").onclick = () => showLog();
-  $("log-close").onclick = () => showLog(false);
-  const bar = $("log-resize");
-  bar.addEventListener("mousedown", (e) => {
-    e.preventDefault();
-    bar.classList.add("drag");
-    document.body.classList.add("resizing-log");
-    const bottom = $("statusbar").getBoundingClientRect().top;
-    const move = (ev) => {
-      const h = Math.max(60, Math.min(bottom - ev.clientY, window.innerHeight * 0.7));
-      document.documentElement.style.setProperty("--log-h", `${h}px`);
-    };
-    const up = () => {
-      bar.classList.remove("drag");
-      document.body.classList.remove("resizing-log");
-      removeEventListener("mousemove", move);
-      removeEventListener("mouseup", up);
-      try {
-        localStorage.setItem(LOG_KEY + ".h", getComputedStyle(document.documentElement).getPropertyValue("--log-h"));
-      } catch (_) {}
-    };
-    addEventListener("mousemove", move);
-    addEventListener("mouseup", up);
-  });
-})();
 
 // --- resizable side panel ---
-(function splitter() {
-  const KEY = "acrmg.aside";
-  try {
-    const w = localStorage.getItem(KEY);
-    if (w) document.documentElement.style.setProperty("--aside-w", w);
-  } catch (_) {}
-  const bar = $("splitter");
-  bar.addEventListener("mousedown", (e) => {
-    e.preventDefault();
-    bar.classList.add("drag");
-    document.body.classList.add("resizing");
-    const move = (ev) => {
-      const w = Math.max(240, Math.min(ev.clientX, window.innerWidth * 0.7));
-      document.documentElement.style.setProperty("--aside-w", `${w}px`);
-    };
-    const up = () => {
-      bar.classList.remove("drag");
-      document.body.classList.remove("resizing");
-      removeEventListener("mousemove", move);
-      removeEventListener("mouseup", up);
-      try {
-        localStorage.setItem(KEY, getComputedStyle(document.documentElement).getPropertyValue("--aside-w"));
-      } catch (_) {}
-    };
-    addEventListener("mousemove", move);
-    addEventListener("mouseup", up);
-  });
-})();
+
+export function init() {
+  onLanguage(() => showDownloads(downloadsShown));
+  (function logPanel() {
+    try {
+      const h = localStorage.getItem(LOG_KEY + ".h");
+      if (h) document.documentElement.style.setProperty("--log-h", h);
+      if (localStorage.getItem(LOG_KEY + ".open") === "1") showLog(true);
+    } catch (_) {}
+    $("log-toggle").onclick = () => showLog();
+    $("log-close").onclick = () => showLog(false);
+    const bar = $("log-resize");
+    bar.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      bar.classList.add("drag");
+      document.body.classList.add("resizing-log");
+      const bottom = $("statusbar").getBoundingClientRect().top;
+      const move = (ev) => {
+        const h = Math.max(60, Math.min(bottom - ev.clientY, window.innerHeight * 0.7));
+        document.documentElement.style.setProperty("--log-h", `${h}px`);
+      };
+      const up = () => {
+        bar.classList.remove("drag");
+        document.body.classList.remove("resizing-log");
+        removeEventListener("mousemove", move);
+        removeEventListener("mouseup", up);
+        try {
+          localStorage.setItem(LOG_KEY + ".h", getComputedStyle(document.documentElement).getPropertyValue("--log-h"));
+        } catch (_) {}
+      };
+      addEventListener("mousemove", move);
+      addEventListener("mouseup", up);
+    });
+  })();
+  (function splitter() {
+    const KEY = "acrmg.aside";
+    try {
+      const w = localStorage.getItem(KEY);
+      if (w) document.documentElement.style.setProperty("--aside-w", w);
+    } catch (_) {}
+    const bar = $("splitter");
+    bar.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      bar.classList.add("drag");
+      document.body.classList.add("resizing");
+      const move = (ev) => {
+        const w = Math.max(240, Math.min(ev.clientX, window.innerWidth * 0.7));
+        document.documentElement.style.setProperty("--aside-w", `${w}px`);
+      };
+      const up = () => {
+        bar.classList.remove("drag");
+        document.body.classList.remove("resizing");
+        removeEventListener("mousemove", move);
+        removeEventListener("mouseup", up);
+        try {
+          localStorage.setItem(KEY, getComputedStyle(document.documentElement).getPropertyValue("--aside-w"));
+        } catch (_) {}
+      };
+      addEventListener("mousemove", move);
+      addEventListener("mouseup", up);
+    });
+  })();
+}

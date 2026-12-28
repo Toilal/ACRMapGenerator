@@ -1,6 +1,22 @@
-"use strict";
+import L from "leaflet";
+import { onLanguage, t } from "./i18n.js";
+import { $, STEP, map, reportError, state } from "./app.js";
+import { api, countryTag, el, km, projectBar, setStatus, updateSave } from "./helpers.js";
+import { ll, shown, splitNumbers, stageColor, stageName, stageSwatch, treeBadge } from "./view.js";
+import { checkServers, drawOverview, refreshFetch, renderFetchSteps, showAll, showLocation, updateFetchButtons } from "./fetch.js";
+import { selectStage } from "./stage.js";
+import { sideRoadsNode } from "./sideroads.js";
+import { deleteStage, keepStage } from "./marks.js";
+import { variants } from "./variants.js";
+import { newStage } from "./line.js";
+import { unsavedItems } from "./steps.js";
+import { start } from "./start.js";
+import { welcomeClosed } from "./welcome.js";
+import { inst } from "./install.js";
+import { menuView } from "./menu.js";
+
 // --- file: tree and overview ---
-async function openFile(result, keepView = false) {
+export async function openFile(result, keepView = false) {
   if (!result) return;
   if (result.left_unsaved && (await askRestore(result)) === "drop") {
     try {
@@ -64,7 +80,7 @@ function showFileLine() {
 
 // every stage matched to OSM roads in the background, one after the other, so the overview shows road shapes
 let matchingStatus = null; // the status bar's line while matching: cleared at the end when it is still there
-async function matchAll() {
+export async function matchAll() {
   const run = ++state.matching;
   const todo = state.outlines.filter((o) => !state.matched[o.label]);
   for (let i = 0; i < todo.length; i++) {
@@ -83,7 +99,7 @@ async function matchAll() {
   if (run === state.matching && !Object.keys(state.fetch).length) refreshFetch(); // not read while matching
 }
 
-function buildTree() {
+export function buildTree() {
   const loc = state.file.location;
   const tree = $("tree");
   tree.replaceChildren();
@@ -114,7 +130,7 @@ function buildTree() {
   start.update();
 }
 
-function stageNode(o) {
+export function stageNode(o) {
   const li = el("li", { className: "collapsed" });
   li.dataset.label = o.label;
   const twisty = el("span", { className: "twisty", textContent: "▶" });
@@ -220,13 +236,8 @@ function redrawTree() {
   }
   markSelected();
 }
-onLanguage(() => {
-  redrawTree();
-  showFileLine();
-  projectBar();
-});
 
-function markSelected() {
+export function markSelected() {
   for (const li of $("tree").querySelectorAll("li[data-label]")) {
     li.firstChild.classList.toggle("sel", !!state.stage && li.dataset.label === state.stage.label);
   }
@@ -251,4 +262,12 @@ function contextMenu(e, items) {
   menu.style.top = `${e.clientY}px`;
   document.body.append(menu);
   setTimeout(() => document.addEventListener("mousedown", (ev) => !menu.contains(ev.target) && menu.remove(), { once: true }));
+}
+
+export function init() {
+  onLanguage(() => {
+    redrawTree();
+    showFileLine();
+    projectBar();
+  });
 }
