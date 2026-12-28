@@ -19,7 +19,7 @@ In this folder:
 | `npm ci` | installs the packages: first, and after a pull that changes `package-lock.json` |
 | `npm run build` | checks the types, then builds the page the app opens |
 | `npm run dev` | serves the page from the sources, for development (below) |
-| `npm run lint` | finds the names neither declared nor imported |
+| `npm run lint` | Biome: in Vue and TypeScript, its recommended and Vue rules, and in `.ts` files the promises nobody waits for; in the `.js` files, the names neither declared nor imported |
 | `npm test` | runs the unit tests ([Vitest](https://vitest.dev)); `npx vitest` runs them again at each change |
 
 ## Seeing changes as you make them

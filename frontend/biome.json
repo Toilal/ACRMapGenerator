@@ -1,0 +1,75 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"files": {
+		"includes": ["src/**", "*.ts", "!src/api/api.gen.ts", "!src/**/*.css"]
+	},
+	"formatter": {
+		"enabled": false
+	},
+	"assist": {
+		"enabled": false
+	},
+	"html": {
+		"experimentalFullSupportEnabled": true
+	},
+	"linter": {
+		"domains": {
+			"vue": "recommended",
+			"types": "all"
+		},
+		"rules": {
+			"preset": "recommended",
+			"correctness": {
+				"noUndeclaredVariables": "error"
+			},
+			"nursery": {
+				"noFloatingPromises": "error"
+			}
+		}
+	},
+	"overrides": [
+		{
+			"includes": ["src/**/*.js"],
+			"linter": {
+				"domains": {
+					"vue": "none",
+					"types": "none"
+				},
+				"rules": {
+					"preset": "none",
+					"correctness": {
+						"noUndeclaredVariables": "error",
+						"noConstAssign": "error"
+					},
+					"suspicious": {
+						"noImportAssign": "error",
+						"noRedeclare": "error"
+					},
+					"nursery": {
+						"noFloatingPromises": "off"
+					}
+				}
+			}
+		},
+		{
+			"includes": ["**/*.fixture.vue"],
+			"linter": {
+				"rules": {
+					"style": {
+						"useVueMultiWordComponentNames": "off"
+					}
+				}
+			}
+		},
+		{
+			"includes": ["**/*.test.ts"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noNonNullAssertion": "off"
+					}
+				}
+			}
+		}
+	]
+}

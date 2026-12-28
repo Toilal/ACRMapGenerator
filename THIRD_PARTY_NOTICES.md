@@ -97,7 +97,8 @@ look at the map.
 | [pytest](https://pytest.org) | 9.2.0 | MIT |
 | [Ruff](https://docs.astral.sh/ruff) | 0.17.5 | MIT |
 | [jurigged](https://github.com/breuleux/jurigged) (+ codefind, ovld, blessed, jinxed, watchdog, wcwidth) | 0.6.1 | MIT (jinxed: MPL-2.0; watchdog: Apache-2.0) |
-| [Vite](https://vite.dev), [Vitest](https://vitest.dev), [ESLint](https://eslint.org), [happy-dom](https://github.com/capricorn86/happy-dom) | `frontend/package-lock.json` | MIT |
+| [Vite](https://vite.dev), [Vitest](https://vitest.dev), [happy-dom](https://github.com/capricorn86/happy-dom) | `frontend/package-lock.json` | MIT |
+| [Biome](https://biomejs.dev) | `frontend/package-lock.json` | MIT OR Apache-2.0 |
 | [TypeScript](https://www.typescriptlang.org) | `frontend/package-lock.json` | Apache-2.0 |
 | [uv](https://docs.astral.sh/uv/) / uv_build | – | MIT OR Apache-2.0 |
 

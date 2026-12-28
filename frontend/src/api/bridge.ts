@@ -12,5 +12,6 @@ declare global {
  * one does not listen again for an event that is past.
  */
 export const bridge = new Promise<Api>((resolve) => {
+  // biome-ignore lint/style/noNonNullAssertion: pywebview sets it before this event
   window.addEventListener("pywebviewready", () => resolve(window.pywebview!.api), { once: true });
 });
