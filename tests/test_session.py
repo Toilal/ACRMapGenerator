@@ -678,6 +678,34 @@ def test_a_renamed_stage_moves_with_its_files_and_data(tmp_path, monkeypatch):
     assert st.config.event.code == "SS4" and st.config.stage.title == "SS4 Test"
 
 
+def test_a_stages_picture_not_saved_yet_follows_its_rename_and_its_locations(tmp_path, monkeypatch):
+    from PIL import Image
+
+    from acr_map_generator import menu_pictures
+    from acr_map_generator.core import stage as stage_mod
+    from acr_map_generator.export import menu_images
+
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    monkeypatch.setattr(menu_images, "LOCAL", tmp_path / "local")
+    kml, roads = _files(tmp_path)
+    s = Session(kml, roads_file=roads)
+    s.write("SS1 Test")
+    s.save()
+    src = tmp_path / "photo.png"
+    Image.new("RGB", (300, 200), (200, 10, 10)).save(src)
+    project = tmp_path / "projects" / "testville"
+    menu_pictures.draft_choose(project, "art", "testville_ss1", src=src)
+    menu_pictures.draft_place(project, "art", "testville_ss1", {"zoom": 2})
+    s.rename("SS1 Test", "SS4 Test")
+    assert s.save_all(move=True)["menu"] == ["art:testville_ss4"]
+    assert (project / "ss4" / "ss4.art.png").is_file() and not (project / menu_pictures.DRAFT_DIR).exists()
+    assert stage_mod.load_stage("testville_ss4").config.install.art == {"zoom": 2.0}
+
+    menu_pictures.draft_place(project, "art", "testville_ss4", {"zoom": 3})
+    stage_mod.move_location("testville", "newtown")
+    assert list(menu_pictures.read_draft(tmp_path / "projects" / "newtown")) == ["art:newtown_ss4"]
+
+
 def test_import_makes_a_project_and_leaves_the_file(tmp_path):
     from acr_map_generator.gui.api import Api
 
