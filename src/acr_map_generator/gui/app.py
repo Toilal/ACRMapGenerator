@@ -49,12 +49,12 @@ def main() -> None:
     window.events.closing += lambda: confirm_close(api)
     window.events.closed += lambda: setattr(api, "_closed", True)
     handover.listen(handover.taker(api))
-    clear_web_cache(storage_dir())
     clean_play()
     from . import tile_cache
 
     tile_cache.prune_in_background()  # the map's tile cache under its size
-    wait_for_port(webview.settings["DEFAULT_HTTP_PORT"])
+    alone = wait_for_port(webview.settings["DEFAULT_HTTP_PORT"])
+    clear_web_cache(storage_dir(), alone)
     webview.start(
         http_server=True,
         icon=str(ICON),
@@ -296,18 +296,31 @@ def storage_dir() -> Path:
     return path
 
 
-def clear_web_cache(storage: Path) -> None:
+def qt_cache_dir() -> Path:
+    """Where Qt WebEngine keeps the window's cached page files on Linux: the user's cache folder, by the name the app was
+    started with (Qt's own default: pywebview's storage_path moves the settings only)."""
+    import platformdirs
+
+    return platformdirs.user_cache_path(Path(sys.argv[0]).name, appauthor=False) / "QtWebEngine" / "pywebview"
+
+
+def clear_web_cache(storage: Path, alone: bool = True) -> None:
     """Drop the window's cached page files (HTML, scripts, styles) so a changed app never mixes old and new ones;
     the per-viewer settings (Local Storage) stay. A cache folder another window still uses (its files open) is left
     whole: deleting part of it corrupts it, and the page then fails to load its own scripts (ERR_CACHE_READ_FAILURE).
-    Each folder is first moved aside in one step, then deleted."""
-    import os
+    Each folder is first moved aside in one step, then deleted. Linux moves a folder in use all the same: Qt's is
+    cleared only with no other window open (alone)."""
+    _clear_cache(storage / "EBWebView" / "Default", ("Cache", "Code Cache", "GPUCache"))
+    if sys.platform == "linux" and alone:
+        _clear_cache(qt_cache_dir(), ("Cache",))
+
+
+def _clear_cache(base: Path, names: tuple[str, ...]) -> None:
     import shutil
 
-    base = storage / "EBWebView" / "Default"
     for old in base.glob("*.old-*"):  # left over from a run that could not delete them
         shutil.rmtree(old, ignore_errors=True)
-    for name in ("Cache", "Code Cache", "GPUCache"):
+    for name in names:
         d = base / name
         if not d.exists():
             continue

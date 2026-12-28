@@ -1,5 +1,6 @@
 """The 3D view's local file server: registered folders only, under a token, with CORS for the page."""
 
+import sys
 import urllib.error
 import urllib.request
 
@@ -39,6 +40,20 @@ def test_clear_web_cache_keeps_settings(tmp_path):
     assert not (d / "Cache").exists() and not (d / "Code Cache").exists()
     assert (d / "Local Storage" / "f").exists()
     clear_web_cache(tmp_path / "missing")  # no folder yet: nothing to do
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Qt's cache folder on Linux")
+def test_clear_web_cache_clears_qts_unless_another_window_is_open(tmp_path, monkeypatch):
+    from acr_map_generator.gui.app import clear_web_cache
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(sys, "argv", ["/somewhere/bin/acr-map-generator-gui"])
+    d = tmp_path / "cache" / "acr-map-generator-gui" / "QtWebEngine" / "pywebview" / "Cache"
+    (d / "Cache_Data").mkdir(parents=True)
+    clear_web_cache(tmp_path / "storage", alone=False)
+    assert d.exists()
+    clear_web_cache(tmp_path / "storage", alone=True)
+    assert not list(d.parent.iterdir())
 
 
 def test_closing_asks_only_while_building_or_unsaved(monkeypatch, tmp_path):
