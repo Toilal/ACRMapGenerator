@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Linux: no more GTK error at each start** where the app opens its window with Qt, which `--extra gui` installs. Where
   neither GTK nor Qt can be loaded, it says so, why, and what to install, in place of a traceback.
+- **Linux: the window shows the version that is installed** (#606): after an update, or in another branch of the source tree, the window
+  could still show the page of the version before, from Qt's or GTK's cache. The app clears it at its start, as on Windows.
 
 ## [0.13.0] - 2026-12-26
 
