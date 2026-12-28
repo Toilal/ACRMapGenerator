@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **The terms of use, for ACRMG Hub and for changes of the game** (TERMS.md, README, docs/licensing.md): the supporter
+  option of ACRMG Hub (in development) is not selling and needs no permission. The terms may change with Assetto Corsa
+  Rally's policy on mods and its licence agreement (EULA), which apply whatever these terms allow.
+
 ## [0.13.0] - 2026-12-26
 
 ### Added

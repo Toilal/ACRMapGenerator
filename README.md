@@ -39,7 +39,8 @@ on the wiki.
 > - **Free.** The app is free to use, under its [terms of use](TERMS.md).
 > - **Keep the credits.** A stage you share, and a video, stream or pictures of one, credit ACR Map Generator and
 >   the open data. Each stage's CREDITS.md holds both.
-> - **Selling needs permission first.** Ask in an issue.
+> - **Selling needs permission first.** Ask in an issue. The supporter option of ACRMG Hub (in development) is not
+>   selling and needs none.
 > - **Unofficial fan tool.** Not affiliated with or endorsed by the game's makers. Stages are for offline,
 >   single-player play.
 >
@@ -93,7 +94,8 @@ For what changed, see the [CHANGELOG](CHANGELOG.md); for what is next, the [road
 - **When you share a stage,** include its CREDITS.md, and where you publish it (download page, release notes or
   description) name ACR Map Generator with a link here, and the open data. The data's licences require their
   credit; it is not optional. Removing the tool's credit breaks the terms and ends your right to use the official
-  builds. Free distribution needs nothing more. Selling needs permission first: ask in an issue.
+  builds. Free distribution needs nothing more. Selling needs permission first: ask in an issue. The supporter option
+  of ACRMG Hub (in development) is not selling and needs none.
 - **In a video, a stream or pictures of a stage,** write the same credits in the description.
 - **Sharing a stage's design** (Settings, Export this project) lets others build from it. The original author's
   details and the design's licence are kept as they are.
