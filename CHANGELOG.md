@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   whoever gets it (the new licence **Personal use only**), unless you export it with `--pass-on`. Nothing installs a pack yet: ACRMG Hub, the app for that, is to come
   ([format](docs/acrmgpack.md)).
 
+- **Log in to ACRMG Hub** (#243): Settings, **ACRMG Hub account**. The login is on the hub's own page in your browser, so
+  the app never sees a password. The name shown can be changed there, and the account deleted. It is for putting your
+  packs on the hub, which is to come: nothing else in the app needs it.
+
 ### Changed
 
 - **Build writes the builder's level into the Stage IR** (#243), for the stage packs to come. The Stage IR of every stage made

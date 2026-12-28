@@ -4,6 +4,7 @@ plain data; errors come back as {"error": message} so the page can show them."""
 
 from __future__ import annotations
 
+import re
 import traceback
 from pathlib import Path
 
@@ -87,7 +88,10 @@ def _theme() -> str:
 class AppApi:
     """Subclasses give settings() and _busy()."""
 
+    _client = "acrmg"  # core/account.py: whose login to ACRMG Hub it is
+
     def __init__(self):
+        self._login = None  # the running or last account.Login
         self._window = None  # set by app.py; underscore: not exposed to the page
         self._install = None  # the running or last install.InstallJob
         self._errors = []  # list[str]: errors since the Log last read them (error_lines)
@@ -236,6 +240,66 @@ class AppApi:
         """Stop the install's step (the install into ~mods itself, once started, is let finish)."""
         if self._install:
             self._install.cancel()
+
+    # --- the account on ACRMG Hub (core/account.py; the page's part: web/account.js) ---
+
+    def _account(self, call=None) -> dict:
+        """{"account": {"id", "handle", "name"} or None, "login": Login.snapshot() or None}; `call` first, whose
+        AccountError comes back as "failed": its code."""
+        from ..core import account
+
+        out = {}
+        try:
+            out = (call() if call else None) or {}
+        except account.AccountError as e:
+            out = {"failed": e.code}
+        login = self._login.snapshot() if self._login else None
+        return {"account": account.account(self._client), "login": login, **out}
+
+    @_safe
+    def account_state(self) -> dict:
+        return self._account()
+
+    @_safe
+    def account_login(self, lang: str = "en") -> dict:
+        """The hub's login page in the system's browser; account_state then says how it goes."""
+        from ..core import account
+
+        if not (self._login and self._login.running):
+            self._login = account.Login(self._client, lang if re.fullmatch(r"[a-z]{2}", str(lang)) else "en").start()
+        return self._account()
+
+    @_safe
+    def account_cancel(self) -> dict:
+        if self._login:
+            self._login.cancel()
+        return self._account()
+
+    @_safe
+    def account_refresh(self) -> dict:
+        from ..core import account
+
+        return self._account(lambda: account.refresh(self._client) and None)
+
+    @_safe
+    def account_rename(self, name: str) -> dict:
+        from ..core import account
+
+        return self._account(lambda: account.rename(self._client, str(name)) and None)
+
+    @_safe
+    def account_logout(self) -> dict:
+        """With "told": False when the hub could not be told; the login is off this PC all the same."""
+        from ..core import account
+
+        return self._account(lambda: {"told": account.logout(self._client)})
+
+    @_safe
+    def account_delete(self) -> dict:
+        """The account itself deleted, on the hub."""
+        from ..core import account
+
+        return self._account(lambda: account.delete(self._client) or {"deleted": True})
 
     def page_error(self, message: str) -> None:
         """An error the page shows (a script's, or a call's it reports), printed to the console (where the GUI was

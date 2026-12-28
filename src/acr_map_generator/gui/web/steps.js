@@ -399,6 +399,7 @@ What was found in it stays, so its stages still build. It is downloaded again on
     $("st-pack-result").hidden = true;
     showLidar();
     authorKey.show(); // pack.js
+    hubAccount.show(); // account.js
   };
   $("settings").onclick = () => state.showSettings();
   // the log, whole, to the clipboard (to paste in an issue); the old way when the page may not use the clipboard API

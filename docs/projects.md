@@ -47,6 +47,9 @@ is never part of a project or a pack. **Never share this folder or a backup of t
 key can publish packs as you. It goes along when Settings changes the work folder; a new one that has a key of
 its own keeps that. Give the key a password when others can read the folder (a shared PC, a synced folder).
 
+The login to ACRMG Hub (Settings) is not in the work folder: it is in the app data folder, on Windows encrypted for your
+Windows user, and goes along with nothing.
+
 A project opened from another folder works where it is, and the app remembers it.
 
 **From 0.5.0:** projects used to go in the work folder itself, and Settings chose that folder (the projects folder).
