@@ -203,9 +203,17 @@ def stage_credits(
         '- Where you publish the stage, keep the credits above: the tool ("Made with ACR Map Generator" and its link),'
         " the open data and the stage's author.",
         "- In a video, a stream or pictures of the stage, write the tool and the open data above in the description.",
-        "- For your own use: install it and drive it. Do not pass on or upload the pack or the game files made from it."
-        if licence == PERSONAL
-        else "- Free to share. Selling needs permission first.",
+        *(
+            [
+                "- For your own use: install it and drive it. Do not pass on or upload the pack or the game files made from it."
+            ]
+            if licence == PERSONAL
+            else [
+                "- Do not share the game files (.pak, .ucas, .utoc): they hold the game's own assets and conflict with other"
+                " mods. Share the stage's design or its Stage IR.",
+                "- Free to share otherwise. Selling needs permission first.",
+            ]
+        ),
         f"- Terms of use: {TERMS_URL}",
     ]
     return "\n".join(lines) + "\n"
