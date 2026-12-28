@@ -9,6 +9,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A seam a point wide in the drawn ground no longer keeps the vista's triangle under it (fork extension,
+  `Visuals.VistaCover.cs`): one crossed the road on a 23 km stage and stopped the build ("visuals road corridor: vista ...
+  1 over"). `stage-selftest` covers it.
 - `mods/stage/build.ps1 -ExtractOnly` returns before `surface-map-check` (fork extension): that map is of DR2's surfaces, and
   game build 26756580 has no `PM_SurfaceSnow` and `PM_SurfaceDeepSnow` any more. Building a DR2 stage still stops there.
 
