@@ -24,27 +24,32 @@ In this folder:
 
 ## Seeing changes as you make them
 
-Build the page once (the app reads the list of languages from the build), then use two terminals. In this folder:
+Once the packages are installed (`npm ci`), nothing needs building. In one command, at the root of the repository:
+
+```
+uv run --extra gui acr-map-generator-gui --dev
+```
+
+It starts Vite and the app, each line they print after `[frontend]` or `[backend]`, and stops both when the window is
+closed or with Ctrl+C.
+
+Or in two terminals, to start the app again without Vite. In this folder:
 
 ```
 npm run dev
 ```
 
-At the root of the repository, on Linux:
+then at the root the same command, which uses the Vite already running:
 
 ```
-ACRMG_GUI_DEV_URL=http://127.0.0.1:42100 uv run --extra gui acr-map-generator-gui
+uv run --extra gui acr-map-generator-gui --dev
 ```
 
-or in PowerShell:
+A change to a Vue component or to the styles shows at once; after one to another script, the page reloads. A change to
+the Python code needs the app started again.
 
-```
-$env:ACRMG_GUI_DEV_URL = "http://127.0.0.1:42100"
-uv run --extra gui acr-map-generator-gui
-```
-
-The page reloads when a file is saved. `ACRMG_GUI_DEBUG=1`, set the same way, opens the web inspector. The page works
-only in the app's window: a browser has no Python to call.
+`ACRMG_GUI_DEBUG=1` in the environment opens the web inspector. The page works only in the app's window: a browser has no
+Python to call.
 
 ## What is where
 

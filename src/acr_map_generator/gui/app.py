@@ -1,9 +1,10 @@
-"""The GUI window: `acr-map-generator-gui [project | route file]` (a project: its folder or its .acrmg; another
-folder: the route file in it). ACRMG_GUI_DEBUG=1 opens the web inspector; ACRMG_GUI_DEV_URL loads the page
-from a Vite dev server (`npm run dev` in frontend/) in place of the built one."""
+"""The GUI window: `acr-map-generator-gui [--dev] [project | route file]` (a project: its folder or its .acrmg; another
+folder: the route file in it). --dev shows the page from its sources (dev.py) in place of the built one.
+ACRMG_GUI_DEBUG=1 opens the web inspector."""
 
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 from pathlib import Path
@@ -29,12 +30,16 @@ def initial_file(arg: str) -> str | None:
     return str(found)
 
 
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(prog="acr-map-generator-gui")
+    p.add_argument("file", nargs="?", help="a project (its folder or its .acrmg) or a route file")
+    p.add_argument("--dev", action="store_true", help="the page from its sources, shown as they change (needs Node)")
+    return p.parse_args()
+
+
 def page_url() -> str:
     """The page the window opens. Ends the app, saying what to run, where it is not built; says so where its sources
     changed since."""
-    dev = os.environ.get("ACRMG_GUI_DEV_URL")
-    if dev:
-        return dev
     index = WEB / "index.html"
     build = "in the frontend folder, npm ci then npm run build"
     if not index.is_file():
@@ -47,7 +52,20 @@ def page_url() -> str:
 
 
 def main() -> None:
-    url = page_url()
+    args = parse_args()
+    if not args.dev:
+        return run(args.file, page_url())
+    from . import api, dev
+
+    if not dev.serves(FRONTEND):
+        this = [sys.executable, "-c", "from acr_map_generator.gui.app import main; main()", *sys.argv[1:]]
+        sys.exit(dev.run_both(FRONTEND, this))
+    api.LOCALES = FRONTEND / "public" / "locales"
+    run(args.file, dev.URL)
+
+
+def run(file: str | None, url: str) -> None:
+    """The window on this page, until it is closed."""
     try:
         import webview
     except ImportError:
@@ -57,7 +75,7 @@ def main() -> None:
     from . import handover
     from .api import Api
 
-    file = initial_file(sys.argv[1]) if len(sys.argv) > 1 else None
+    file = initial_file(file) if file else None
     if file and handover.hand_over(file):
         return  # the window that is open opens it
 
