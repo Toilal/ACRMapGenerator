@@ -88,6 +88,53 @@ def test_each_span_says_where_its_height_comes_from():
     assert np.allclose(z, 100, atol=0.05)
 
 
+class Terrain:
+    def __init__(self, z):
+        self.z = z
+
+    def sample(self, x, y):
+        return np.interp(x, S, self.z)
+
+
+def test_a_deck_a_little_over_the_terrain_keeps_its_arch():
+    points = deck(300, 350, 100.6, sag=1.0)
+    _, z, spans = _road_heights(Terrain(valley(300, 350, 8)), XY, S, points)
+    assert [st["source"] for st in spans] == ["lidar"]
+    on = (S >= 302) & (S <= 348)
+    assert np.allclose(z[on], 100.6 + np.sin(np.pi * (S[on] - 300) / 50), atol=0.05)
+    assert (np.abs(np.diff(z)) / 2).max() < 0.25
+
+
+def test_dips_beside_a_deck_are_bridged_without_touching_it():
+    terrain = np.minimum(valley(300, 336, 8), np.minimum(valley(286, 290, 1.5), valley(346, 350, 1.5)))
+    _, z, spans = _road_heights(Terrain(terrain), XY, S, deck(300, 336, 100, sag=1.5))
+    assert [st["source"] for st in spans] == ["line", "lidar", "line"]
+    assert all(a["to_m"] <= b["from_m"] for a, b in zip(spans, spans[1:]))
+    assert z[S == 318] == pytest.approx(101.5, abs=0.05)
+
+
+@pytest.mark.parametrize("width, clearance, ramp", [(8, 2.5, 0.08), (8, 3.0, 0.12), (12, 2.2, 0.05), (50, 5.0, 0.17)])
+def test_a_road_that_dips_under_a_low_bridge_stays_under_it(width, clearance, ramp):
+    away = np.maximum(np.abs(S - 500) - width / 2, 0)
+    terrain = np.minimum(100 - clearance + ramp * away, 100.0)
+    z, spans = deck_profile(S, XY, terrain, deck(500 - width / 2, 500 + width / 2, 100))
+    assert not spans and np.array_equal(z, terrain)
+
+
+@pytest.mark.parametrize("ramp", [0, 0.08])
+@pytest.mark.parametrize("finish", [False, True])
+def test_a_stage_that_starts_or_ends_by_a_low_bridge_stays_under_it(ramp, finish):
+    n = 100
+    s, xy = S[:n], XY[:n]
+    clearance = 2.5 if ramp else 1.6
+    terrain = np.minimum(100 - clearance + ramp * np.maximum(s - 10, 0), 100.0 if ramp else 98.4)
+    points = deck(4, 10, 100)
+    if finish:
+        terrain, points = terrain[::-1], points * [-1, 1, 1] + [s[-1], 0, 0]
+    z, spans = deck_profile(s, xy, terrain, points)
+    assert not spans and np.array_equal(z, terrain)
+
+
 # --- real roads (bridge_profiles.py) ---
 
 

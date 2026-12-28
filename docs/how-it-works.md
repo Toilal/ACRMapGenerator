@@ -112,7 +112,8 @@ height on a bridge comes from the first of these that has it:
 
 1. **The deck in the point cloud** (`process/bridge_decks.py`). The point cloud step keeps the points of class 17 (bridge
    deck) near the route, and the road follows them, arch included. Only a deck that the road comes onto and leaves at its
-   height is taken, so a bridge that passes over the road changes nothing. Where two decks lie over each other, the road
+   height is taken, and where the ground falls away under it, more steeply than a road does: so a bridge that passes over
+   the road changes nothing, even over a road that dips to go under it. No straight line (2) is drawn over a deck. Where two decks lie over each other, the road
    stays on its own. A stage may start or end on the bridge: one end is then enough.
 2. **A straight line across the dip** (`_bridge_profile`), where the point cloud has no deck: not every country's has the
    class, and IGN's has some decks as buildings. Wherever the longitudinal grade between samples exceeds 25%, nearby

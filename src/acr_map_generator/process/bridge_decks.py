@@ -2,8 +2,8 @@
 
 The terrain model is bare earth: under a bridge it is the river or the valley. The point cloud step keeps the deck's
 points it reads near the route (keep_decks: decks.npz beside its index), and the centre line step takes the road's
-height from them (deck_profile). A deck is the road's only when the road comes onto it, or leaves it, at its height: a
-bridge that passes over the road is not.
+height from them (deck_profile). A deck is the road's only when the road comes onto it, or leaves it, at its height, and
+the ground falls away under it there: a bridge that passes over the road is not.
 """
 
 from __future__ import annotations
@@ -21,6 +21,8 @@ LEVELS = 2.0  # m of height without a point between two decks over each other
 JOINT = 0.5  # m the deck and the terrain, or two samples of the deck, may differ by where they meet
 GRADE = 0.10  # and per metre between them
 GAP = 12.0  # m along the road: a hole in the deck's points, or from its end to terrain at its height
+FALL = 0.25  # the terrain is steeper than this where a deck leaves it: a road down to an underpass is not
+EDGE = 4.0  # m onto the deck where that fall may still begin
 MIN_DEPTH = 0.3  # m: a deck the terrain model already has is left as it is
 
 
@@ -54,13 +56,27 @@ def _meets(z: float, other: float, dist: float) -> bool:
 
 
 def _terrain_at(s: np.ndarray, z: np.ndarray, i: int, height: float, way: int) -> int | None:
-    """The first sample from i on, going `way` (-1, 1), where the terrain is at the deck's height, within GAP."""
+    """The sample from i on, going `way` (-1, 1), where the terrain is at the deck's height, within GAP: the first that
+    a road goes to at no more than GRADE, else the first. None where the road just goes down under the deck."""
+    near = []
     k = i + way
     while 0 <= k < len(s) and abs(s[k] - s[i]) <= GAP:
         if _meets(height, z[k], abs(s[k] - s[i])):
-            return k
+            near.append(k)
         k += way
-    return None
+    if not near or (abs(height - z[i]) > JOINT and not _falls_away(s, z, i, near[0], way)):
+        return None
+    return next((k for k in near if abs(height - z[k]) <= GRADE * abs(s[k] - s[i])), near[0])
+
+
+def _falls_away(s: np.ndarray, z: np.ndarray, i: int, k: int, way: int) -> bool:
+    """Whether the terrain drops, as at an abutment, from sample k to a little onto the deck that begins at i."""
+    on = i
+    while 0 <= on - way < len(s) and abs(s[on - way] - s[i]) <= EDGE:
+        on -= way
+    a, b = sorted((k, on))
+    grade = np.diff(z[a : b + 1]) / np.maximum(np.diff(s[a : b + 1]), 1e-6)
+    return bool((way * grade).max() > FALL)
 
 
 def _follow(s: np.ndarray, levels: dict[int, np.ndarray], i: int, height: float) -> dict[int, float]:
