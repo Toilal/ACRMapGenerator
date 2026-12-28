@@ -21,6 +21,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **The game files made from a stage are not to be shared** (TERMS.md, README, docs): the `.pak`, `.ucas` and `.utoc`
   files hold the game's own assets and conflict with other mods. Share the stage's design
   or its Stage IR. Each stage's CREDITS.md says so too.
+- **The 3D view opens sooner**: the page stands still for a fifth of the time while it makes a stage's ground, which
+  looks just the same and takes less of the graphics card's memory, and what the view reads of a build is kept in the
+  stage's `build/viewer` folder for the next time.
+- **The 3D view no longer stops for a moment** at each turn of the wheel and each drag on a long stage: the ground and
+  the trees are in pieces, and only those in view are drawn. With nothing moving, the graphics card rests: the view is
+  drawn again only when something changes. A graphics card that falls behind draws the view less sharp while it moves,
+  and sharp once it rests.
 
 ### Fixed
 
