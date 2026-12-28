@@ -282,6 +282,7 @@
   "map.v3.cannotShow": "Affichage impossible : {{error}}",
   "map.v3.noneBuilt": "Aucune spéciale n'est encore construite : lancez un Build (Build de toutes les construit toutes).",
   "map.v3.older": "C'est le dernier Build : ce que vous avez changé depuis apparaîtra ici après un nouveau Build de la spéciale.",
+  "map.v3.older.rally": "C'est le dernier Build, avec les éléments de rallye tels qu'ils sont maintenant : vos autres changements apparaîtront ici après un nouveau Build de la spéciale.",
   "map.v3.noIr": "Pas encore de Stage IR : lancez Build sur la spéciale (sa dernière étape, stage_ir, le fait).",
   "map.v3.loadingImagery": "Chargement de l'imagerie aérienne{{what}}…",
   "map.v3.loadingTerrain": "Chargement du terrain{{what}}…",
