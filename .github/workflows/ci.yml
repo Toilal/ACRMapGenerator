@@ -50,3 +50,25 @@ jobs:
 
       - name: Test
         run: uv run pytest -q
+
+      - name: The app's window on Linux, on the example project
+        env:
+          PYWEBVIEW_GUI: qt
+          QT_QPA_PLATFORM: offscreen
+          QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu
+          QTWEBENGINE_REMOTE_DEBUGGING: 9222
+        run: |
+          sudo apt-get install -y -q libegl1 libopengl0 libnss3 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libasound2t64
+          uv sync --extra gui
+          unzip -q examples/la_fauge.zip -d "$RUNNER_TEMP"
+          ACRMG_HOME="$RUNNER_TEMP/home" .venv/bin/acr-map-generator-gui "$RUNNER_TEMP/la_fauge/la_fauge.acrmg" &
+          trap "kill $!" EXIT
+          node packaging/try-window.mjs 9222 "$RUNNER_TEMP/window.png"
+
+      - name: The window's picture
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: window
+          path: ${{ runner.temp }}/window.png
+          if-no-files-found: ignore

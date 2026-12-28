@@ -100,7 +100,8 @@ After a change to a method of `gui/api.py` or to a shape in `gui/api_types.py`, 
 `uv run python scripts/make_api_types.py`, which writes their TypeScript types (the app does it
 itself with `--dev`).
 
-CI runs the same checks on every push and pull request. User-visible changes go into `CHANGELOG.md`
+CI runs the same checks on every push and pull request, and opens the app on the example project
+(`packaging/try-window.mjs`). User-visible changes go into `CHANGELOG.md`
 under `[Unreleased]`.
 
 Start each pull request from `main`, one feature per pull request, so it can be reviewed and merged on its own. If
