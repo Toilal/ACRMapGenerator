@@ -734,6 +734,12 @@ class Api:
         return self._session.rally_view(key, drive)
 
     @_safe
+    def rally_scene(self, key: str, drive: str | None = None) -> dict:
+        """The rally day as it is now, not built yet, for the Props step's 3D view (Session.rally_scene): scene3d's
+        `roadside` of its items; drive: a variant's own, with what every drive shares."""
+        return self._session.rally_scene(key, drive)
+
+    @_safe
     def set_rally(self, key: str, change: dict, drive: str | None = None) -> dict:
         """The rally day as edited on the map (objects) or its settings, into the stage's Terrain draft; drive: a
         variant's own items."""

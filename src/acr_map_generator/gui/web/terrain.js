@@ -103,6 +103,7 @@ terrain.switchPart = function () {
   if (state.stage && terrain.view && terrain.part() === "props") rally.load(state.stage); // the guardrails may have moved
   terrain.applyScenery();
   redrawProfile(); // the variant picked's part in Props, the full stage's in Terrain
+  if (terrain.on3d) set3d(true); // over the map again, which setStep has shown
 };
 
 // of the map's tools, Terrain keeps the line (L) and the road's edges (W): the roadside goes along them
@@ -1066,6 +1067,7 @@ terrain.markUnsaved = function (o) {
   ids.add(o.stage_id);
   state.file.terrain_unsaved = [...ids];
   updateSave();
+  rally.show3d(); // a rally item, or what they stand along, may have changed
 };
 
 // --- edits: each one into the stage's Terrain draft (set_roadside_runs), the runs before kept for Ctrl+Z ---
