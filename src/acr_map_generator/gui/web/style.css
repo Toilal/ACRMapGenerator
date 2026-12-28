@@ -1071,7 +1071,7 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 #scenery-data button { margin-top: 3px; }
 /* Settings: the app's on the left, the open project's on the right */
 /* the header, with the language and the theme at its right, stays; what is under it scrolls */
-#settings-dialog { width: min(880px, 94vw); max-width: none; padding: 0; overflow: hidden; }
+#settings-dialog { width: min(1040px, 94vw); max-width: none; padding: 0; overflow: hidden; }
 #settings-dialog form { display: flex; flex-direction: column; max-height: 90vh; padding: 0; }
 .st-head { display: flex; align-items: center; gap: 8px; flex: none; padding: 16px 24px 12px; border-bottom: 1px solid var(--line); }
 .st-head h2 { font-size: 22px; margin: 0 auto 0 0; }
@@ -1082,6 +1082,8 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 .st-cols > section + section { border-left: 1px solid var(--line); padding-left: 28px; }
 .st-cols h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .st-cols code { word-break: break-all; }
+.st-cols .actions { flex-wrap: wrap; } /* a narrow window: a button goes to the next line whole */
+.st-cols .actions button { white-space: nowrap; }
 /* a short help line; the whole of it on the mouse over */
 .hint { cursor: help; }
 .hint::after { content: " ⓘ"; opacity: .7; }
