@@ -7,8 +7,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **The terms of use, for ACRMG Hub and for changes of the game** (TERMS.md, README, docs/licensing.md): the supporter
+  option of ACRMG Hub (in development) is not selling and needs no permission. The terms may change with Assetto Corsa
+  Rally's policy on mods and its licence agreement (EULA), which apply whatever these terms allow.
+- **The game files made from a stage are not to be shared** (TERMS.md, README, docs): the `.pak`, `.ucas` and `.utoc`
+  files hold the game's own assets and conflict with other mods. Share the stage's design
+  or its Stage IR. Each stage's CREDITS.md says so too.
+
 ### Fixed
 
+- **Linux: no more GTK error at each start** where the app opens its window with Qt, which `--extra gui` installs. Where
+  neither GTK nor Qt can be loaded, it says so, why, and what to install, in place of a traceback.
+- **Linux: the window shows the version that is installed** (#606): after an update, or in another branch of the source tree, the window
+  could still show the page of the version before, from Qt's or GTK's cache. The app clears it at its start, as on Windows.
 - **7 · Menu, + Your own image… for the logo and the door banner failed with many files**: an image with a space, an
   accent, a parenthesis or an apostrophe in its name or in its folder's (`Screenshot 1.png`, `C:\Users\Ana López\…`) ended in
   "reading the image failed". Any name works now, WebP too, and an image whose extension is not what it is. A phone's photo
