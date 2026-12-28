@@ -114,7 +114,8 @@ height fill is applied to the road band of the terrain mesh. Max grade after rep
 
 **The space under a bridge is open** in the Stage IR's mesh (`export/bridge_gap.py`), where the ground is at least 2 m
 below the road, all across, for 6 m or more. The road's band there is a slab 0.8 m thick, with an underside and sides
-(surface code `BridgeDeck`, drawn as concrete), its verges level with the road. The terrain model's own ground, the river
+(surface code `BridgeDeck`, drawn as concrete), its verges level with the road; what is placed on them, up to 0.35 m beyond, stands on
+the deck. The terrain model's own ground, the river
 or the valley, runs on below it and comes up to the road at both ends. A culvert, a pier or an island in the terrain
 model keeps the ground up to the road, and so does a place where the stage passes under its own bridge. There are no
 arches or piers, and the water is ground.

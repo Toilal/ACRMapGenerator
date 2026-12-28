@@ -14,6 +14,9 @@ THICK = 0.8  # m from the road to the deck's underside
 OPEN_FROM = 2.0  # m from the road down to the ground: less is a culvert, or the foot of an abutment, and stays closed
 MIN_ROWS = 6  # rows of the band (1 m apart): a shorter opening stays closed
 
+RIM = 0.05  # m inside the verge's outer edge: surely on the deck
+BESIDE = 0.35  # m beyond the verge: what stands there, a fence, is still level with the deck
+
 TOP, GROUND, DECK = 0, 1, 2  # what a triangle is: as the mesh had it, ground under or beside a deck, a deck's own
 
 
@@ -31,6 +34,20 @@ def open_rows(at: np.ndarray, deck: np.ndarray, ground: np.ndarray, spans: list[
         on |= (at >= a) & (at <= b)
     with np.errstate(invalid="ignore"):
         return on & (deck.min(axis=1) - ground.max(axis=1) >= OPEN_FROM)
+
+
+def stand_height(
+    mesh, xy: np.ndarray, near: np.ndarray, off: np.ndarray, verge: float, rim: np.ndarray, edge: np.ndarray
+) -> np.ndarray:
+    """The height things stand at beside the road, at xy (E, N): the mesh's (MeshGround) nearest to `near`, the
+    ground's, but the deck's where the space under it is open. off: m beyond the road's edge; verge: its width; rim:
+    the places on the verge nearest to xy (inwards by RIM); edge: the height of the road's edge."""
+    z = mesh.height(xy, near)
+    by = np.flatnonzero(off <= verge + BESIDE)
+    deck = mesh.height(rim[by], edge[by])
+    with np.errstate(invalid="ignore"):
+        z[by] = np.where(deck - z[by] >= OPEN_FROM, deck, z[by])
+    return z
 
 
 def split(

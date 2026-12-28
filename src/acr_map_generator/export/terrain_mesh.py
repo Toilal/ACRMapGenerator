@@ -608,9 +608,6 @@ def build_tiles(
         under = height(px, py)
         z2 = rib[:, 2].reshape(len(rxy), nc)
         gap = bridge_gap.open_rows(st, z2[:, road_col], under, bridges)
-        z2[gap, :n_side] = z2[gap, n_side][:, None]
-        z2[gap, nc - n_side :] = z2[gap, nc - n_side - 1][:, None]
-        rib[:, 2] = z2.ravel()
     off_rib = np.abs(offs.ravel())
     if banks is not None:  # the rows along the banks: the ground as it is (export/banks.py smooths it)
         k_row = nearest_vertex(s, st)
@@ -677,6 +674,10 @@ def build_tiles(
         in_band = ok[: len(rxy) * nc].reshape(len(rxy), nc)
         gap_runs = bridge_gap.runs_of(gap & in_band.all(axis=1))
         band_ids = (np.cumsum(ok) - 1)[: len(rxy) * nc].reshape(len(rxy), nc)
+        z2 = rib[: len(rxy) * nc, 2].reshape(len(rxy), nc)  # a view: the open rows' verges level with the road
+        for a, b in gap_runs:
+            z2[a : b + 1, :n_side] = z2[a : b + 1, n_side, None]
+            z2[a : b + 1, nc - n_side :] = z2[a : b + 1, nc - n_side - 1, None]
     rib = rib[ok]
 
     # Centreline raster for distance fields (1 m cells, global integer grid)
