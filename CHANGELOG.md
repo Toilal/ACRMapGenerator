@@ -9,8 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- **Linux: the window shows the version that is installed** (#606): after an update, or in another branch of the source tree, Qt could
-  still show the page of the version before, from its cache. The app clears it at its start, as on Windows.
+- **Linux: the window shows the version that is installed** (#606): after an update, or in another branch of the source tree, the window
+  could still show the page of the version before, from Qt's or GTK's cache. The app clears it at its start, as on Windows.
 
 ## [0.13.0] - 2026-12-26
 

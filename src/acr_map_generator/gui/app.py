@@ -308,11 +308,12 @@ def clear_web_cache(storage: Path, alone: bool = True) -> None:
     """Drop the window's cached page files (HTML, scripts, styles) so a changed app never mixes old and new ones;
     the per-viewer settings (Local Storage) stay. A cache folder another window still uses (its files open) is left
     whole: deleting part of it corrupts it, and the page then fails to load its own scripts (ERR_CACHE_READ_FAILURE).
-    Each folder is first moved aside in one step, then deleted. Linux moves a folder in use all the same: Qt's is
-    cleared only with no other window open (alone)."""
+    Each folder is first moved aside in one step, then deleted. Linux moves a folder in use all the same: Qt's and
+    GTK's are cleared only with no other window open (alone)."""
     _clear_cache(storage / "EBWebView" / "Default", ("Cache", "Code Cache", "GPUCache"))
     if sys.platform == "linux" and alone:
         _clear_cache(qt_cache_dir(), ("Cache",))
+        _clear_cache(storage / "cache", ("WebKitCache",))  # GTK's
 
 
 def _clear_cache(base: Path, names: tuple[str, ...]) -> None:
