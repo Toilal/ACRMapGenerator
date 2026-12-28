@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **The map says what to do first** (#590): with no project open, a panel over the map makes or opens one, and N or a tool that
+  needs a stage points to it. In a project with no stage yet, a card on the map has **Draw a stage**. **+ New stage** is
+  now a button under the project's tree too, in every step that shows it.
+
 ## [0.13.0] - 2026-12-26
 
 ### Added
