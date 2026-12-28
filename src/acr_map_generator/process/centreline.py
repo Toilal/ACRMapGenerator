@@ -123,7 +123,12 @@ def _road_heights(dtm, xy: np.ndarray, s: np.ndarray, decks: np.ndarray) -> tupl
     straight line across the dip) and the bridged spans, each with its height's source: "lidar" (the deck) or "line"."""
     z_dtm = dtm.sample(xy[:, 0], xy[:, 1])
     z, on_deck = deck_profile(s, xy, z_dtm, decks)
-    z, dips = _bridge_profile(s, z)
+    dips, begin = [], 0
+    for st in [*on_deck, None]:  # the stretches between the decks, which keep their height
+        end = np.abs(s - st["from_m"]).argmin() if st else len(s) - 1
+        z[begin : end + 1], found = _bridge_profile(s[begin : end + 1], z[begin : end + 1])
+        dips += found
+        begin = np.abs(s - st["to_m"]).argmin() if st else end
     return z_dtm, z, sorted(on_deck + dips, key=lambda st: st["from_m"])
 
 
