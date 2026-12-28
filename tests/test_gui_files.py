@@ -214,6 +214,32 @@ def test_the_window_title_has_the_version(monkeypatch):
     assert app.window_title() == "ACRMapGenerator"
 
 
+def test_the_page_has_its_answer_before_the_window_closes():
+    """pywebview on Linux waits for ever for a window closed as it answers the page: the app went on without one."""
+    import threading
+    import time
+
+    from acr_map_generator.gui.api import Api
+
+    order, closed = [], threading.Event()
+
+    class Window:
+        def destroy(self):
+            order.append("closed")
+            closed.set()
+
+    api = Api()
+    api._window = Window()
+
+    def call():  # as pywebview's thread for a call: the method, then its answer
+        api.close_app()
+        time.sleep(0.2)
+        order.append("answered")
+
+    threading.Thread(target=call).start()
+    assert closed.wait(5) and order == ["answered", "closed"] and api._may_close
+
+
 def test_a_location_folder_opens_its_route_file(tmp_path):
     from acr_map_generator.gui.app import initial_file
 

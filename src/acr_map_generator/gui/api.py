@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -24,6 +25,7 @@ IMAGE_FILES = ("Images (*.png;*.jpg;*.jpeg;*.webp;*.svg;*.bmp;*.gif;*.tif;*.tiff
 # asked again after ANSWERS_S, and after a Fetch (Api._kept_answers)
 _answers: dict[str, tuple[float, bool]] = {}
 ANSWERS_S = 600.0
+ANSWERED_S = 5.0  # at most, for the page to have the answer to close_app
 OPENS = {".acrmg", ".kml", ".kmz", ".gpx", ".geojson"}  # a project, or a route file (the app started with one)
 
 # the map's surface colours, close to what the surface looks like (the lines get a casing that contrasts with
@@ -401,8 +403,17 @@ class Api(AppApi):
     def close_app(self) -> None:
         """The page's answer to closing (app.confirm_close asks it): saved or dropped, the window closes now."""
         self._may_close = True
-        if self._window is not None:
-            self._window.destroy()
+        if self._window is None:
+            return
+        # pywebview answers the page from this call's thread, once it returns. On Linux it waits for ever for a window
+        # closed meanwhile, and the app would go on running without one: the window closes after that thread.
+        answering, window = threading.current_thread(), self._window
+
+        def close() -> None:
+            answering.join(ANSWERED_S)
+            window.destroy()
+
+        threading.Thread(target=close).start()
 
     @_safe
     def discard_unsaved(self) -> dict:
