@@ -39,6 +39,8 @@ on the wiki.
 > - **Free.** The app is free to use, under its [terms of use](TERMS.md).
 > - **Keep the credits.** A stage you share, and a video, stream or pictures of one, credit ACR Map Generator and
 >   the open data. Each stage's CREDITS.md holds both.
+> - **Do not share the game files (pak).** They hold the game's own assets and conflict with other mods. Share the
+>   stage's design instead.
 > - **Selling needs permission first.** Ask in an issue. The supporter option of ACRMG Hub (in development) is not
 >   selling and needs none.
 > - **Unofficial fan tool.** Not affiliated with or endorsed by the game's makers. Stages are for offline,
@@ -96,6 +98,9 @@ For what changed, see the [CHANGELOG](CHANGELOG.md); for what is next, the [road
   credit; it is not optional. Removing the tool's credit breaks the terms and ends your right to use the official
   builds. Free distribution needs nothing more. Selling needs permission first: ask in an issue. The supporter option
   of ACRMG Hub (in development) is not selling and needs none.
+- **Do not share the game files made from a stage** (`.pak`, `.ucas`, `.utoc`): they hold Assetto Corsa Rally's own
+  assets, and conflict with other mods. Share its design or its Stage IR: each player's PC builds the stage with its
+  own copy of the game.
 - **In a video, a stream or pictures of a stage,** write the same credits in the description.
 - **Sharing a stage's design** (Settings, Export this project) lets others build from it. The original author's
   details and the design's licence are kept as they are.

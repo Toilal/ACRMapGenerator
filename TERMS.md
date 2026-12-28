@@ -15,9 +15,8 @@ You may use an official build for free under these terms, and make stages with i
 ## Credit is always required when you distribute a stage
 
 You may distribute a stage made with an official build for free. Whenever a stage made with an official build is
-distributed (published, shared, uploaded or sold, free or paid, in any form: the stage mod, the files the game
-loads; the Stage IR it is built from; a stage package; or any file made from them, as docs/glossary.md, "What ACRMG
-makes", names them), without exception, you must:
+distributed (published, shared, uploaded or sold, free or paid, in any form: the Stage IR, a stage pack, or any
+file made from them, as docs/glossary.md, "What ACRMG makes", names them), without exception, you must:
 
 1. **keep the tool's credit** that the build puts in the stage: "Made with ACR Map Generator" and
    <https://github.com/icq4ever/ACRMapGenerator> (both written in the export files; the first is also shown in the
@@ -31,6 +30,20 @@ makes", names them), without exception, you must:
    anything out.
 
 Changing a stage by hand afterwards, or any permission to sell it, does not remove these conditions.
+
+## Do not distribute the game files made from a stage
+
+Do not distribute the stage mod: the files the game loads (.pak, .ucas and .utoc, named zz_acrmg_*), free or paid,
+your own stages' included.
+
+- They hold Assetto Corsa Rally's own assets, copied from your copy of the game. These terms cannot give you the
+  right to pass those on.
+
+- They conflict with other mods. The game's stage list can only be replaced as a whole, so the files made on one PC
+  can hide the stages installed on another.
+
+Share the stage's design, its Stage IR or a stage pack instead: they hold no game files, and each player's PC builds
+the stage from them with its own copy of the game, next to the mods installed there.
 
 ## Credit in videos, streams and pictures
 
