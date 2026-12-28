@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **The terms of use, for ACRMG Hub and for changes of the game** (TERMS.md, README, docs/licensing.md): the supporter
+  option of ACRMG Hub (in development) is not selling and needs no permission. The terms may change with Assetto Corsa
+  Rally's policy on mods and its licence agreement (EULA), which apply whatever these terms allow.
+- **The game files made from a stage are not to be shared** (TERMS.md, README, docs): the `.pak`, `.ucas` and `.utoc`
+  files hold the game's own assets and conflict with other mods. Share the stage's design
+  or its Stage IR. Each stage's CREDITS.md says so too.
+
 ### Fixed
 
 - **Linux: no more GTK error at each start** where the app opens its window with Qt, which `--extra gui` installs. Where
