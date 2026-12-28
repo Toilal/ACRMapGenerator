@@ -77,7 +77,7 @@ ACR Map Generator/              the work folder
           centreline/                   the centre line measured on the data: width, profile, the LiDAR suggestion
           scenery/                      the trees and buildings found in the point cloud ([scenery] on)
           surface/ package/             Build: the road surface as an area; the stage package (optional)
-          viewer/ import/               pictures for the app's map
+          viewer/ import/               pictures for the app's map, what the 3D view reads of a build
         stage_ir/<IR id>/             the results: the Stage IR the builder reads (docs/stage-ir.md), with its CREDITS.md
       ss2/
       ...
@@ -119,7 +119,7 @@ The four, in plain words: [glossary.md](glossary.md#what-acrmg-makes).
 
 - **New project**: a name and a country (typed by its name, picked from a list with the flags and ISO codes).
   Empty: the stages are then drawn on the
-  map (right-click the location in the tree: New stage, or N). From a route file (KML, KMZ, GPX, GeoJSON) made
+  map (**+ New stage** under the tree, a right-click on the location, or N). From a route file (KML, KMZ, GPX, GeoJSON) made
   elsewhere: one stage per folder of the file; the file itself is only read, the project keeps its own copy of each
   stage's route.
 - **Fetch** (Route) gets a stage's data around its line (terrain, OSM roads, canopy, point cloud, aerial imagery, in
