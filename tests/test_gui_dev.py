@@ -3,6 +3,7 @@
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -123,3 +124,36 @@ def test_python_saved_goes_into_the_running_code(tmp_path):
     assert lines[0] == "reloaded a.py: call"
     assert any(line.startswith("not reloaded, a.py: SyntaxError") for line in lines)
     assert "start the app again for the fields of Shape (a.py)" in lines
+
+
+def test_the_types_follow_the_api(tmp_path, monkeypatch, capfd):
+    """On a copy of what makes them: written as the Api changes, only then, and what stops it is said."""
+    gui = tmp_path / "src" / "acr_map_generator" / "gui"
+    (tmp_path / "scripts").mkdir()
+    gui.mkdir(parents=True)
+    made = tmp_path / "frontend" / "src" / "api" / "api.gen.ts"
+    root = app.FRONTEND.parent
+    shutil.copy(root / "scripts" / "make_api_types.py", tmp_path / "scripts")
+    for package in (gui.parent, gui):
+        (package / "__init__.py").write_text("")
+    (gui / "api_types.py").write_text("from typing import TypedDict\n\nclass Shape(TypedDict):\n    side: int\n")
+    api = "class Api:\n    def call(self, a: str) -> int:\n        return 1\n"
+    (gui / "api.py").write_text(api)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "src"))
+    assert dev.make_types(tmp_path) == ["the page's types: written: api.gen.ts"]
+    assert "call(a: string): Promise<number>;" in made.read_text()
+    (gui / "api.py").write_text(api.replace("return 1", "return 2"))
+    assert dev.make_types(tmp_path) == []
+    (gui / "api.py").write_text(api.replace("a: str", "a: set"))
+    assert dev.make_types(tmp_path) == [
+        "the page's types are not made: TypeError: no TypeScript type for <class 'set'>"
+    ]
+
+    monkeypatch.setattr(dev, "POLL_S", 0.05)
+    (gui / "api.py").write_text(api)
+    dev.follow_types(tmp_path)
+    (gui / "api_types.py").write_text("from typing import TypedDict\n\nclass Shape(TypedDict):\n    height: int\n")
+    end = time.monotonic() + 20
+    while "height: number;" not in made.read_text():
+        assert time.monotonic() < end, capfd.readouterr()
+        time.sleep(0.05)

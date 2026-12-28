@@ -97,7 +97,8 @@ npm run build                                # the page the app opens: again aft
 ```
 
 After a change to a method of `gui/api.py` or to a shape in `gui/api_types.py`, run
-`uv run python scripts/make_api_types.py`, which writes their TypeScript types.
+`uv run python scripts/make_api_types.py`, which writes their TypeScript types (the app does it
+itself with `--dev`).
 
 CI runs the same checks on every push and pull request. User-visible changes go into `CHANGELOG.md`
 under `[Unreleased]`.

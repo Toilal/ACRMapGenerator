@@ -60,7 +60,7 @@ What Python's covers:
 | a function's or a method's body, its arguments, a new function, class or file | yes, also for the objects made before |
 | a constant, also where another module imports it; a `functools.cache` | yes; not another constant computed from it |
 | a step of `pipeline.STEPS`, a data provider's method | yes |
-| a new method of `Api` | yes, once the page is reloaded |
+| a new method of `Api` | yes, once the page is reloaded; its TypeScript types at once |
 | a file that does not parse | said, and the code before goes on |
 | the fields of a dataclass, a pydantic model (the stage file's, `core/stage.py`) or an Enum | no: start the app again |
 | `__init__` | for the objects made from then on |
@@ -112,8 +112,9 @@ wait for it, and throw when Python answers `{"error": ...}`.
   `const { stages } = await call("outlines")`.
 - In the page's scripts, `api` from `src/helpers.js`, which also shows that the app is busy.
 
-The types come from Python: `api.py`'s annotations, and the shapes in `gui/api_types.py`. After a change to either, run at
-the root of the repository:
+The types come from Python: `api.py`'s annotations, and the shapes in `gui/api_types.py`. With `--dev`,
+`src/api/api.gen.ts` is written again as either is saved. Otherwise, after a change to them, run at the root of the
+repository:
 
 ```
 uv run python scripts/make_api_types.py

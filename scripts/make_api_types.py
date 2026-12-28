@@ -3,7 +3,8 @@
     uv run python scripts/make_api_types.py
 
 Run after changing a public method's signature in gui/api.py or a shape in gui/api_types.py; a test checks that the
-file is up to date (tests/test_api_types.py).
+file is up to date (tests/test_api_types.py). `acr-map-generator-gui --dev` runs it as either is saved. The file is
+written only when it changes.
 """
 
 from __future__ import annotations
@@ -80,6 +81,10 @@ def render() -> str:
 
 
 if __name__ == "__main__":
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(render(), encoding="utf-8", newline="\n")
-    print(OUT)
+    made = render()
+    if OUT.is_file() and OUT.read_text(encoding="utf-8") == made:
+        print("up to date")
+    else:
+        OUT.parent.mkdir(parents=True, exist_ok=True)
+        OUT.write_text(made, encoding="utf-8", newline="\n")
+        print(f"written: {OUT.name}")

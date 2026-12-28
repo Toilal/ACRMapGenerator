@@ -62,6 +62,7 @@ def main() -> None:
         sys.exit(dev.run_both(FRONTEND, this))
     api.LOCALES = FRONTEND / "public" / "locales"
     dev.reload_python(Path(__file__).parents[1])
+    dev.follow_types(FRONTEND.parent)
     run(args.file, dev.URL)
 
 

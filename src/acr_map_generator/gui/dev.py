@@ -2,7 +2,8 @@
 once, with nothing to build. The window uses the server `npm run dev` runs in another terminal; without one, this starts
 both, each line they print after [frontend] or [backend], and stops both as either ends.
 
-The Python code saved is put into the running app too (reload_python): what that covers is in frontend/README.md."""
+The Python code saved is put into the running app too (reload_python): what that covers is in frontend/README.md.
+The TypeScript types of the Api are made again as it changes (follow_types)."""
 
 from __future__ import annotations
 
@@ -149,6 +150,39 @@ def reload_python(package: Path) -> None:
             time.sleep(POLL_S)
 
     threading.Thread(target=watch, name="acrmg-reload", daemon=True).start()
+
+
+def follow_types(root: Path) -> None:
+    """The page's types of the Api (scripts/make_api_types.py) made again as the window opens and as the files they come
+    from are saved."""
+    sources = [root / "src" / "acr_map_generator" / "gui" / name for name in ("api.py", "api_types.py")]
+
+    def watch() -> None:
+        made = None
+        while True:
+            try:
+                now = [f.stat().st_mtime for f in sources]
+            except OSError:
+                now = made  # being replaced by the editor
+            if now != made:
+                made = now
+                for line in make_types(root):
+                    print(line, flush=True)
+            time.sleep(POLL_S)
+
+    threading.Thread(target=watch, name="acrmg-types", daemon=True).start()
+
+
+def make_types(root: Path) -> list[str]:
+    """In a Python of its own: in the running one, a replaced function or shape keeps its former annotations."""
+    script = root / "scripts" / "make_api_types.py"
+    # -B: no bytecode left, as a file saved twice in a second with the same size would be read from it
+    command = [sys.executable, "-B", str(script)]
+    r = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", cwd=root)
+    said = (r.stderr if r.returncode else r.stdout).strip().splitlines()[-1:]
+    if r.returncode:
+        return [f"the page's types are not made: {line}" for line in said]
+    return [f"the page's types: {line}" for line in said if line.startswith("written")]
 
 
 def spread(package: str, changed: str, before: dict) -> None:
