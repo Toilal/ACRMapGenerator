@@ -86,21 +86,18 @@ uv run ruff check . && uv run ruff format .
 uv run python scripts/check_repo_content.py  # no game data, generated data or big files
 ```
 
-The app's page is in `frontend/`: ES modules, with Leaflet, three.js and i18next from npm, built by
-[Vite](https://vite.dev) into `src/acr_map_generator/gui/web/` (not versioned). Vue 3, Vuetify and TypeScript are there
-for new parts of it (`frontend/src/vue/mount.ts`). It needs Node 26, the version in `frontend/.node-version`
-([fnm](https://github.com/Schniz/fnm) installs it: `fnm install && fnm use` in `frontend/`):
+The app's page is in `frontend/` and needs Node 26. [frontend/README.md](frontend/README.md) says how to work on it: seeing
+changes as you make them, how its scripts are laid out, calling Python, adding a Vue component. Its checks, in that folder:
 
 ```
-cd frontend && npm ci
-npm run build       # type check, then the page the app opens: again after each change or pull
-npm run lint        # a name neither declared nor imported
+npm ci
+npm run lint
 npm test
+npm run build                                # the page the app opens: again after each change or pull
 ```
 
-To see changes as you make them: `npm run dev` there, then the app with `ACRMG_GUI_DEV_URL=http://127.0.0.1:42100`
-(the page has to be built once for the languages). After a change to a method of `gui/api.py` or to a shape in
-`gui/api_types.py`, run `uv run python scripts/make_api_types.py`, which writes their TypeScript types.
+After a change to a method of `gui/api.py` or to a shape in `gui/api_types.py`, run
+`uv run python scripts/make_api_types.py`, which writes their TypeScript types.
 
 CI runs the same checks on every push and pull request. User-visible changes go into `CHANGELOG.md`
 under `[Unreleased]`.

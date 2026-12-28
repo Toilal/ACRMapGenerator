@@ -36,9 +36,9 @@ def page_url() -> str:
     if dev:
         return dev
     index = WEB / "index.html"
-    build = "cd frontend && npm ci && npm run build"
+    build = "in the frontend folder, npm ci then npm run build"
     if not index.is_file():
-        sys.exit(f"the app's page is not built. With Node 26 or later: {build}")
+        sys.exit(f"the app's page is not built: {build} (it needs Node 26)")
     sources = [FRONTEND / "index.html", FRONTEND / "package-lock.json"]
     sources += [f for d in ("src", "public") for f in (FRONTEND / d).rglob("*") if f.is_file()]
     if any(f.is_file() and f.stat().st_mtime > index.stat().st_mtime for f in sources):

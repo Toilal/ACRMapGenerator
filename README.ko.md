@@ -163,7 +163,10 @@ ESA, LiDAR와 항공사진을 공개하는 각국과 지역의 측량 기관(프
 Linux에서 돌아갑니다. Linux에서는 `--extra gui`가 Qt WebEngine과, Drive의 코드라이버 음성용 Piper를 설치합니다.
 
 ```
-(cd frontend && npm ci && npm run build)                 # 앱 화면
+cd frontend
+npm ci
+npm run build                                            # 앱 화면
+cd ..
 uv run --extra gui acr-map-generator-gui [프로젝트]       # 앱
 uv run acr-map-generator import-route --all rally.kml   # 또는 명령줄: KML/KMZ/GPX/GeoJSON 경로로 스테이지 파일 만들기
 uv run acr-map-generator list                            # 전체 스테이지, id는 <로케이션>_<스테이지> (예: rally_ss1)

@@ -173,7 +173,10 @@ Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 and the dependen
 Windows and Linux; on Linux, `--extra gui` brings Qt WebEngine and Piper for the co-driver's voice in Drive.
 
 ```
-(cd frontend && npm ci && npm run build)                 # the app's page
+cd frontend
+npm ci
+npm run build                                            # the app's page
+cd ..
 uv run --extra gui acr-map-generator-gui [project]       # the app
 uv run acr-map-generator import-route --all rally.kml   # or the command line: stage files from a KML/KMZ/GPX/GeoJSON route
 uv run acr-map-generator list                            # all stages, by id: <location>_<stage>, e.g. rally_ss1
