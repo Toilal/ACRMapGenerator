@@ -550,6 +550,10 @@ def _objects(
             print(
                 f"  roadside objects: {objects['instances_total']} pieces ({', '.join(sorted(objects['templates']))})"
             )
+        if objects is not None and any("acr_texture" in t for t in objects["templates"].values()):
+            from .concrete_blocks import TEXTURE, write_texture
+
+            print(f"  concrete blocks: texture {TEXTURE} ({write_texture(out) / 1024:.0f} KB)")
         write_preview(out / "roadside.geojson", stage.area.crs, rs_plan, lines, cl, hw)
     if stage.config.scenery.enabled or stage.config.planting.trees:
         from .mesh_ground import MeshGround

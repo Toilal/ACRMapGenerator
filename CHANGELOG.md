@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   change, By rules and Ctrl+Z show at once. With a variant picked, its own items on its own road. They are still changed
   on the map. 2 · Terrain's 3D view shows them too; the guardrails, trees and the ground are the last build's, as before.
 - **The app in French** (Settings, Language: Français).
+- **Concrete blocks along the road** (3 · Props, Road lines; #601): the white blocks of Spain's mountain passes (malecones),
+  1.5 m long with gaps of 0.5 m, worn: the paint peeling, some corners broken off. Placed by hand, solid as a wall.
 
 ### Changed
 

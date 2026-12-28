@@ -110,6 +110,7 @@ src/acr_map_generator/
                      replay_cameras/1), from the Stage IR as written, round those set by hand ([replay]); each variant's own
                      too, round its own ([[variants]] replay)
     facades.py       the building boxes' façade atlas (render/facades.dds, procedural) and their acr_facade
+    concrete_blocks.py  the roadside's concrete blocks: their shapes and texture (render/concrete_block.dds, procedural)
     package.py       stage package; images.py menu images; gltf.py minimal glb writer
     kml.py           the built stages out to a clean KML (refined centre lines, start, finish, stop) to share
   pipeline.py      ordered build steps with fingerprints (the API for the CLI and a future web UI)

@@ -1419,3 +1419,126 @@ def test_barbed_wire_keeps_its_poles_from_the_file_to_the_build():
     assert plan.runs == [r]
     obj, meshes, lines = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
     assert obj is None and not meshes and len(lines) == 1 and lines[0]["poles"] == "post"
+
+
+class Hill(Terrain):
+    """The road of Terrain climbing 10 % eastwards, the ground with it."""
+
+    def sample(self, e, n):
+        return super().sample(e, n) + (np.asarray(e, float) - OX) / 10
+
+
+def _blocks(side="left", a=100.0, b=200.0, **cfg):
+    from acr_map_generator.core.stage import RoadsideConfig
+
+    cl, hw, cf = road()
+    cl[:, 2] += (cl[:, 0] - OX) / 10
+    r = {"kind": "concrete_block", "side": side, "from_m": a, "to_m": b}
+    plan = rs.plan_roadside(Hill(), cl, hw, cf, RoadsideConfig(enabled=True, **cfg), runs=[r], rule_kinds=set())
+    return plan, r, *rs.build_objects(plan, Hill(), cl, hw, cf, (OX, OY), 0.0, 400.0)
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_concrete_blocks_stand_along_the_edge_with_gaps(side):
+    from acr_map_generator.export import concrete_blocks as cb
+
+    plan, r, obj, meshes, lines = _blocks(side)
+    assert plan.runs == [r] and len(lines) == 1
+    inst = obj["instances"]
+    assert len(inst) == round((100 + cb.GAP) / (cb.LENGTH + cb.GAP))
+    assert set(obj["templates"]) == set(meshes) == {i["template"] for i in inst}
+    assert all(a["template"] != b["template"] for a, b in zip(inst, inst[1:]))
+    tf = [i["transform"] for i in inst]
+    x = np.array([t["position"][0] for t in tf])
+    gaps = np.diff(x) - cb.LENGTH
+    assert gaps.min() > 0.35 and gaps.max() < 0.65
+    assert x[0] - cb.LENGTH / 2 > 99.9 and x[-1] + cb.LENGTH / 2 < 200.1  # from end to end
+    sg = 1 if side == "left" else -1
+    out = np.array([-t["position"][2] for t in tf]) * sg - HW  # its middle, m beyond the edge
+    assert out.min() >= rs.PARAPET_FOOT + cb.THICK / 2 - 1e-3 and out.max() <= rs.PARAPET_FOOT + cb.THICK / 2 + 0.041
+    turned = 0
+    for t in tf:
+        assert t["scale"] is None
+        along, up = (_qrot(t["rotation"], np.array(v, float)) for v in ([1, 0, 0], [0, 1, 0]))
+        assert along[1] / along[0] == pytest.approx(0.1, abs=5e-3)  # up the road's grade, either way round
+        assert up[1] > 0.99 and abs(up[2]) < 0.01  # upright across the road
+        turned += along[0] < 0
+    assert 0 < turned < len(tf)
+    assert _blocks(side)[2] == obj  # the same every build
+    for name, t in obj["templates"].items():
+        (shape,) = t["bodies"][0]["shapes"]
+        assert t["acr_texture"] == cb.TEXTURE and shape["acr_wall"] == "PM_WallConcrete"
+        pos, dim, mid = meshes[name][0], shape["dimensions"], np.array(shape["transform"]["position"])
+        half = np.array([dim["width"], dim["height"], dim["length"]]) / 2
+        assert np.allclose(pos.min(axis=0), mid - half) and np.allclose(pos.max(axis=0), mid + half)
+
+
+def test_concrete_blocks_keep_a_level_shoulder_and_the_rules_off_it():
+    from acr_map_generator.core.stage import RoadsideConfig
+
+    plan, *_ = _blocks()
+    k = (plan.s >= 100) & (plan.s <= 200)
+    assert plan.blocks["left"][k].all() and not plan.blocks["right"].any()
+    assert np.allclose(plan.verge_mid()[0].dz[k], rs.SHOULDER_DZ)
+    cl, hw, cf = road()
+    r = {"kind": "concrete_block", "side": "left", "from_m": 100.0, "to_m": 200.0}
+    kinds = {"ditch", "guardrail", "parapet", "wall", "rockface"}
+    plan = rs.plan_roadside(Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), runs=[r], rule_kinds=kinds)
+    for m in (plan.guardrail, plan.parapet):
+        assert not m["left"][k].any()
+    for m in (plan.ditch_depth, plan.wall_height, plan.rockface):
+        assert not (m["left"][k] > 0).any()
+
+
+def test_concrete_blocks_in_a_hairpin_do_not_overlap():
+    from acr_map_generator.export import concrete_blocks as cb
+
+    t = np.linspace(0, np.pi, 40)
+    line = np.column_stack([6 * np.cos(t), 6 * np.sin(t)])  # a turn of 6 m where they stand
+    out = rs._blocks(line, np.random.default_rng(1))
+    mid = np.array([c for _, c, *_ in out])
+    assert np.linalg.norm(np.diff(mid, axis=0), axis=1).min() > cb.LENGTH + 0.1
+    for m in (0.6, 1.5, 2.6, 3.4, 3.6):  # short runs: one or two, not squeezed
+        got = rs._blocks(np.array([[0.0, 0.0], [m, 0.0]]), np.random.default_rng(2))
+        assert len(got) == (1 if m < 3.3 else 2), m
+
+
+def test_concrete_block_meshes_and_texture(tmp_path):
+    import json
+    import struct
+
+    from acr_map_generator.export import concrete_blocks as cb
+    from acr_map_generator.export.gltf import write_glb_meshes
+
+    assert cb.SHARES.sum() == pytest.approx(1)
+    for v in range(len(cb.VARIANTS)):
+        pos, nrm, tri, uv = cb.block_mesh(v)
+        assert len(tri) < 60 and len(pos) == len(nrm) == len(uv)
+        a, b, c = (pos[tri[:, i]] for i in range(3))
+        n = np.cross(b - a, c - a)
+        assert ((n * nrm[tri[:, 0]]).sum(axis=1) > 0).all()  # wound around its normal
+        assert ((a - [0, cb.HEIGHT / 2, 0]) * n).sum(axis=1).min() > 0  # ... which faces out
+        assert (uv[:, 1] >= v / 4).all() and (uv[:, 1] <= (v + 1) / 4).all()  # in its own band
+    n = cb.write_texture(tmp_path)
+    f = tmp_path / cb.TEXTURE
+    assert f.read_bytes()[:4] == b"DDS " and n == f.stat().st_size < 800_000
+    img = cb.atlas().astype(float).mean(axis=2)
+    light = [img[k * cb.BAND : k * cb.BAND + 90, : cb.HALF].mean() for k in range(4)]
+    assert light[0] > light[1] > light[2] > light[3] + 30  # more worn, darker; the last one bare
+    m = cb.block_mesh(0)
+    write_glb_meshes(tmp_path / "o.glb", {"a": (*m[:3], "x", m[3]), "b": (*rs.wall_mesh(), "y")})
+    d = (tmp_path / "o.glb").read_bytes()
+    j = json.loads(d[20 : 20 + struct.unpack("<I", d[12:16])[0]])
+    assert ["TEXCOORD_0" in g["primitives"][0]["attributes"] for g in j["meshes"]] == [True, False]
+
+
+def test_concrete_blocks_from_the_file():
+    import tomllib
+
+    from acr_map_generator.core.stage import RoadsideConfig, set_roadside_runs
+
+    ends = {"side": "left", "start": [2.0, 45.0], "end": [2.001, 45.0]}
+    (run,) = RoadsideConfig(
+        **tomllib.loads(set_roadside_runs("", [{"kind": "concrete_block", **ends}]))["roadside"]
+    ).runs
+    assert run.kind == "concrete_block" and run.offset_m is None

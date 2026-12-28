@@ -1188,15 +1188,17 @@ def _ditch_keep_out(plan):
 
 
 def _walls(plan):
-    """walled for place_cover from the roadside plan: where a retaining wall, a parapet or a rock face stands, with
+    """walled for place_cover from the roadside plan: where a retaining wall, a parapet, concrete blocks or a rock face stand, with
     WALL_KEEP m on either side (a rock face: all the roadside band behind its foot); None without any."""
     if plan is None:
         return None
+    from .concrete_blocks import THICK
     from .roadside import PARAPET_FOOT, PARAPET_THICK, WALL_FOOT, WALL_THICK
 
     spans = []  # (from, to) m beyond the edge, whether it stands there per sample, per side
     for name, lo, hi in (("wall_height", WALL_FOOT, WALL_FOOT + WALL_THICK + WALL_KEEP),
                          ("parapet", PARAPET_FOOT, PARAPET_FOOT + PARAPET_THICK + WALL_KEEP),
+                         ("blocks", PARAPET_FOOT, PARAPET_FOOT + THICK + WALL_KEEP),
                          ("rockface", WALL_FOOT, max(EDGE_M, WALL_FOOT + WALL_KEEP))):  # fmt: skip
         on = {k: np.asarray(v) > 0 for k, v in (getattr(plan, name, None) or {}).items()}
         if any(v.any() for v in on.values()):
