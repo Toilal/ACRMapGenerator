@@ -34,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Square corners all over the app**: buttons, lists, cards, dialogs, the map's own controls and the 3D view's. Only the
+  steps 1 to 8 at the top stay rounded; the map's round marks are round as before.
 - **The map shows which trees are conifers**: dark blue-green dots, broadleaves light green, olives, orchards and garden
   trees ochre. The map's legend counts each kind. The trees planted by hand have the same colours.
 - **A new variant gets the corner cut poles** (1 · Route): a copy of the full stage's, or of those of the variant it is the
