@@ -134,6 +134,14 @@ class Session:
     def location(self) -> dict[str, str]:
         return self.plan.location
 
+    def latitude(self) -> float | None:
+        """The latitude the first stage's line starts at; None in a project with no stage."""
+        for st in self.stages:
+            coords = self._lines.get(st.label) or self._trace(st.label).coords
+            if coords:
+                return round(coords[0][1], 4)
+        return None
+
     def stage_file(self, stage_id: str) -> str:
         """The stage's file as shown: <location>/<stage>/<stage>.toml in the project's parent folder (where it is, or
         goes when written)."""

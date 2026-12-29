@@ -27,3 +27,12 @@ def test_a_stage_drawn_first_goes_into_the_project_made_after(tmp_path, monkeypa
     assert drawer.root == tmp_path / "ardeche" / "_cache" / "draw"  # those to come go to the project
     assert api.add_stage("SS1", LINE)["label"] == "SS1"
     assert [o["label"] for o in api.outlines()["stages"]] == ["SS1"]
+
+
+def test_the_weather_goes_by_where_the_first_stage_is(tmp_path, monkeypatch):
+    monkeypatch.setattr(stage_mod, "PROJECTS_DIR", tmp_path)
+    api = Api()
+    info = api.new_project("Tatry", "PL")
+    assert info["weather"]["auto_by"]["lat"] is None
+    info = api.add_stage("SS1", [[20.0, 49.3], [20.01, 49.31]])["file"]
+    assert info["weather"]["auto_by"]["lat"] == 49.3 and info["weather"]["region"] == "Alsace"
