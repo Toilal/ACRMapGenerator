@@ -139,9 +139,11 @@ The four, in plain words: [glossary.md](glossary.md#what-acrmg-makes).
 - **Open**: a project's `.acrmg` file. With the app installed on Windows, a double click on the file opens it too. When
   the app is open, its window opens it in place of the project there, asking first about changes not saved.
 - **Save** (Ctrl+S) writes the project: each stage's route file, and the pacenote changes (Pacenotes keeps them in
-  a draft until then). New, Open, Save and Export KML are in the project bar at the
+  a draft until then). New, Open and Save are in the project bar at the
   top, over the steps, with the project's name, its stages and "● unsaved" while there are edits to save.
-- **Export this project** (Settings, This project) writes the project as saved to one zip, to send to someone (a bug report, a stage
+- **Export** is in the location's panel (a click on its name in the tree) and in its right-click menu. **Routes as KML**
+  writes every stage's line and timing to one KMZ, to look at in Google My Maps or Google Earth.
+- **Project as a zip** (Export, as above) writes the project as saved to one zip, to send to someone (a bug report, a stage
   to build on another computer): what you make, without the results and the cache (`_cache/`,
   `.manifest.json`, each stage's `build/` and `stage_ir/`), pacenote drafts not saved or backups (`*.bak*`). A project
   of 2 GB on disk is a zip of a few hundred kB. Edits not saved are saved first. Who made it always goes with it (the

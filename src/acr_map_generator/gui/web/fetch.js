@@ -450,6 +450,7 @@ function showLocation() {
   renderWeather(); // weather.js
   logo.render(); // logo.js
   locMeta();
+  exporting.render(); // export.js
   $("location-edit").hidden = false;
 }
 // the location's id and country, under its fields

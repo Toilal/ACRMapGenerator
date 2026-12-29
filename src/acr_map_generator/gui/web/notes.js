@@ -1646,13 +1646,4 @@ window.addEventListener("pywebviewready", () => {
   };
   $("np-voice-pick").onchange = () => window.viewer3d && window.viewer3d.pickVoice($("np-voice-pick").value);
   notes.voiceShow();
-  $("export-kml").onclick = async () => {
-    try {
-      const r = await api("export_kml");
-      if (r && r.error) return reportError(r.error);
-      if (r) setStatus(t("pacenotes.exportKml.done", { count: r.stages, path: r.path }));
-    } catch (e) {
-      reportError(e.message);
-    }
-  };
 });

@@ -1167,7 +1167,10 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 .wx-track { height: 6px; background: var(--line); overflow: hidden; }
 .wx-track span { display: block; height: 100%; }
 .wx-pct { text-align: right; font-variant-numeric: tabular-nums; }
-#st-pack-result { overflow-wrap: anywhere; } /* a long path in the Settings column */
+/* the location's exports: each button with what it is for under it */
+.loc-export { display: flex; flex-direction: column; gap: 4px; }
+.loc-export .muted { margin-bottom: 6px; }
+#export-result { overflow-wrap: anywhere; }
 /* the OSM roads being downloaded (#220): over the map, at the top, out of the way of the mode banner */
 #download-notice { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 665; max-width: min(760px, 90%);
   background: rgba(29, 34, 40, 0.92); color: #fff; border-left: 4px solid #f5a623; padding: 6px 12px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.3); }

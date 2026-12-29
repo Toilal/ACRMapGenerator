@@ -15,7 +15,6 @@
     <button id="new-project" title="A new project (one location) in the projects folder: empty (then draw its stages: right-click the location, New stage) or from a route file (KML, KMZ, GPX or GeoJSON)" data-i18n-title="bar.new.title" data-i18n="bar.new">New project…</button>
     <button id="open" class="primary" title="Open a project (its .acrmg file)" data-i18n-title="bar.open.title" data-i18n="bar.open">Open…</button>
     <button id="save" title="Save the edits (Ctrl+S) into the project (each stage's route file, &lt;stage&gt;.route.geojson); a route file opened from elsewhere stays as it was" disabled data-i18n-title="bar.save.title" data-i18n="bar.save">Save</button>
-    <button id="export-kml" title="All the location's stages as one KMZ to share (Google My Maps, Google Earth): their lines, start, splits, finish and stop, with each stage's length, surfaces and author. No surface tags or side roads: to pass on the project itself, use Export this project in Settings" disabled data-i18n-title="bar.exportKml.title" data-i18n="bar.exportKml">Export KML…</button>
   </div>
   <span id="project-title">
     <span id="project-name" title="The project open: its location and stages" data-i18n-title="bar.projectName.title"></span>
@@ -28,7 +27,7 @@
     <a href="#" id="app-github" title="The project on GitHub" data-i18n-title="bar.github.title" data-i18n="bar.github">GitHub</a>
     <button id="log-toggle" type="button" title="The log, under the map: what the app and its builds did (Ctrl+`)" data-i18n-title="bar.log.title" data-i18n="bar.log">Log</button>
     <button id="support-open" type="button" popovertarget="support"><span class="heart">♥</span> <span data-i18n="about.support">Support</span></button>
-    <button id="settings" title="Settings: the projects folder, the game's folder, the builder's work folder, the project's LiDAR download, exporting the project as a zip" data-i18n-title="bar.settings.title" data-i18n="bar.settings">Settings</button>
+    <button id="settings" title="Settings: the projects folder, the game's folder, the builder's work folder, the project's LiDAR download" data-i18n-title="bar.settings.title" data-i18n="bar.settings">Settings</button>
     <button id="about" title="About this app" data-i18n-title="bar.about.title" data-i18n="bar.about">About</button>
   </div>
 </div>
@@ -121,6 +120,14 @@
       <div id="loc-weather" hidden></div>
       <div id="loc-meta" class="muted"></div>
       <div class="actions"><button id="loc-apply" class="primary" title="Apply the name, description and author; Save (Ctrl+S) keeps them (a new name moves the location's folder then: it asks first)" data-i18n-title="map.loc.apply.title" data-i18n="map.loc.apply">Apply</button></div>
+      <h4 data-i18n="map.export">Export</h4>
+      <div class="loc-export">
+        <button id="export-kml" type="button" title="All the location's stages as one KMZ to share (Google My Maps, Google Earth): their lines, start, splits, finish and stop, with each stage's length, surfaces and author. No surface tags or side roads: to pass on the project itself, export the project" data-i18n-title="map.export.kml.title" data-i18n="map.export.kml">Routes as KML…</button>
+        <span class="muted small" data-i18n="map.export.kml.help">To look at: Google My Maps, Google Earth.</span>
+        <button id="export-project" type="button" title="The project as saved, as one zip to send to someone (a bug report, a stage to build on another computer): its project file and its stages' files, without what Fetch and Build get again (_cache, each stage's build and stage_ir). Unzipped into the projects folder, it opens as it was." data-i18n-title="map.export.project.title" data-i18n="map.export.project">Project as a zip…</button>
+        <span class="muted small" data-i18n="map.export.project.help">To go on with in this app: someone else, another computer, a bug report.</span>
+      </div>
+      <p id="export-result" class="small" hidden></p>
     </section>
 
     <section id="stage-box" hidden>
@@ -639,10 +646,6 @@
     <p id="st-lidar" class="small"></p>
     <p class="muted small" data-i18n="settings.lidar.help">The classified point cloud, downloaded for the trees, buildings and the road's surface (shared by the project's stages; often hundreds of MB). What was found in it stays, so the stages still build without it; it is downloaded again only when they must be found again (other choices for them, or a new line).</p>
     <div class="actions"><button type="button" id="st-lidar-delete" data-i18n="settings.lidar.delete">Delete it</button></div>
-    <label data-i18n="settings.export">Export</label>
-    <p class="muted small" data-i18n="settings.export.help">The project as saved, as one zip to send to someone (a bug report, a stage to build on another computer): its project file and its stages' files, without what Fetch and Build get again (_cache, each stage's build and stage_ir). Unzipped into the projects folder, it opens as it was.</p>
-    <p id="st-pack-result" class="small" hidden></p>
-    <div class="actions"><button type="button" id="st-pack" disabled data-i18n="settings.export.button">Export this project…</button></div>
     </section>
     </div>
     <div class="actions"><button value="close" class="primary" data-i18n="common.close">Close</button></div>
@@ -747,6 +750,7 @@
 <script src="rally_kinds.js"></script>
 <script src="view.js"></script>
 <script src="project.js"></script>
+<script src="export.js"></script>
 <script src="fetch.js"></script>
 <script src="stage.js"></script>
 <script src="sideroads.js"></script>
