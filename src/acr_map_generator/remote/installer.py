@@ -111,6 +111,7 @@ class RemoteInstaller:
             project=project.id,
             stages=[sid for _, sid in project.stages],
             description=project.options(read)["description"],
+            lat=project.location.get("lat"),
         )
         return theirs, {f"{project.id}_{s}" for rel in old if (s := files.ir_of(rel))}
 
@@ -205,6 +206,7 @@ class RemoteInstaller:
                     stages=[sid for sid, _, _ in todo],
                     all=[sid for _, sid in project.stages],
                     description=description,
+                    lat=project.location.get("lat"),
                 )
 
         return RemoteJob("install", self._link, log, begin, sends=True)

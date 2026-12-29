@@ -548,7 +548,7 @@ main:has(#start-none:not([hidden])) :is(#view-switch, #route-views, #terrain-vie
 body.step-install #step-pane { padding: 16px 20px; }
 
 /* Install */
-.inst-target { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; }
+.inst-target { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); }
 .inst-target svg { flex: none; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 /* on another PC: its own colour, on all that says where it goes */
 body:not(.inst-there) .inst-target svg { margin-left: -26px; }

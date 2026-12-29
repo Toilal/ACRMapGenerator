@@ -196,6 +196,19 @@ def test_a_stage_is_installed_updated_and_taken_out_from_the_other_pc(there, pro
     assert there.states(project)["stages"]["T"]["state"] == "none"
 
 
+def test_the_weather_there_is_the_one_shown_here(there, project, game_pc):
+    """Auto goes by the latitude in a country it does not know, and the copy has not all that the app knows it from."""
+    f = stage_mod.location_file(stage_mod.project_dir("x"))
+    f.write_text(re.sub(r'country = ".*"', 'country = "PL"', f.read_text(encoding="utf-8")), encoding="utf-8")
+    here = Project({**project.location, "country": "PL", "lat": 58.0}, project.stages)
+    assert run(there.install_job(here, ["T"], lambda line: None))["state"] == "done"
+    spec = json.loads((install.specs_dir(game_pc) / f"{ACR.lower()}.json").read_text())
+    assert spec["Weather"] == "Sweden"
+    assert there.states(here)["stages"]["T"]["state"] == "installed"
+    with pytest.raises(RuntimeError, match="not a latitude"):
+        there._link.call("states", project="x", stages=["x_t"], lat="north")
+
+
 @pytest.fixture
 def played(game_pc, monkeypatch):
     """Test play on the PC with the game, but for Windows, the builder's script and Steam: what they were given."""
@@ -872,6 +885,7 @@ def test_an_app_no_longer_paired_is_refused(there, project):
 def test_an_app_unpaired_during_a_transfer_is_told_so(there, server, tmp_path, monkeypatch, most):
     """Refused while it sends: the answer arrives, or is asked for once the file is cut short."""
     monkeypatch.setattr(server_mod, "UNREAD_MOST", most)
+    monkeypatch.setattr(client, "CALL_S", 3.0)  # the wait of a sender that nobody reads
     big = tmp_path / "big.bin"
     big.write_bytes(bytes(24 << 20))
     (app,) = identity.paired()
@@ -983,7 +997,7 @@ def test_the_page_installs_there_once_paired(server, project, game_pc, monkeypat
     r = api.remote_pair(f"127.0.0.1:{server.server_address[1]}", None, server.pairer.key)
     assert r["remote"]["on"] and r["remote"]["name"]
     api._session = SimpleNamespace(
-        location=project.location, stages=[SimpleNamespace(label="T", stage_id="x_t")], log=[]
+        location=project.location, stages=[SimpleNamespace(label="T", stage_id="x_t")], log=[], latitude=lambda: 44.5
     )
     assert api.install_states()["remote"] == {"name": r["remote"]["name"]}
     assert "another PC" in api.install_fix("extract")["error"]

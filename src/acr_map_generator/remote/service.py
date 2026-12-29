@@ -124,8 +124,11 @@ class Service:
         description = args.get("description")
         if description is not None and (not isinstance(description, str) or len(description) > DESCRIPTION_MOST):
             raise ValueError("description: not a text")
+        lat = args.get("lat")  # where the project's first stage starts: its weather may go by it (weather.auto_region)
+        if lat is not None and not (type(lat) in (int, float) and -90 <= lat <= 90):
+            raise ValueError("lat: not a latitude")
         with stage_mod.projects_in(c.folder):
-            return c.folder, Project(located(location), [(s, s) for s in stages], description)
+            return c.folder, Project({**located(location), "lat": lat}, [(s, s) for s in stages], description)
 
     # --- step 8 ---
 
