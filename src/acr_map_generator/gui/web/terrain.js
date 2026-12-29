@@ -807,6 +807,7 @@ terrain.pickKind = function (set, kind) {
   terrain.startAdd(kind);
 };
 terrain.openPicker = function (set, at) {
+  if (!state.file) return start.stageFirst();
   const p = terrain.picker;
   if (!p.hidden) return terrain.closePicker();
   terrain.rowCard.hidden = true;
@@ -1217,6 +1218,7 @@ terrain.clear = function (kind) {
 // adding: the kind's button, then two clicks along the road (the first one's side of the road is the run's side)
 // like: rally.js's {turn, model, color} for the one to put (one more like the one picked)
 terrain.startAdd = function (kind, like) {
+  if (!state.file) return start.stageFirst();
   if (rally.has(kind)) return rally.startAdd(kind, like);
   if (planting.has(kind)) return planting.startAdd(kind);
   const btn = terrain.addButtons().find((b) => b.dataset.add === kind);

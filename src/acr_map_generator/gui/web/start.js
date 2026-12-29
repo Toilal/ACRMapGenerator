@@ -1,5 +1,5 @@
-// What to do first, said on the map: with no project open, a panel over the dimmed map (make one, or open one); in a
-// project with no stage yet, a card that leaves the map free to move (draw one).
+// What to do first, the map left free to move: with no project open, in the panel on the left (make one, or open one); in
+// a project with no stage yet, a card on the map (draw one).
 "use strict";
 const start = {
   ready: false, // the app's start is over: the last project is open, or there is none
@@ -14,7 +14,7 @@ const start = {
   stageFirst(key) {
     if (state.file) return setStatus(t(key));
     setStatus(t("map.start.first"));
-    if (!$("start-none").hidden) $("start-none").firstElementChild.animate({ scale: [1, 1.04, 1] }, { duration: 300 });
+    if (!$("start-none").hidden) $("start-none").animate({ backgroundColor: ["transparent", "var(--sel)", "transparent"] }, { duration: 700 });
   },
 };
 $("start-new").onclick = () => $("new-project").click();

@@ -500,10 +500,13 @@ body.resizing-height { cursor: row-resize; user-select: none; }
 .start-card h2 { margin: 0 0 6px; font-size: 18px; }
 .start-card p { margin: 0; }
 .start-card .actions { justify-content: center; }
-/* over the map's own buttons (Leaflet's, 1000) */
-#start-none { position: absolute; inset: 0; z-index: 1100; display: flex; align-items: center; justify-content: center;
-  background: rgba(0, 0, 0, .45); }
-#start-none[hidden] { display: none; }
+#start-none h2 { margin: 12px 0 6px; }
+#start-none p { margin: 0; }
+/* no project yet: nothing of a stage's beside it, nor over the map, which is free to move */
+#aside:has(#start-none:not([hidden])) > section:not(#start-none),
+main:has(#start-none:not([hidden])) :is(#view-switch, #route-views, #terrain-views, #notes-switch, #replay-switch, #notes-mapplay, #replay-strip) { display: none; }
+#start-none .actions { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+#start-none .actions button { padding: 8px 12px; }
 #start-empty { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 640; padding: 12px 20px; }
 #start-empty h2 { font-size: 15px; }
 #start-empty .actions { margin-top: 10px; }
@@ -866,6 +869,8 @@ body.notes-drive #v3-mode-orbit, body.notes-drive #v3-mode-drive { display: none
 #view-switch[hidden], #route-views[hidden], #terrain-views[hidden] { display: none; }
 #view-switch button, #route-views button, #terrain-views button { border: none; background: var(--panel); padding: 6px 14px; white-space: nowrap; }
 @media (max-width: 1000px) { :is(#view-switch, #route-views, #terrain-views) button { padding: 6px 8px; } } /* the smallest window: all of them still fit */
+/* not there yet: greyed, the map not seen through it */
+:is(#view-switch, #route-views, #terrain-views) button:disabled { opacity: 1; color: color-mix(in srgb, var(--text) 40%, var(--panel)); }
 #view-switch button + button, #route-views button + button, #terrain-views button + button { border-left: 1px solid var(--line); }
 #view-switch button.on, #route-views button.on, #terrain-views button.on { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 /* Build: which line the build uses, and pins */
