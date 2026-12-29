@@ -717,8 +717,8 @@ function drawProfile(v, layer = build.layer) {
   box.hidden = false;
   map.invalidateSize();
   const W = Math.max(200, box.clientWidth),
-    H = box.clientHeight || 130;
-  const pad = { l: 44, r: 14, t: 28, b: 20 }; // above: the timing points' badges
+    H = box.clientHeight || 150;
+  const pad = { l: 44, r: 14, t: 40, b: 20 }; // above: the timing points' badges
   const L_ = v.line;
   const len = L_.m[L_.m.length - 1];
   // the variant picked (Route, Props): only its road, the way it is driven, with its timing (#529, #530)

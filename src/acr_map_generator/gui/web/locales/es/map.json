@@ -65,6 +65,7 @@
   "map.v3.legend.finish": "meta",
   "map.v3.legend.steep": "empinado (> 20 %)",
   "map.profile.title": "Altitud a lo largo del tramo: pasa por encima para ver el lugar en el mapa, haz clic para ir allí",
+  "map.graph.resize.title": "Arrastra para hacer el gráfico más alto o más bajo; doble clic para la altura habitual",
   "map.np.help": "Un proyecto es un lugar: la entrada del menú bajo la que se enumeran sus tramos. Se crea en la carpeta de proyectos (Configuración).",
   "map.np.file.title": "Un archivo de ruta (KML, KMZ, GPX o GeoJSON): sus trazados se convierten en los tramos. El archivo en sí queda como está: el proyecto guarda su propia copia",
   "map.np.file": "Desde un archivo de ruta…",

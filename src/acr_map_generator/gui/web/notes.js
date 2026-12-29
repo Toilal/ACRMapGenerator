@@ -1092,7 +1092,7 @@ notes.timeline = function () {
   box.hidden = false;
   map.invalidateSize();
   const W = Math.max(200, box.clientWidth),
-    H = box.clientHeight || 118;
+    H = box.clientHeight || 150;
   const pad = { l: 44, r: 12, t: 22, b: 18 };
   const m0 = Math.max(0, v.start_m - 30),
     m1 = Math.min(4 * (v.line_z.length - 1), Math.max(v.finish_m, v.stop_m || 0) + 30); // the stage (to the stop), and a little either side
@@ -1446,9 +1446,11 @@ notes.timelineMark = function (i) {
   if (i == null || notes.drive || !notes.view || !notes.view.line[i]) return;
   notes.tlMark = L.circleMarker(ll(notes.view.line[i]), { pane: "car", radius: 7, color: "#fff", weight: 3, fillColor: "#111", fillOpacity: 1, interactive: false }).addTo(notes.layer);
 };
-new ResizeObserver(() => {
+// drawn again as wide as the map, and as high as its edge is dragged
+const timelineSize = new ResizeObserver(() => {
   if (state.stepNo === STEP.notes && notes.view && notes.view.built) notes.timeline();
-}).observe($("map-wrap"));
+});
+for (const id of ["map-wrap", "notes-timeline"]) timelineSize.observe($(id));
 
 // the view of Pacenotes: "map", "3d" (the stage from above, orbiting) or "drive"; notes.drive: a 3D one shows
 notes.mode = "map";
