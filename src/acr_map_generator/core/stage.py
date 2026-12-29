@@ -715,7 +715,7 @@ class StageConfig(_Strict):
     install: InstallConfig = InstallConfig()  # how 8 · Install builds the mod (the road's look)
     # the ground in the game's own textures, not the aerial imagery (off by default; native_terrain_texturing.py)
     native_ground: NativeGroundConfig | None = None
-    planting: PlantingConfig = PlantingConfig()  # trees planted by hand (core/planting.py)
+    planting: PlantingConfig = PlantingConfig()  # trees and shrubs planted by hand (core/planting.py)
     replay: ReplayConfig = ReplayConfig()  # the replay's cameras set by hand (core/replay.py)
     rally: RallyConfig = RallyConfig()  # the rally day: signs, tape, spectators (on by default; core/rally.py)
 

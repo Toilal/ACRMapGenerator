@@ -38,9 +38,9 @@ def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
     piece from its IR instance (cut back from the road, split when long): a box's size is its scale, a game house's its
     mesh's extents (game_assets.HOUSES) times its scale. Trees only with the build's scenery; a conifer by the mesh the
     IR has there (a low tree's kind is the export's: export.scenery.low_as_forest), by its kind where that is unknown.
-    by_hand: the trees planted by hand (core.planting.planted)."""
+    by_hand: the trees and shrubs planted by hand (core.planting.planted)."""
     from ..export.game_assets import HOUSES
-    from ..export.scenery import conifer_templates, house_template
+    from ..export.scenery import PLANTED_SHRUBS, conifer_templates, decor_template, house_template
 
     o = ir["coordinates"]["origin"]
     e0, n0 = o["easting"], o["northing"]
@@ -53,13 +53,14 @@ def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
     trees = [*trees, *by_hand]
     if trees:
         conifer = conifer_templates()
+        low = {decor_template(n) for n in PLANTED_SHRUBS} if by_hand else ()  # a low shrub has no trunk (decor)
         placed = {
             (round(i["transform"]["position"][0], 1), round(i["transform"]["position"][2], 1)): (
                 i["transform"]["position"][1],
                 conifer.get(i["template"]),
             )
             for i in inst
-            if i["template"].startswith(TREE_TEMPLATE)
+            if i["template"].startswith(TREE_TEMPLATE) or i["template"] in low
         }
         for t in trees:
             x, z = round(round(t["x"] - e0, 3), 1), round(round(n0 - t["y"], 3), 1)  # rounded as the IR's first
