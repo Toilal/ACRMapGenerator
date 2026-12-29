@@ -50,13 +50,11 @@ function drawStageMarks() {
     return;
   }
   if (p) {
-    // a variant's km are counted from its own start, the way it is driven
-    const at = (k) => (mine && k != null ? variants.routeKm(p.route, k) : k);
     const nums = splitNumbers(p.marks);
-    p.marks.forEach((m, i) => shown(m) && mapBadge(look(m), nums[i], { title: markTitle(look(m), at(m.km)) }).addTo(layers.marks));
+    p.marks.forEach((m, i) => shown(m) && mapBadge(look(m), nums[i], { title: markTitle(look(m), m.km != null ? along.routeText(p, m.km) : null) }).addTo(layers.marks));
     for (const c of p.surfaces.source === "OSM" ? p.surfaces.changes : []) {
       const m = { surface: c.surface, lat: c.lat, lon: c.lon };
-      mapBadge(m, null, { osm: true, title: `${c.surface} · ${km(at(c.km))}<br>${c.note}` }).addTo(layers.marks);
+      mapBadge(m, null, { osm: true, title: `${c.surface} · ${along.routeText(p, c.km)}<br>${osmNote(c)}` }).addTo(layers.marks);
     }
   } else {
     const nums = splitNumbers(o.marks);
@@ -64,6 +62,8 @@ function drawStageMarks() {
   }
 }
 
+// a surface change's note without its km: they count from the line's first point, and the place is said beside it
+const osmNote = (c) => c.note.replace(/, [\d.]+ km$/, "");
 // while editing: OSM's surface changes that have no placemark yet, faint; a click makes one a placemark
 function drawOsmSuggestions(o) {
   const p = state.preview;
@@ -77,7 +77,7 @@ function drawOsmSuggestions(o) {
     const m = { surface: c.surface, lat: c.lat, lon: c.lon };
     const mk = mapBadge(m, null, {
       osm: true,
-      title: `${t("route.marks.osmSuggests", { surface: c.surface, at: km(variants.routeKm(p.route, c.km)) })}<br>${c.note}<br><b>${t("route.marks.osmAdd")}</b>`,
+      title: `${t("route.marks.osmSuggests", { surface: c.surface, at: along.routeText(p, c.km) })}<br>${osmNote(c)}<br><b>${t("route.marks.osmAdd")}</b>`,
     });
     mk.on("click", () => editMarks((ms) => ms.push({ name: markName(c.surface), lat: c.lat, lon: c.lon })));
     mk.addTo(layers.marks);

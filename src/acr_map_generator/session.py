@@ -134,6 +134,14 @@ class Session:
     def location(self) -> dict[str, str]:
         return self.plan.location
 
+    def latitude(self) -> float | None:
+        """The latitude the first stage's line starts at; None in a project with no stage."""
+        for st in self.stages:
+            coords = self._lines.get(st.label) or self._trace(st.label).coords
+            if coords:
+                return round(coords[0][1], 4)
+        return None
+
     def stage_file(self, stage_id: str) -> str:
         """The stage's file as shown: <location>/<stage>/<stage>.toml in the project's parent folder (where it is, or
         goes when written)."""
@@ -556,6 +564,14 @@ class Session:
             root = stage_mod.project_cache(stage_mod.project_dir(loc), stage_mod.DRAW)
             self._drawer = Drawer(f"{loc}_draw", log=self.log.append, root=root)
         return self._drawer
+
+    def take_drawer(self, drawer) -> None:
+        """The drawer of a line drawn before there was a project: its roads are kept, new ones go to the project's cache."""
+        loc = self.location["id"]
+        drawer.name = f"{loc}_draw"
+        drawer.root = stage_mod.project_cache(stage_mod.project_dir(loc), stage_mod.DRAW)
+        drawer.log = self.log.append
+        self._drawer = drawer
 
     def add_stage(self, name: str, coords: list, place: str = "") -> str:
         """A new stage with a drawn line ([[lon, lat], ...]) and its place (menu name, the folder's description);

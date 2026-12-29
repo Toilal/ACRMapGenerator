@@ -295,6 +295,42 @@ function roadAt(runs, k) {
   return r ? r.road : "";
 }
 
+// the top edge of a panel at the bottom, dragged: its height in a CSS variable, kept between runs; a double click puts
+// the usual height back. bottom(): where the panel ends on the screen
+function dragHeight(bar, name, key, least, bottom) {
+  const root = document.documentElement.style;
+  try {
+    const h = localStorage.getItem(key);
+    if (h) root.setProperty(name, h);
+  } catch (_) {}
+  bar.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    bar.classList.add("drag");
+    document.body.classList.add("resizing-height");
+    const end = bottom();
+    const move = (ev) => root.setProperty(name, `${Math.round(Math.max(least, Math.min(end - ev.clientY, window.innerHeight * 0.7)))}px`);
+    const up = () => {
+      bar.classList.remove("drag");
+      document.body.classList.remove("resizing-height");
+      removeEventListener("mousemove", move);
+      removeEventListener("mouseup", up);
+      try {
+        localStorage.setItem(key, root.getPropertyValue(name));
+      } catch (_) {}
+    };
+    addEventListener("mousemove", move);
+    addEventListener("mouseup", up);
+  });
+  bar.addEventListener("dblclick", () => {
+    root.removeProperty(name);
+    try {
+      localStorage.removeItem(key);
+    } catch (_) {}
+  });
+}
+// the graph under the map: the elevation's and Pacenotes' timeline, one height for both
+dragHeight($("graph-resize"), "--graph-h", "acrmg.graph.h", 110, () => $("map-wrap").getBoundingClientRect().bottom);
+
 // --- the log: a panel over the status bar, shown and hidden with its button (Ctrl+`); its height dragged ---
 const LOG_KEY = "acrmg.log";
 function showLog(on) {
@@ -317,34 +353,11 @@ function logNews(lines) {
 }
 (function logPanel() {
   try {
-    const h = localStorage.getItem(LOG_KEY + ".h");
-    if (h) document.documentElement.style.setProperty("--log-h", h);
     if (localStorage.getItem(LOG_KEY + ".open") === "1") showLog(true);
   } catch (_) {}
   $("log-toggle").onclick = () => showLog();
   $("log-close").onclick = () => showLog(false);
-  const bar = $("log-resize");
-  bar.addEventListener("mousedown", (e) => {
-    e.preventDefault();
-    bar.classList.add("drag");
-    document.body.classList.add("resizing-log");
-    const bottom = $("statusbar").getBoundingClientRect().top;
-    const move = (ev) => {
-      const h = Math.max(60, Math.min(bottom - ev.clientY, window.innerHeight * 0.7));
-      document.documentElement.style.setProperty("--log-h", `${h}px`);
-    };
-    const up = () => {
-      bar.classList.remove("drag");
-      document.body.classList.remove("resizing-log");
-      removeEventListener("mousemove", move);
-      removeEventListener("mouseup", up);
-      try {
-        localStorage.setItem(LOG_KEY + ".h", getComputedStyle(document.documentElement).getPropertyValue("--log-h"));
-      } catch (_) {}
-    };
-    addEventListener("mousemove", move);
-    addEventListener("mouseup", up);
-  });
+  dragHeight($("log-resize"), "--log-h", LOG_KEY + ".h", 60, () => $("statusbar").getBoundingClientRect().top);
 })();
 
 // --- resizable side panel ---

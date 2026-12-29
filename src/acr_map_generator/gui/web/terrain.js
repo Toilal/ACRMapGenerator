@@ -402,6 +402,7 @@ terrain.renderSurfaces = function () {
   };
   $("terrain-surf-source").textContent = p.errors.length ? p.errors.map((e) => e.text).join(" · ") : from[p.surfaces.source] || p.surfaces.source;
   const st = terrain.stretches();
+  const at = (k) => along.routeText(p, k);
   // the columns' heads: the surface is the physics (how the stretch drives), the look only how it is drawn
   // the × column's place, kept where there is no ×, so every row's menus are as wide
   const gap = () => el("button", { className: "icon", textContent: "×", disabled: true, style: "visibility:hidden" });
@@ -421,14 +422,14 @@ terrain.renderSurfaces = function () {
       pick.onclick = (e) => e.stopPropagation();
       const lookOf = (surface) => (terrain.lookPick(surface, s.look).value || null); // kept when the new surface takes it
       pick.onchange = () =>
-        terrain.setStretches(st.map((x, j) => (j === i ? { ...x, surface: pick.value, look: lookOf(pick.value) } : x)), `${km(s.km)}: ${pick.value}`);
+        terrain.setStretches(st.map((x, j) => (j === i ? { ...x, surface: pick.value, look: lookOf(pick.value) } : x)), `${at(s.km)}: ${pick.value}`);
       const lookSel = terrain.lookPick(s.surface, s.look);
       lookSel.onclick = (e) => e.stopPropagation();
       lookSel.onchange = () =>
-        terrain.setStretches(st.map((x, j) => (j === i ? { ...x, look: lookSel.value || null } : x)), `${km(s.km)}: ${lookSel.value || t("terrain.surf.ownLook")}`);
+        terrain.setStretches(st.map((x, j) => (j === i ? { ...x, look: lookSel.value || null } : x)), `${at(s.km)}: ${lookSel.value || t("terrain.surf.ownLook")}`);
       const items = [
         el("span", { className: "swatch", style: `background:${surfaceColor(s.surface)}` }),
-        el("span", { className: "km", textContent: `${s.km.toFixed(2)}–${s.to_km.toFixed(2)} km` }),
+        el("span", { className: "km", textContent: `${along.routeEnds(p, s.km, s.to_km, along.num).join("–")} km` }),
         pick,
         lookSel,
       ];
@@ -436,7 +437,7 @@ terrain.renderSurfaces = function () {
         const del = el("button", { className: "icon", textContent: "×", title: t("terrain.surf.remove.title") });
         del.onclick = (e) => {
           e.stopPropagation();
-          terrain.setStretches(st.filter((_, j) => j !== i), t("terrain.surf.removed", { at: km(s.km) }));
+          terrain.setStretches(st.filter((_, j) => j !== i), t("terrain.surf.removed", { at: at(s.km) }));
         };
         items.push(del);
       } else {
@@ -553,7 +554,7 @@ terrain.cutClick = function (e) {
   const st = terrain.stretches();
   const here = st.find((s) => k >= s.km && k < s.to_km) || st[st.length - 1];
   const surface = terrain.categoryOf(here.surface) === "Tarmac" ? "GravelHard" : "TarmacSmooth";
-  terrain.setStretches([...st, { km: k, surface }], t("terrain.surf.cut.added", { surface, at: km(k) }));
+  terrain.setStretches([...st, { km: k, surface }], t("terrain.surf.cut.added", { surface, at: along.routeText(p, k) }));
 };
 terrain.cancelCut = function (quiet = false) {
   if (!terrain.cutting) return;
@@ -569,9 +570,10 @@ terrain.drawSurfaces = function () {
   const p = terrain.preview;
   if (!p || !boxOn("surfaces")) return; // hidden: the legend's box
   const st = terrain.stretches();
+  const at = (k) => along.routeText(p, k);
   for (const s of st) {
     L.polyline(terrain.routeBetween(s.km, s.to_km), { color: surfaceColor(s.surface), weight: 9, opacity: 0.55 })
-      .bindTooltip(`${terrain.stretchName(s)} · ${km(s.km)} – ${km(s.to_km)} (${Math.round((s.to_km - s.km) * 1000)} m)`, { sticky: true })
+      .bindTooltip(`${terrain.stretchName(s)} · ${along.routeEnds(p, s.km, s.to_km).join(" – ")} (${Math.round((s.to_km - s.km) * 1000)} m)`, { sticky: true })
       .addTo(terrain.layer);
   }
   st.forEach((s, i) => {
@@ -579,7 +581,7 @@ terrain.drawSurfaces = function () {
     const mk = L.marker(ll(terrain.pointAtKm(s.km)), {
       draggable: true,
       icon: L.divIcon({ className: "surface-cut", html: `<span style="background:${surfaceColor(s.surface)}"></span>`, iconSize: [14, 14] }),
-      title: t("terrain.surf.handle.title", { from: terrain.stretchName(st[i - 1]), to: terrain.stretchName(s), at: km(s.km) }),
+      title: t("terrain.surf.handle.title", { from: terrain.stretchName(st[i - 1]), to: terrain.stretchName(s), at: at(s.km) }),
       zIndexOffset: 500,
     }).addTo(terrain.layer);
     mk.on("dragend", () => {
@@ -590,11 +592,11 @@ terrain.drawSurfaces = function () {
         setStatus(t("terrain.surf.handle.far"));
         return terrain.draw();
       }
-      terrain.setStretches(st.map((x, j) => (j === i ? { ...x, km: k } : x)), t("terrain.surf.moved", { surface: s.surface, at: km(k) }));
+      terrain.setStretches(st.map((x, j) => (j === i ? { ...x, km: k } : x)), t("terrain.surf.moved", { surface: s.surface, at: at(k) }));
     });
     mk.on("contextmenu", (e) => {
       L.DomEvent.preventDefault(e.originalEvent);
-      terrain.setStretches(st.filter((_, j) => j !== i), t("terrain.surf.removed", { at: km(s.km) }));
+      terrain.setStretches(st.filter((_, j) => j !== i), t("terrain.surf.removed", { at: at(s.km) }));
     });
   });
 };
@@ -688,18 +690,12 @@ terrain.showRowCard = function (kind, at) {
   card.innerHTML = `<b>${ROADSIDE[kind].plural}</b><svg viewBox="0 0 160 90">${art}${personBeside(kind)}</svg><span>${t("terrain.card.row", { text: pictureText(kind) })}</span>`;
   terrain.placeRowCard(at);
 };
-// over a split button's ▾: what it opens, its category and the kinds in it
-terrain.showSetCard = function (set, at) {
-  const kinds = set.kinds.map((k) => `<div>${toolIcon(k)}<span>${ROADSIDE[k].name}</span></div>`).join("");
-  terrain.rowCard.innerHTML = `<b>${set.name}</b><div class="set-kinds">${kinds}</div><span class="muted">${t("terrain.set.caret.card")}</span>`;
-  terrain.placeRowCard(at);
-};
 terrain.placeRowCard = function (at) {
   const card = terrain.rowCard;
   card.hidden = false;
   const r = at.getBoundingClientRect();
   card.style.left = `${r.right + 10}px`;
-  card.style.top = `${Math.max(6, Math.min(r.top - 6, innerHeight - card.offsetHeight - 6))}px`;
+  card.style.top = `${Math.max(6, Math.min(r.top, innerHeight - card.offsetHeight - 6))}px`;
 };
 
 // over the fields' options (Trees and buildings): the verge as each choice leaves it, to the scale of the pictures above:
@@ -743,10 +739,12 @@ for (const [id, choice] of Object.entries(FIELD_CARDS)) {
 }
 
 // --- Props' split buttons (view.js PROP_SETS): the button places the kind used last (kept from session to session),
-// ▾ opens the set's picker: its kinds (the recent ones first), each with its picture on the mouse over ---
+// ▾ opens the set's picker, by the mouse over it: its kinds (the recent ones at their left, nearest the button), each with its picture on
+// the mouse over. It closes as the mouse leaves; a click on ▾ keeps it open ---
 const PROP_LAST = "acrmg.props.last.";
 const PROP_RECENT = "acrmg.props.recent.";
 const PROP_SEARCH_FROM = 9; // a search field once a set has this many kinds
+const PROP_ROWS = 10; // the most kinds one under another in its picker
 const toolIcon = (kind) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[kind]}</svg>`;
 const stored = (key, fallback) => {
   try {
@@ -770,24 +768,57 @@ terrain.setKindTitle = function (set) {
   if (!b) return;
   b.title = t("terrain.set.title", { set: set.name, kind: ROADSIDE[b.dataset.add].name });
   const caret = b.querySelector(".caret");
-  if (caret) caret.title = ""; // not the button's: its card says what it opens
+  if (caret) caret.title = ""; // not the button's: its picker says what it is
 };
 for (const set of PROP_SETS.filter((s) => s.kinds.length)) {
   const last = stored(PROP_LAST + set.id, null);
   terrain.setKind(set, set.kinds.includes(last) ? last : set.kinds[0]);
   const b = document.getElementById(`tool-set-${set.id}`);
   b.addEventListener("mouseenter", () => terrain.setKindTitle(set)); // in the language chosen now
-  // the kind it places, or over ▾ the category where it has several kinds; mouseover: from one to the other too
+  // the kind it places, or over ▾ its picker where it has several kinds; mouseover: from one to the other too
   b.addEventListener("mouseover", (e) => {
-    if (!terrain.picker.hidden) return;
-    if (set.kinds.length > 1 && e.target.closest(".caret")) terrain.showSetCard(set, b);
-    else terrain.showRowCard(b.dataset.add, b);
+    if (set.kinds.length > 1 && e.target.closest(".caret")) return terrain.hoverPicker(set, b, e);
+    if (pick.kept) return;
+    terrain.closePicker();
+    terrain.showRowCard(b.dataset.add, b);
   });
-  b.addEventListener("mouseleave", () => (terrain.rowCard.hidden = true));
+  b.addEventListener("mouseleave", () => {
+    if (terrain.picker.hidden) terrain.rowCard.hidden = true;
+    terrain.leavePicker();
+  });
 }
 terrain.picker = el("div", { className: "prop-picker", hidden: true });
 document.body.append(terrain.picker);
+const PICKER_OPEN_MS = 120; // the mouse passing over ▾ opens none
+const PICKER_CLOSE_MS = 300; // the way from ▾ to the picker, or a slip out of it
+const pick = { set: null, kept: false, timer: 0 }; // the open picker's set, kept: opened by a click
+terrain.hoverPicker = function (set, at, e) {
+  clearTimeout(pick.timer);
+  if (e.buttons || pick.kept || !state.file || (!terrain.picker.hidden && pick.set === set)) return;
+  terrain.rowCard.hidden = true;
+  pick.timer = setTimeout(() => terrain.openPicker(set, at), PICKER_OPEN_MS);
+};
+terrain.leavePicker = function () {
+  clearTimeout(pick.timer);
+  if (terrain.picker.hidden || pick.kept) return;
+  pick.timer = setTimeout(() => terrain.closePicker(), PICKER_CLOSE_MS);
+};
+terrain.picker.addEventListener("mouseenter", () => clearTimeout(pick.timer));
+terrain.picker.addEventListener("mouseleave", () => terrain.leavePicker());
+terrain.picker.addEventListener("focusin", () => (pick.kept = true)); // searching in it: it stays
+// a click on ▾: the picker stays open until a click elsewhere, or on ▾ again
+terrain.clickPicker = function (set, at) {
+  if (!state.file) return start.stageFirst();
+  if (pick.kept && pick.set === set) return terrain.closePicker();
+  if (terrain.picker.hidden || pick.set !== set) terrain.openPicker(set, at);
+  clearTimeout(pick.timer);
+  pick.kept = true;
+  terrain.picker.querySelector("input")?.focus();
+};
 terrain.closePicker = function () {
+  clearTimeout(pick.timer);
+  pick.set = null;
+  pick.kept = false;
   terrain.picker.hidden = true;
   terrain.rowCard.hidden = true;
   document.removeEventListener("mousedown", terrain.pickerAway, true);
@@ -806,8 +837,8 @@ terrain.pickKind = function (set, kind) {
 };
 terrain.openPicker = function (set, at) {
   const p = terrain.picker;
-  if (!p.hidden) return terrain.closePicker();
-  terrain.rowCard.hidden = true;
+  terrain.closePicker();
+  pick.set = set;
   const how = t(`terrain.picker.${set.how}`);
   const item = (kind) => {
     const b = el("button", { className: "prop-item", title: pictureText(kind) });
@@ -818,9 +849,14 @@ terrain.openPicker = function (set, at) {
     return b;
   };
   const list = el("div", { className: "prop-list" });
+  const put = (box, items) => {
+    box.style.gridTemplateRows = `repeat(${Math.min(items.length, PROP_ROWS)}, auto)`;
+    box.replaceChildren(...items);
+    return box;
+  };
   const fill = (q = "") => {
     const hit = set.kinds.filter((k) => ROADSIDE[k].name.toLowerCase().includes(q.toLowerCase()));
-    list.replaceChildren(...(hit.length ? hit.map(item) : [el("div", { className: "muted small", textContent: t("terrain.picker.none") })]));
+    put(list, hit.length ? hit.map(item) : [el("div", { className: "muted small", textContent: t("terrain.picker.none") })]);
   };
   const parts = [el("div", { className: "prop-head" }, el("b", { textContent: set.name }), el("span", { className: "muted small", textContent: how }))];
   if (set.kinds.length >= PROP_SEARCH_FROM) {
@@ -829,16 +865,17 @@ terrain.openPicker = function (set, at) {
     parts.push(q);
   }
   const recent = stored(PROP_RECENT + set.id, []).filter((k) => set.kinds.includes(k));
-  if (recent.length && set.kinds.length >= PROP_SEARCH_FROM) parts.push(el("div", { className: "prop-sub", textContent: t("terrain.picker.recent") }), el("div", { className: "prop-list" }, ...recent.map(item)), el("div", { className: "prop-sub", textContent: t("terrain.picker.all") }));
+  const sub = (key) => el("div", { className: "prop-sub", textContent: t(key) });
   fill();
-  parts.push(list);
+  if (recent.length && set.kinds.length >= PROP_SEARCH_FROM) {
+    const last = put(el("div", { className: "prop-list" }), recent.map(item));
+    parts.push(el("div", { className: "prop-cols" }, el("div", {}, sub("terrain.picker.recent"), last), el("div", {}, sub("terrain.picker.all"), list)));
+  } else parts.push(list);
   p.replaceChildren(...parts);
   p.hidden = false;
   const r = at.getBoundingClientRect();
   p.style.left = `${r.right + 8}px`;
   p.style.top = `${Math.max(6, Math.min(r.top, innerHeight - p.offsetHeight - 6))}px`;
-  const q = p.querySelector("input");
-  if (q) q.focus();
   document.addEventListener("mousedown", terrain.pickerAway, true);
 };
 
@@ -903,7 +940,7 @@ terrain.renderList = function () {
         className: terrain.picked === r.i || terrain.hl === r.i ? "sel" : "",
       },
       el("span", { className: "swatch", style: `background:${terrain.colour(r)};border-color:${kind.casing}` }),
-      el("span", { className: "km", textContent: km(r.from_m / 1000) }),
+      el("span", { className: "km", textContent: along.text(v.line, r.from_m) }),
       el("span", { textContent: `${kind.name}, ${terrain.sideName(r.side)} · ${Math.round(r.to_m - r.from_m)} m${terrain.ditchText(r)}` }),
       del
     );
@@ -1061,7 +1098,7 @@ terrain.draw = function () {
     const picked = terrain.picked === r.i;
     const pl = L.polyline(pts, { color: terrain.colour(r), weight: picked ? 6 : 4, ...style, ...terrain.dash(r) })
       .bindTooltip(
-        `${kind.name}, ${terrain.sideName(r.side)} · ${km(r.from_m / 1000)} – ${km(r.to_m / 1000)} (${Math.round(r.to_m - r.from_m)} m)${terrain.ditchText(r)}<br><span class="muted">${t(r.kind === "ditch" ? "terrain.run.tip.ditch" : terrain.gap.of(r) ? "terrain.run.tip.gap" : "terrain.run.tip")}</span>`,
+        `${kind.name}, ${terrain.sideName(r.side)} · ${along.ends(v.line, r.from_m, r.to_m).join(" – ")} (${Math.round(r.to_m - r.from_m)} m)${terrain.ditchText(r)}<br><span class="muted">${t(r.kind === "ditch" ? "terrain.run.tip.ditch" : terrain.gap.of(r) ? "terrain.run.tip.gap" : "terrain.run.tip")}</span>`,
         { sticky: true }
       )
       .addTo(terrain.layer);
@@ -1215,6 +1252,7 @@ terrain.clear = function (kind) {
 // adding: the kind's button, then two clicks along the road (the first one's side of the road is the run's side)
 // like: rally.js's {turn, model, color} for the one to put (one more like the one picked)
 terrain.startAdd = function (kind, like) {
+  if (!state.file) return start.stageFirst();
   if (rally.has(kind)) return rally.startAdd(kind, like);
   if (planting.has(kind)) return planting.startAdd(kind);
   const btn = terrain.addButtons().find((b) => b.dataset.add === kind);
@@ -1386,7 +1424,7 @@ terrain.renderDitch = function () {
   }
   box.hidden = false;
   const about = v.ditch ? v.ditch.depth_m : 0.12;
-  $("terrain-ditch-title").textContent = `${ROADSIDE.ditch.name}, ${terrain.sideName(r.side)} · ${km(r.from_m / 1000)} · ${Math.round(r.to_m - r.from_m)} m`;
+  $("terrain-ditch-title").textContent = `${ROADSIDE.ditch.name}, ${terrain.sideName(r.side)} · ${along.text(terrain.view.line, r.from_m)} · ${Math.round(r.to_m - r.from_m)} m`;
   const auto = r.depth_m == null;
   $("terrain-ditch-auto").checked = auto;
   const depth = $("terrain-ditch-depth");
@@ -1476,7 +1514,7 @@ terrain.gap = {
       all.hidden = true;
       return;
     }
-    where.textContent = `${terrain.sideName(r.side)} · ${km(r.from_m / 1000)} · ${Math.round(r.to_m - r.from_m)} m`;
+    where.textContent = `${terrain.sideName(r.side)} · ${along.text(terrain.view.line, r.from_m)} · ${Math.round(r.to_m - r.from_m)} m`;
     const n = terrain.view.runs.filter((x) => x.kind === r.kind).length;
     all.textContent = t("terrain.gap.all", { count: n });
     all.hidden = n < 2;

@@ -92,7 +92,8 @@ once) but with the date the data was obtained where the licence asks for it (Est
 ## The stage design's licence
 
 A project names the licence of its stage design (its routes, stage files and placements) in its project file,
-`[project] licence`: `CC BY-SA 4.0`, `CC BY 4.0`, `CC0 1.0`, `Personal use only` or none (the Location panel, Licence of the design).
+`[project] licence`: `CC BY-SA 4.0`, `CC BY 4.0`, `CC0 1.0`, `Personal use only` or none (the Location panel, Licence of the
+design; with the mouse over it, a card says what each lets others do).
 A new project starts with **CC BY-SA 4.0**, as the examples are; `CREDITS.md` names it.
 
 ### Personal use only

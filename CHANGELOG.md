@@ -24,8 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the app never sees a password. The name shown can be changed there, and the account deleted. After the first
   login your author's key is registered as yours, so that the ACRMG Hub app can share the packs you export. A key that
   was stolen is reported there too: a new one is made, and your packs on the hub are signed again with it.
-- **The map says what to do first** (#590): with no project open, a panel over the map makes or opens one, and N or a tool that
-  needs a stage points to it. In a project with no stage yet, a card on the map has **Draw a stage**. **+ New stage** is
+- **Support** in the top bar, beside Log: a small box with Ko-fi and GitHub Sponsors, as in About.
+- **Draw first, name it after** (#590): with no project open, **Draw a stage** in the panel on the left (or N) starts at once:
+  find the place, click along the road, Done. Then the project is named, its country filled in from the line, and the
+  stage goes into it; Cancel there comes back to the line. A route file or a project to open are under it. In a project with no stage yet, a card on the map has **Draw a stage**. **+ New stage** is
   now a button under the project's tree too, in every step that shows it.
 - **The 3D view of 3 · Props shows the rally items as they are now** (#420), saved or not, without a build: signs, tape,
   barriers, vehicles and spectators stand on the last build's ground just as the next build will place them, and each
@@ -51,6 +53,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Build writes the builder's level into the Stage IR** (#243), for the stage packs to come. The Stage IR of every stage made
   before is out of date once: the next Build writes it again, without downloading anything.
+- **Trees are conifers or broadleaves by the forest map, in France and Spain**: in a wood the map calls conifer or
+  broadleaf, its trees are of that kind. They went by their shape, which hardly tells the two apart in a dense wood: on two
+  stages in France, 82 % of the tall trees in beech woods stood as conifers. Mixed woods, hedges and gardens still go by
+  the shape, and so do other countries. A stage built before gets it with a new Build and an Update (one made without the
+  land cover map: Fetch first). The Land cover view shows broadleaf forest in its own colour (#653).
+- **The mouse over a props button's ▾ opens the list to pick from** (3 · Props): it showed the kinds first, and a click
+  opened the list. A click on ▾ keeps the list open, and its search takes what is typed with the mouse over the map too.
+- **A long list of props goes on in the next column**: ten kinds one under another at most, and the recent ones at the
+  left of the others, not over them. The card with a kind's picture stands level with the list.
+- **The weather's Auto goes by the latitude in a country it does not know**: Sweden's from 57°, Alsace's from 45°, Greece's
+  below. It was Greece's in every such country, Poland and Canada too. The countries it knows keep theirs. A stage
+  installed from another country with Auto may ask for an Update. With the mouse over Auto (the location's panel), a card
+  says which region it picks and why.
+- **The licences of a stage's design are explained** (the location's panel): a few words beside each in the list, and with
+  the mouse over the field, a card on what each lets others do.
+- **The two exports are together in the location's panel** (a click on the location's name in the tree, or a right-click on
+  it): **Routes as KML**, from the top bar, to look at in Google My Maps or Google Earth, and **Project as a zip**, from
+  Settings, to go on with in the app.
+- **The window's title has the app's version**: ACRMapGenerator v0.13.0.
+- **The top bar's texts are level with its buttons**: the project's line and the app's name sat a little higher.
+- **The steps after Route wait for a stage**: 2 to 8 are greyed until the project has one, their tooltip says so.
+- **Closing the app asks first while a line is being drawn**: it was lost without a word.
+- **Enter in a new project's name makes it**; it was the same as Cancel.
+- **Distances count from the start line**: 0 km on the elevation graph is the start, no longer the first point of the line,
+  and so is every distance along the stage: with the mouse over the road, in the lists of surfaces, roadside and checks, on
+  the map's marks and in the 3D view. The run-up before the start is less than 0. With a variant picked, from its own start.
+- **The elevation graph marks the start, the splits and the finish with the map's own signs**, over the graph, and
+  so does Pacenotes' timeline, with the stop. Both are a little taller, and their top edge can be dragged: one height for
+  both, kept between runs. A double click on the edge puts the usual height back.
+- **Square corners all over the app**: buttons, lists, cards, dialogs, the map's own controls and the 3D view's. Only the
+  steps 1 to 8 at the top stay rounded; the map's round marks are round as before.
+- **The fields to write in look alike** in every step: a thin line around them, as the lists to choose from.
+- **8 · Install runs the builder's tools to check them**, and shows their versions (PowerShell, retoc, acr-mappings): one that
+  is there but does not run is listed as missing. From the source tree, with retoc or acr-mappings to build, it also lists
+  Rust and the C++ Build Tools, with the command that installs each.
 - **The map shows which trees are conifers**: dark blue-green dots, broadleaves light green, olives, orchards and garden
   trees ochre. The map's legend counts each kind. The trees planted by hand have the same colours.
 - **A new variant gets the corner cut poles** (1 · Route): a copy of the full stage's, or of those of the variant it is the

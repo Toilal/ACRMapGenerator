@@ -67,7 +67,8 @@ id = "la_fauge"
 name = "La Fauge"
 country = "FR"                     # import: from the position
 weather = "Alsace"                 # optional, the app's Location panel: the game region whose weather the
-                                   # stages draw from (Wales, Greece, Alsace, MonteCarlo, Sweden, Livigno); none: auto
+                                   # stages draw from (Wales, Greece, Alsace, MonteCarlo, Sweden, Livigno); none: auto,
+                                   # by the country's climate, else the latitude
 tile_zoom = 1.3                    # optional, 7 · Menu: where an own tile.png is cropped (docs/menu-images.md)
 tile_x = 0.6
 
@@ -429,7 +430,7 @@ goes into `<stage>.pacenotes.~draft.json` (the build does not read it) until the
 `<stage>.pacenotes.json`, the edits the build uses; Ctrl+Z undoes a change. The stage's other versions of its calls are in
 the same file: `"name"` is the one in use, whose `"edits"` the build reads, `"others"` the rest (each `{"name": "Automatic",
 "crests": true, "edits": [...]}`), `"at"` the place of the one in use in the app's list. The named versions an earlier
-app kept beside it (`<stage>.pacenotes.<name>.json`) stay on disk but are not read, and Export this project
+app kept beside it (`<stage>.pacenotes.<name>.json`) stay on disk but are not read, and a project exported as a zip
 leaves them out; to use one, copy its content into `<stage>.pacenotes.json`. A `"based_on"` key an earlier app wrote
 is ignored. `"memo"` is the stage's note before the stage (4 · Pacenotes, at most 600 characters), the same for
 every version: the printed pacenotes show it under the header; the build does not read it. Edits from the earlier place, `[[pacenotes.edits]]` in the stage file, still
@@ -641,7 +642,9 @@ near trees alone used to fill the one cap of 30,000, and the far trees were left
 
 - **Trees**: one per crown (a local maximum of the height above the ground at least 3 m high), with its height,
   crown and kind (pine, olive, orchard, broadleaf, garden: the land cover's where a land cover provider covers the
-  stage, ICGC's Cobertes del Sòl in Catalonia; else by its shape, which tells a conifer from 8 m up only: in the
+  stage, ICGC's Cobertes del Sòl in Catalonia; else, in a wood that the land use map calls broadleaf or conifer and
+  within 5 m of it, that kind (France, Spain: docs/data-sources.md); else, as in mixed woods, hedges and gardens, by its
+  shape, which hardly tells the two apart in a dense wood, and a conifer from 8 m up only: in the
   boreal palette a lower tree is a conifer about as often as the tall trees within 25 m of it are, less a fifth, and
   elsewhere a broadleaf). Drawn with the game's own tree meshes of the
   palette (mediterranean: Aleppo pine, olive, fig, cypress, smoke tree, boxthorn; temperate: the French, Welsh and

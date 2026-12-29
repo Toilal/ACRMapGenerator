@@ -102,7 +102,7 @@ For what changed, see the [CHANGELOG](CHANGELOG.md); for what is next, the [road
   assets, and conflict with other mods. Share its design or its Stage IR: each player's PC builds the stage with its
   own copy of the game.
 - **In a video, a stream or pictures of a stage,** write the same credits in the description.
-- **Sharing a stage's design** (Settings, Export this project) lets others build from it. The original author's
+- **Sharing a stage's design** (the location's name, Export, Project as a zip) lets others build from it. The original author's
   details and the design's licence are kept as they are.
 - The code's and the designs' licences: [Licence](#licence) below. Everything: [docs/licensing.md](docs/licensing.md).
 
@@ -212,8 +212,9 @@ stage mods. The original repository's licence files and notices are in `builder/
 The app's step 8 runs the commands below for you, and the Windows package has the builder's tools ready. From the source
 tree, or by hand, you need Windows, the game, the
 [.NET 10 SDK](https://dotnet.microsoft.com/), [PowerShell 7](https://github.com/PowerShell/PowerShell),
-[Rust](https://rustup.rs/) (for retoc and the mappings tool) and git. The builder reuses the game's files through
-hard links, so its work folder (`ACRXS_WORK`) must be **on the game's drive**. One-time setup:
+[Rust](https://rustup.rs/) with the Visual Studio C++ Build Tools (for retoc and the mappings tool) and git. The
+builder reuses the game's files through hard links, so its work folder (`ACRXS_WORK`) must be **on the game's drive**.
+One-time setup:
 [builder/docs/ir-stages.md](builder/docs/ir-stages.md#one-time-setup).
 
 ```powershell
