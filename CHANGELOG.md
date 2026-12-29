@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Ctrl+, opens Settings**, in every step.
 - **Support** in the top bar, beside Log: a small box with Ko-fi and GitHub Sponsors, as in About.
 - **Draw first, name it after** (#590): with no project open, **Draw a stage** in the panel on the left (or N) starts at once:
   find the place, click along the road, Done. Then the project is named, its country filled in from the line, and the

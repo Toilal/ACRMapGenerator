@@ -13,7 +13,7 @@
   "bar.github": "GitHub",
   "bar.log.title": "El registro, bajo el mapa: lo que hicieron la aplicación y sus Build (Ctrl+`)",
   "bar.log": "Registro",
-  "bar.settings.title": "Ajustes: la carpeta de proyectos, la carpeta del juego, la carpeta de trabajo del builder, la descarga LiDAR del proyecto",
+  "bar.settings.title": "Ajustes: la carpeta de proyectos, la carpeta del juego, la carpeta de trabajo del builder, la descarga LiDAR del proyecto (Ctrl+,)",
   "bar.settings": "Ajustes",
   "bar.about.title": "Acerca de esta aplicación",
   "bar.about": "Acerca de",

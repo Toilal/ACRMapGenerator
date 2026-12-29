@@ -13,7 +13,7 @@
   "bar.github": "GitHub",
   "bar.log.title": "The log, under the map: what the app and its builds did (Ctrl+`)",
   "bar.log": "Log",
-  "bar.settings.title": "Settings: the projects folder, the game's folder, the builder's work folder, the project's LiDAR download",
+  "bar.settings.title": "Settings: the projects folder, the game's folder, the builder's work folder, the project's LiDAR download (Ctrl+,)",
   "bar.settings": "Settings",
   "bar.about.title": "About this app",
   "bar.about": "About",
