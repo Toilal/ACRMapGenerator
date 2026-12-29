@@ -181,8 +181,20 @@ window.addEventListener("pywebviewready", async () => {
   $("about-author").textContent = app.author || "";
   $("about-repo").textContent = repo.replace(/^https?:\/\//, "");
   $("about-repo").onclick = openUrl(repo);
-  $("about-kofi").onclick = openUrl("https://ko-fi.com/studio42");
-  $("about-sponsors").onclick = openUrl("https://github.com/sponsors/icq4ever");
+  for (const [name, url] of [["kofi", "https://ko-fi.com/studio42"], ["sponsors", "https://github.com/sponsors/icq4ever"]]) {
+    const open = openUrl(url);
+    $(`about-${name}`).onclick = open;
+    $(`support-${name}`).title = url;
+    $(`support-${name}`).onclick = (e) => {
+      $("support").hidePopover();
+      open(e);
+    };
+  }
+  // under its button, its right edge in line with it
+  $("support").onbeforetoggle = () => {
+    const r = $("support-open").getBoundingClientRect();
+    Object.assign($("support").style, { top: `${r.bottom + 6}px`, right: `${document.documentElement.clientWidth - r.right}px` });
+  };
   $("about-notices").onclick = openUrl(`${repo}/blob/main/THIRD_PARTY_NOTICES.md`);
   if (app.license) $("about-license").textContent = app.license;
   showWelcome(openUrl); // once after the app is installed or updated (welcome.js)
