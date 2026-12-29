@@ -453,6 +453,10 @@ def _stage_entry(st: Stage, ir: Path) -> dict:
     return {k: v for k, v in out.items() if v or k not in ("code", "difficulty", "to_stop")}
 
 
+def _licence(name: str) -> dict:
+    return {"name": name} | ({"url": LICENCES[name]} if name in LICENCES else {})
+
+
 def _content(*parts) -> str:
     """The hash a revision goes by."""
     return hashlib.sha256(json.dumps(parts, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
@@ -490,7 +494,8 @@ def export(
 ) -> dict:
     """Write <folder>/<location>-v<revision>.acrmgpack with these stages of the project. email: with the author's, in
     pack.json and the credits. access: one of ACCESS, whom the author shares it with. pass_on: whoever gets it
-    may give it to others, under the project's licence (never of a pack for supporters); else it is for their own use. progress(bytes done, of all). Returns {path, revision, bytes, sha256, new_key (the
+    may give it to others, under the project's licence (never of a pack for supporters); else it is for their own use. A pack for
+    supporters says which licence it has once its author opens it to everyone: the project's. progress(bytes done, of all). Returns {path, revision, bytes, sha256, new_key (the
     author's key was made now: ask to back it up), private (pictures left out), logo (whether its preview could be drawn), same (the pack was there already),
     stages: [{id, revision}]}. PackError says what is missing."""
     from ..install.stage_spec import ir_folder
@@ -510,6 +515,7 @@ def export(
     location, meta = read_location(project), read_project_meta(project)
     pass_on = pass_on and access == FREE
     licence_name = meta["licence"] if pass_on else PERSONAL
+    licence_open = meta["licence"] if access != FREE and meta["licence"] != PERSONAL else None
     files: dict[str, Path | bytes] = {}
     pictures, private = _pictures(project, location)
     files.update(pictures)
@@ -523,9 +529,9 @@ def export(
             raise PackError(problem.code, st.config.stage.name, **problem.values)
         ir, base = ir_folder(st), f"stages/{f.stem}/"
         files.update({base + rel: p for rel, p in _ir_files(st, ir)})
-        files[base + credits.FILE] = credits.stage_credits(st, pack=True, email=email, licence=licence_name).encode(
-            "utf-8"
-        )
+        files[base + credits.FILE] = credits.stage_credits(
+            st, pack=True, email=email, licence=licence_name, licence_open=licence_open
+        ).encode("utf-8")
         art, kept = _art(st)
         if art:
             files[f"{base}menu/art.png"] = art
@@ -545,7 +551,8 @@ def export(
         contents.append(_content({k: v for k, v in e.items() if k != "folder"}, mine))
         stages.append({"uid": rec["uid"], "revision": share.next_revision(rec, contents[-1]), **e})
     loc_rec = share.ensure_location(project)
-    licence = {"name": licence_name} | ({"url": LICENCES[licence_name]} if licence_name in LICENCES else {})
+    licence = _licence(licence_name)
+    opened = {"licence_open": _licence(licence_open)} if licence_open else {}
     place = {
         "uid": loc_rec["uid"],
         "id": location["id"],
@@ -558,7 +565,12 @@ def export(
     authors = [{k: v for k, v in author.items() if k != "email" or email}]
     pictures_in = [[x["path"], x["sha256"]] for x in listed if x["path"].startswith(("location/", "preview/"))]
     content = _content(
-        place, authors, licence, pictures_in, [[s["uid"], c] for s, c in zip(stages, contents, strict=True)]
+        place,
+        authors,
+        licence,
+        pictures_in,
+        [[s["uid"], c] for s, c in zip(stages, contents, strict=True)],
+        *opened.values(),  # nothing without one: a pack that has none keeps its revision
     )
     revision = share.next_revision(loc_rec, content)
     head = {
@@ -570,6 +582,7 @@ def export(
         "location": place,
         "authors": authors,
         "licence": licence,
+        **opened,
         "terms": credits.TERMS_URL,
         "stages": stages,
         "files": listed,

@@ -108,7 +108,10 @@ under CC BY-SA 4.0 may only be passed on under that licence.
 
 Every stage pack has this licence, also one for everyone, unless its author lets others pass it on at the export
 (`acr-map-generator pack --pass-on`, kept for the next exports in the app): then it has the project's. A stage made from
-another author's design under CC BY-SA 4.0 needs that. One that is only for those who support ACRMG always has it. The project's own licence is that of the
+another author's design under CC BY-SA 4.0 needs that. One that is only for those who support ACRMG has it too, until
+its author opens it to everyone on ACRMG Hub: from then on it has the project's licence, also for whoever got it before.
+Rights given that way stay, also when the author makes it for supporters only again. A pack exported before packs named
+that licence stays for personal use. Whatever the licence, the game files are not to be shared. The project's own licence is that of the
 design, for whoever gets the project itself.
 
 ## Stage definitions (CC BY-SA 4.0)

@@ -179,6 +179,29 @@ def test_a_pack_is_for_ones_own_use_unless_its_author_says_otherwise(project, tm
     assert licence(pass_on=True, access="supporter") == PERSONAL and stage_pack.plan(project)["pass_on"] is False
 
 
+def test_a_pack_for_supporters_names_the_licence_it_has_once_it_is_for_everyone(project, tmp_path, site):
+    def export(access="supporter", **kw):
+        r = stage_pack.export(project, ["x_t"], tmp_path, access=access, **kw)
+        files = _open(r)
+        d = json.loads(files["pack.json"])
+        return r["revision"], d["licence"]["name"], d.get("licence_open"), files["stages/t/CREDITS.md"].decode()
+
+    n, now, later, text = export()
+    assert (n, now) == (1, PERSONAL)
+    assert later == {"name": "CC BY-SA 4.0", "url": stage_mod.LICENCES["CC BY-SA 4.0"]}
+    assert f"Licence: {PERSONAL}" in text and "its licence is CC BY-SA 4.0" in text and "(.pak, .ucas, .utoc)" in text
+    assert export()[0] == 1
+    stage_mod.set_project_licence(project, "CC BY 4.0")  # a change of that licence alone is a new revision
+    n, now, later, _ = export()
+    assert (n, now, later["name"]) == (2, PERSONAL, "CC BY 4.0")
+    for kw in ({}, {"pass_on": True}):  # one for everyone has one licence
+        _, _, later, text = export("free", **kw)
+        assert later is None and "open to everyone" not in text
+    stage_mod.set_project_licence(project, PERSONAL)
+    _, now, later, text = export()
+    assert (now, later) == (PERSONAL, None) and "open to everyone" not in text
+
+
 def test_the_sites_key_is_the_one_the_server_has():
     assert sealing.key_id(sealing.SITE_KEY) == "ea19ce8db40a5566"  # another one: no pack sealed for it would open
 

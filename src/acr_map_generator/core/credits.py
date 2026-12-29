@@ -143,12 +143,17 @@ def info_text(description: str, authors: list[dict], attributions: list[str]) ->
 
 
 def stage_credits(
-    stage: Stage, files: str | None = None, pack: bool = False, email: bool = True, licence: str | None = None
+    stage: Stage,
+    files: str | None = None,
+    pack: bool = False,
+    email: bool = True,
+    licence: str | None = None,
+    licence_open: str | None = None,
 ) -> str:
     """The stage's CREDITS.md. files: the name pattern of the stage's files in the game (e.g. zz_acrmg_s_<id>_P.*),
     named in "Sharing this stage". pack: as it goes in a stage pack, without the app's version (pack.json has it), so
     that a new version of the app alone does not make a new revision of the stage. email: with the author's. licence: in place of
-    the project's."""
+    the project's. licence_open: the one it has once its author opens it to everyone on ACRMG Hub."""
     from .paths import app_version
 
     project = stage.path.parent.parent
@@ -181,6 +186,12 @@ def stage_credits(
     if licence:
         url = LICENCES.get(licence)
         lines.append(f"Licence: {licence}" + (f" — {url}" if url else ""))
+    if licence_open:
+        url = LICENCES.get(licence_open)
+        lines.append(
+            "That is while the stage is only for those who support ACRMG. Once its author opens it to everyone on ACRMG"
+            f" Hub, its licence is {licence_open}" + (f" ({url})" if url else "") + ", also for whoever has it already."
+        )
     lines.append("The route follows OpenStreetMap roads: © OpenStreetMap contributors (ODbL).")
 
     data = _open_data(manifest.load(stage.area).get("layers") or {})
@@ -207,6 +218,15 @@ def stage_credits(
             [
                 "- For your own use: install it and drive it. Do not pass on or upload the pack or the game files made from it."
             ]
+            + (
+                [
+                    "- Once it is open to everyone, its other licence above says what you may do with the stage. The game"
+                    " files (.pak, .ucas, .utoc) are not to be shared then either: they hold the game's own assets and"
+                    " conflict with other mods."
+                ]
+                if licence_open
+                else []
+            )
             if licence == PERSONAL
             else [
                 "- Do not share the game files (.pak, .ucas, .utoc): they hold the game's own assets and conflict with other"

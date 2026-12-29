@@ -64,7 +64,14 @@ pack.draw = function () {
   $("pk-email").disabled = running;
   $("pk-access").disabled = running;
   $("pk-access").hidden = !p.supporter;
-  $("pk-sealed").hidden = !p.supporter || pack.access() === "free";
+  const free = !p.supporter || pack.access() === "free";
+  const own = "Personal use only"; // core/stage.py PERSONAL: a pack's own, but for one that may be passed on
+  $("pk-sealed").hidden = free;
+  $("pk-licence").hidden = !p.licence;
+  $("pk-licence").textContent = t(free || p.licence === own ? "pack.licence" : "pack.licence.supporter", {
+    licence: free && !p.pass_on ? own : p.licence,
+    now: own,
+  });
   $("pk-progress").hidden = !running;
   if (running) {
     const [done, total] = j.progress || [0, 0];

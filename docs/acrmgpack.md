@@ -127,6 +127,7 @@ UTF-8 JSON, 8 MB at most. An example, shortened:
 | `location` | the location in the game's menu: its `uid`, `id`, `name`, `country` (ISO 3166-1 alpha-2), optional `description`, optional `access`, and `settings` |
 | `authors` | who made it, at least one: `name`, `url` when the project has one, and `email` only when the author ticks it at the export. A list, so that whoever changes the stages later can be added |
 | `licence` | what whoever gets the pack may do with it: [Personal use only](licensing.md#personal-use-only), or the stage design's licence when the author lets others pass the pack on. A pack is not written without one |
+| `licence_open` | only in a pack for `supporter`: the stage design's licence, which the pack has once its author opens the location to everyone on ACRMG Hub. As `licence`. Left out when that is Personal use only too |
 | `terms` | the terms of use |
 | `stages` | the stages, in the project's order, at least one |
 | `files` | every entry but `pack.json` and `pack.sig`: path, size in bytes, SHA-256 in lowercase hexadecimal; sorted by path |
@@ -289,7 +290,10 @@ hub's site says it is for them. A pack for everyone never is.
 | `key` | base64 of the key encrypted with HPKE (RFC 9180, base mode, single shot): DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM; the encapsulated key, then the ciphertext. No additional data; `info` is `acrmg-pack-seal-v1` and a line feed, the author's public key (32 bytes, the one in the file's `pack.sig`), and the location's `uid` |
 
   So the key of one pack is worth nothing in another author's or for another location.
-- The licence of a sealed pack is always [Personal use only](licensing.md#personal-use-only), whatever the project's is.
+- While its location is for `supporter`, a sealed pack's licence is [Personal use only](licensing.md#personal-use-only),
+  whatever the project's is. Once the author opens the location to everyone on the site, it is the one in `licence_open`,
+  without a new export, also for whoever has the pack already. A pack without `licence_open` stays Personal use only.
+- When the author makes the location for `supporter` again, who got it under `licence_open` keeps the rights it gave.
 - The site gives the key of a location that has become free to everyone. One for everyone cannot be sealed afterwards
   without a new export.
 - It protects the file, not what is installed from it: the game reads its files in the clear.

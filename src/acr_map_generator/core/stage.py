@@ -1032,7 +1032,7 @@ def set_location_author(folder: Path, author: dict | None) -> bool:
 
 # The licence of a project's stage design (its routes, stage files, placements), in the project file's [project]
 # licence: one of these (the app's choice), or none. A new project starts with DEFAULT_LICENCE, as examples/ are.
-PERSONAL = "Personal use only"  # install and drive, not pass on: also of every pack that is not for everyone
+PERSONAL = "Personal use only"  # install and drive, not pass on: also of a pack while it is not for everyone
 LICENCES = {
     "CC BY-SA 4.0": "https://creativecommons.org/licenses/by-sa/4.0/",
     "CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/",
