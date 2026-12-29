@@ -44,7 +44,7 @@ def main() -> None:
     migrate_old_work()  # before anything reads the projects
     api = Api(file)
     window = webview.create_window(
-        "ACR Map Generator", str(WEB / "index.html"), js_api=api, width=1400, height=900, min_size=(900, 600)
+        window_title(), str(WEB / "index.html"), js_api=api, width=1400, height=900, min_size=(900, 600)
     )
     api._window = window
     window.events.closing += lambda: confirm_close(api)
@@ -137,6 +137,14 @@ def wait_for_port(port: int, seconds: float = 3.0) -> bool:
         if time.monotonic() >= end:
             return False
         time.sleep(0.1)
+
+
+def window_title() -> str:
+    """The window's title: the app and its version ("ACRMapGenerator v0.13.0"), the name alone where it has none."""
+    from ..core import paths
+
+    version = paths.app_version()
+    return f"ACRMapGenerator v{version}" if version else "ACRMapGenerator"
 
 
 def closing_need(api) -> dict | None:

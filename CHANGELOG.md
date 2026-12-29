@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **The window's title has the app's version**: ACRMapGenerator v0.13.0.
 - **The top bar's texts are level with its buttons**: the project's line and the app's name sat a little higher.
 - **The steps after Route wait for a stage**: 2 to 8 are greyed until the project has one, their tooltip says so.
 - **Closing the app asks first while a line is being drawn**: it was lost without a word.
