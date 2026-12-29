@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Living spectators, with sound** (3 · Props, Rally items; #344), on at first: the game's own crowd stands where the
+  still figures stood. They move, follow the car with their eyes, cheer as it comes, react to a crash, and put up umbrellas in
+  the rain; some film with their phone, some have a camera, a flag or a smoke flare; and each group is heard. They are
+  dressed for the place's weather. Untick it for the still figures, if the game runs slower. Build and install a
+  stage again to get them; ticking or unticking later needs only the install (`[rally] living_crowd`).
 - **Support** in the top bar, beside Log: a small box with Ko-fi and GitHub Sponsors, as in About.
 - **Draw first, name it after** (#590): with no project open, **Draw a stage** in the panel on the left (or N) starts at once:
   find the place, click along the road, Done. Then the project is named, its country filled in from the line, and the
