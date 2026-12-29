@@ -101,6 +101,60 @@ remote.find = async () => {
   remote.drawFound();
 };
 
+// the pairing key: a box for each character, in two groups
+const REMOTE_KEY = 8;
+
+remote.key = {
+  boxes: [],
+  build: () => {
+    const boxes = Array.from({ length: REMOTE_KEY }, (_, i) => {
+      const b = el("input", { type: "text", autocomplete: "off", spellcheck: false, ariaLabel: `${i + 1} / ${REMOTE_KEY}` });
+      b.onfocus = () => b.select();
+      b.oninput = (e) => {
+        const typed = e.data && e.data.length === 1 ? e.data : b.value; // the box may still hold the one before
+        b.value = "";
+        remote.key.put(i, typed);
+      };
+      b.onpaste = (e) => {
+        e.preventDefault();
+        remote.key.put(i, e.clipboardData.getData("text"));
+      };
+      b.onkeydown = (e) => remote.key.down(e, i);
+      return b;
+    });
+    remote.key.boxes = boxes;
+    const half = REMOTE_KEY / 2;
+    $("rm-key").replaceChildren(...boxes.slice(0, half), el("span", { textContent: "-" }), ...boxes.slice(half));
+  },
+  // text typed or pasted in box i, with dashes and spaces or not; a whole key fills every box, wherever it is pasted
+  put: (i, text) => {
+    let chars = text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (chars.length >= REMOTE_KEY) {
+      chars = chars.slice(-REMOTE_KEY); // the console's line pasted whole ends with the key
+      i = 0;
+    }
+    const { boxes } = remote.key;
+    for (const c of chars) if (i < REMOTE_KEY) boxes[i++].value = c;
+    boxes[Math.min(i, REMOTE_KEY - 1)].focus();
+  },
+  down: (e, i) => {
+    const { boxes } = remote.key;
+    if (e.key === "Enter") {
+      e.preventDefault(); // it would close Settings
+      remote.pair();
+    } else if (e.key === "Backspace" && !boxes[i].value && i) {
+      e.preventDefault();
+      boxes[i - 1].value = "";
+      boxes[i - 1].focus();
+    } else if ((e.key === "ArrowLeft" && i) || (e.key === "ArrowRight" && i < REMOTE_KEY - 1)) {
+      e.preventDefault();
+      boxes[i + (e.key === "ArrowLeft" ? -1 : 1)].focus();
+    }
+  },
+  value: () => remote.key.boxes.map((b) => b.value).join(""),
+  clear: () => remote.key.boxes.forEach((b) => (b.value = "")),
+};
+
 // a call that changes the settings: they are shown again, and 8 · Install with them
 remote.change = async (call, ...args) => {
   remote.fail("");
@@ -123,10 +177,11 @@ remote.pair = async () => {
   const pc = remote.picked;
   if (!typed && !pc) return remote.fail(t("settings.remote.pick"));
   $("rm-go").disabled = true;
-  const done = await (typed ? remote.change("remote_pair", typed, null, $("rm-key").value) : remote.change("remote_pair", pc.addresses, pc.port, $("rm-key").value));
+  const done = await (typed ? remote.change("remote_pair", typed, null, remote.key.value()) : remote.change("remote_pair", pc.addresses, pc.port, remote.key.value()));
   $("rm-go").disabled = false;
   if (!done) return;
-  $("rm-key").value = $("rm-address").value = "";
+  remote.key.clear();
+  $("rm-address").value = "";
   $("rm-pair").hidden = true;
   setStatus(t("settings.remote.paired", { name: remote.s.name }));
 };
@@ -178,11 +233,7 @@ window.addEventListener("pywebviewready", () => {
   remote.watch();
   $("rm-find").onclick = remote.find;
   $("rm-go").onclick = remote.pair;
-  $("rm-key").onkeydown = (e) => {
-    if (e.key !== "Enter") return;
-    e.preventDefault(); // it would close Settings
-    remote.pair();
-  };
+  remote.key.build();
   $("rm-address").onkeydown = (e) => {
     if (e.key === "Enter") e.preventDefault();
   };

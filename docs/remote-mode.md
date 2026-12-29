@@ -14,7 +14,7 @@ On the PC with the game:
    console with this PC's address, a pairing key and what it does. Windows may ask to let it through the firewall: allow
    it on private networks.
 
-On the PC you draw on, in **Settings, The game on another PC**: Find the PC, choose it, type the key, Pair. If it is not
+On the PC you draw on, in **Settings, The game on another PC**: Find the PC, choose it, type or paste the key, Pair. If it is not
 in the list, type the address that the console shows.
 
 This is done once: both PCs remember it, also after a restart. The key is needed only to pair another app, and stays the

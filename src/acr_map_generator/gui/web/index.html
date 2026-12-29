@@ -651,7 +651,8 @@
       <p id="rm-found" class="small"></p>
       <div id="rm-list"></div>
       <input id="rm-address" type="text" autocomplete="off" spellcheck="false" placeholder="192.168.1.20" data-i18n-placeholder="settings.remote.address" title="Its address, when it is not in the list: 192.168.1.20 or 192.168.1.20:47600" data-i18n-title="settings.remote.address.title">
-      <input id="rm-key" type="text" autocomplete="off" spellcheck="false" placeholder="Pairing key" data-i18n-placeholder="settings.remote.key" title="The 8 letters and digits it shows" data-i18n-title="settings.remote.key.title">
+      <div class="rm-key-row"><span id="rm-key-label" data-i18n="settings.remote.key">Pairing key</span>
+        <div id="rm-key" role="group" aria-labelledby="rm-key-label" title="The 8 letters and digits it shows" data-i18n-title="settings.remote.key.title"></div></div>
       <button type="button" id="rm-go" class="primary" data-i18n="settings.remote.pair">Pair</button>
     </div>
     <p id="rm-error" class="error small" hidden></p>

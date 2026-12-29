@@ -1324,5 +1324,8 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 .logo-preview .opts .check.muted { color: #8a8d93; }
 .rm-pair { display: grid; gap: 6px; margin: 6px 0; }
 .rm-pair > button { justify-self: end; }
+.rm-key-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+#rm-key { display: flex; align-items: center; gap: 4px; }
+#rm-key input { flex: none; box-sizing: border-box; width: 30px; height: 34px; padding: 0; text-align: center; text-transform: uppercase; font: 600 16px ui-monospace, Consolas, monospace; }
 .rm-pair #rm-list label { display: block; }
 .rm-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
