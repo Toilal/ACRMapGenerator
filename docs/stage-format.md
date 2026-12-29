@@ -612,6 +612,10 @@ enabled = true
 # cover_band_m = 12        # grass within this of the road's edge (2-50; the app: 6, 12, 25, 50)
 # grass_density = "normal" # sparse (about 1 clump per 5 m² of grass), normal (1 per 2.2 m²), dense (1 per m²);
                            # low plants among them on 0.1, 0.25, 0.4 of the grass
+# fill_green_fields = true # green crops and meadows filled with tall green grass, out to max_distance_m (100 m at most)
+# fill_ripe_fields = true # ripe cereal fields filled with tall dry grass, as far
+# fields_to_road = true    # that grass right up to the road too (clearance_m from its edge), not only past 2.5 m
+# fields_smaller_by_road = true # its clumps smaller the nearer the road; false: as tall there as in the field
 ```
 
 **How far the trees go, and how many.** Two settings say where trees go; caps in the code say how many at most.
@@ -637,9 +641,13 @@ near trees alone used to fill the one cap of 30,000, and the far trees were left
 
 - **Trees**: one per crown (a local maximum of the height above the ground at least 3 m high), with its height,
   crown and kind (pine, olive, orchard, broadleaf, garden: the land cover's where a land cover provider covers the
-  stage, ICGC's Cobertes del Sòl in Catalonia; else by its shape). Drawn with the game's own tree meshes of the
+  stage, ICGC's Cobertes del Sòl in Catalonia; else by its shape, which tells a conifer from 8 m up only: in the
+  boreal palette a lower tree is a conifer about as often as the tall trees within 25 m of it are, less a fifth, and
+  elsewhere a broadleaf). Drawn with the game's own tree meshes of the
   palette (mediterranean: Aleppo pine, olive, fig, cypress, smoke tree, boxthorn; temperate: the French, Welsh and
-  Italian stages' broadleaves and conifers; boreal: the Swedish stages' spruces, pines and birches), the one of its
+  Italian stages' broadleaves and conifers; boreal: spruces, pines and
+  birches; the spruces and pines are Monte Carlo's, whose materials take the snow of the game's weather, and the
+  spruces with snow painted on them, Sweden's, only where `[route] surface` is snow or ice), the one of its
   kind nearest in height, scaled to it, turned at random; a trunk collider within `max_distance_m`. How many: the
   caps above (placed by reference, `[objects] game_mesh_by_reference`, the builder's default: about 200 bytes each;
   the game draws each tree with its own LODs, as its impostor from about 33-57 m).
@@ -667,6 +675,17 @@ near trees alone used to fill the one cap of 30,000, and the far trees were left
   `max_distance_m` with the game's boxthorn, both without a collider (decor) and at most 9,000 and 120; loose stones
   on rock, at most 1,500 (by reference: 400,000 grass clumps, thinned evenly past that, which the builder fades out 100-150 m from the camera ([objects] cover_cull_m), 3,000 bushes, 5,000 stones). The terrain's triangles on rock become surface code `GroundRock` (`PM_SurfaceRock`, drawn with a rock
   texture).
+- **Fields** (`fill_green_fields`, `fill_ripe_fields`, both on; with `ground_cover`): where a land use source covers
+  the stage (France, Estonia, Spain), its green crops and meadows are filled with tall green grass and its ripe cereal
+  (arable land that is yellow in the aerial photo) with tall dry grass, out to `max_distance_m`, 100 m at most. Drawn
+  with two of the game's meshes of about 30 tufts each, 4.4 m and 2.2 m apart, each tilted to its ground; single
+  clumps where a patch does not fit (a field's margin, uneven ground). None of it on side roads, in
+  yards, in ditches lined with concrete or gravel or at buildings, nor, without `fields_to_road`, in the first 2.5 m from the road, where the roadside's own small
+  plants grow; with `fields_to_road` (on) the fields' grass goes in among them, up to `clearance_m` from the road's edge,
+  its single clumps smaller the nearer the road (`fields_smaller_by_road`, on; off: as tall as in the field, each moved
+  just far enough out to clear the road). In a ripe field the green clumps more than 3.5 m from the road are left out. They count among the
+  400,000 grass clumps, after the others, thinned evenly past that. Only when the builder places the game's meshes by
+  reference. On the one PC tried, a 7.5 km stage with 94,000 of them ran hardly any slower.
 - **Clearance**: no tree's, building's, tuft's or stone's plan footprint comes within `clearance_m` (never under
   0.30 m) of the road's edge (the built centre line and its edges, as the roadside's). A tree too close is turned,
   then made smaller (down to 60 %), else left out; a building loses the strip facing the road, else is left out.

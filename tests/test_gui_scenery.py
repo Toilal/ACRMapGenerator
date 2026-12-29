@@ -1,5 +1,7 @@
 """The Terrain step's trees and buildings from the LiDAR ([scenery]): Session.scenery / set_scenery and the app's API."""
 
+import json
+
 import pytest
 from test_session import _files, _saved
 
@@ -29,6 +31,10 @@ def test_scenery_choices_before_and_after_the_stage_file(tmp_path, monkeypatch):
         "ground_cover": True,
         "cover_band_m": 12.0,
         "grass_density": "normal",
+        "fill_green_fields": True,
+        "fill_ripe_fields": True,
+        "fields_to_road": True,
+        "fields_smaller_by_road": True,
     }
     assert sc["distances"] == list(SCENERY_DISTANCES) and sc["clearance_min"] == SCENERY_CLEARANCE_M
     assert sc["file"] is False
@@ -57,6 +63,10 @@ def test_scenery_choices_before_and_after_the_stage_file(tmp_path, monkeypatch):
         "ground_cover": True,
         "cover_band_m": 12.0,
         "grass_density": "normal",
+        "fill_green_fields": True,
+        "fill_ripe_fields": True,
+        "fields_to_road": True,
+        "fields_smaller_by_road": True,
     }
     assert set(sc["support"]) >= {"ok", "trees", "buildings", "pointcloud", "pointcloud_title", "notes"}
     with pytest.raises(StageError, match="clearance"):
@@ -79,6 +89,23 @@ def test_scenery_through_the_api(tmp_path, monkeypatch):
     s.write("SS1 Test")
     view = api.scenery_view("SS1 Test")
     assert "error" not in view and view["trees"] == [] and view["buildings"] == []  # not built
+
+
+def test_the_map_shows_the_kinds_the_stage_is_built_with(tmp_path, monkeypatch):
+    s = _session(tmp_path, monkeypatch)
+    s.set_scenery("SS1 Test", {"palette": "boreal"})
+    res = s.write("SS1 Test")
+    d = res.stage_path.parent / "build" / "scenery"
+    d.mkdir(parents=True)
+    x, y = 500000.0, 4600000.0
+    tall = [(x + 5 * i, y, 15.0, "conifer") for i in range(20)]
+    low = [(x + 5 * i + 2, y, 4.0, "broadleaf") for i in range(20)]
+    keys = ("x", "y", "height", "kind")
+    (d / "trees.json").write_text(json.dumps({"trees": [dict(zip(keys, t)) for t in tall + low]}), encoding="utf-8")
+    (d / "buildings.json").write_text('{"buildings": []}', encoding="utf-8")
+    (d / "index.json").write_text('{"landcover": null}', encoding="utf-8")
+    kinds = [t[3] for t in s.scenery_view("SS1 Test")["trees"]]
+    assert kinds[:20] == ["conifer"] * 20 and 10 <= kinds[20:].count("conifer") < 20  # low_as_forest
 
 
 def test_scenery_look_and_grass_choices(tmp_path, monkeypatch):

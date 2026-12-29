@@ -702,6 +702,46 @@ terrain.placeRowCard = function (at) {
   card.style.top = `${Math.max(6, Math.min(r.top - 6, innerHeight - card.offsetHeight - 6))}px`;
 };
 
+// over the fields' options (Trees and buildings): the verge as each choice leaves it, to the scale of the pictures above:
+// the road's edge at x 72, the field's grass 0.35 m from it or past the verge's first 2.5 m, the small plants there
+const grassTufts = (x0, x1, step, height, cls) => {
+  let d = "";
+  for (let x = x0, i = 0; x <= x1; x += step, i++) {
+    const h = height(x) * (0.88 + 0.12 * Math.sin(i * 2.4)); // not all as tall as each other
+    d += `M${x.toFixed(1)} 62.5q-.4 ${(-h * 0.6).toFixed(1)} ${(-h * 0.2).toFixed(1)} ${(-h * 0.92).toFixed(1)}M${x.toFixed(1)} 62.5v${(-h).toFixed(1)}M${x.toFixed(1)} 62.5q.4 ${(-h * 0.6).toFixed(1)} ${(h * 0.22).toFixed(1)} ${(-h * 0.88).toFixed(1)}`;
+  }
+  return `<path class="${cls}" d="${d}"/>`;
+};
+const fieldPicture = ({ ripe, toRoad, smaller }) => {
+  const FROM = 79, FIELD = 122, TALL = 19;
+  const size = (x) => (toRoad && smaller && x < FIELD ? TALL * (0.25 + (0.75 * (x - FROM)) / (FIELD - FROM)) : TALL);
+  return FLAT + ROAD + grassTufts(76, FIELD, 5, () => 4.5, "verge") + grassTufts(toRoad ? FROM : FIELD, 158, 3.2, size, ripe ? "ripe" : "green");
+};
+const FIELD_CARDS = {
+  "scenery-green": () => ({ ripe: false }),
+  "scenery-ripe": () => ({ ripe: true }),
+  "scenery-to-road": () => ({ toRoad: true }),
+  "scenery-smaller": () => ({ toRoad: true, smaller: true }),
+  "scenery-tall": () => ({ toRoad: true, smaller: false }),
+};
+for (const [id, choice] of Object.entries(FIELD_CARDS)) {
+  const label = $(id).parentElement;
+  label.addEventListener("mouseenter", () => {
+    const now = { ripe: !$("scenery-green").checked && $("scenery-ripe").checked, toRoad: $("scenery-to-road").checked, smaller: $("scenery-smaller").checked };
+    label.dataset.title = label.title;
+    label.title = ""; // the card says it
+    terrain.rowCard.innerHTML = `<b></b><svg viewBox="0 0 160 90">${fieldPicture({ ...now, ...choice() })}${PERSON(40)}</svg><span></span>`;
+    terrain.rowCard.querySelector("b").textContent = label.textContent.trim();
+    terrain.rowCard.querySelector("span").textContent = label.dataset.title;
+    terrain.placeRowCard(label);
+    terrain.rowCard.style.left = `${$("map-wrap").getBoundingClientRect().left + 8}px`; // over the map: the options stay in view
+  });
+  label.addEventListener("mouseleave", () => {
+    terrain.rowCard.hidden = true;
+    label.title ||= label.dataset.title; // unless it was set anew meanwhile
+  });
+}
+
 // --- Props' split buttons (view.js PROP_SETS): the button places the kind used last (kept from session to session),
 // ▾ opens the set's picker: its kinds (the recent ones first), each with its picture on the mouse over ---
 const PROP_LAST = "acrmg.props.last.";
@@ -1551,7 +1591,8 @@ addEventListener("keydown", (e) => {
 // --- trees and buildings from the LiDAR ([scenery]): the choices into the stage file at once (set_scenery), turned on
 // only where the stage's data can place them (scenery().support) ---
 const SCENERY_INPUTS = ["scenery-enabled", "scenery-trees", "scenery-buildings", "scenery-cover", "scenery-distance", "scenery-clearance",
-  "scenery-palette", "scenery-cover-band", "scenery-grass-density"];
+  "scenery-palette", "scenery-cover-band", "scenery-grass-density", "scenery-green", "scenery-ripe",
+  "scenery-to-road", "scenery-smaller", "scenery-tall"];
 // a palette's and a grass density's name in the language chosen (its value when the app has no name for it)
 const paletteName = (p) => t(`terrain.palette.${p}`, { defaultValue: p });
 const densityName = (d) => t(`terrain.density.${d}`, { defaultValue: d });
@@ -1581,11 +1622,11 @@ terrain.loadScenery = async function (o) {
 terrain.renderScenery = function () {
   const s = terrain.scenery;
   const box = $("scenery-support");
-  const [enabled, trees, buildings, cover, dist, clear, pal, band, dens] = SCENERY_INPUTS.map($);
+  const [enabled, trees, buildings, cover, dist, clear, pal, band, dens, green, ripe, toRoad, smaller, tall] = SCENERY_INPUTS.map($);
   if (!s) {
     box.replaceChildren(el("div", { className: "muted", textContent: t("terrain.scenery.reading") }));
     enabled.parentElement.title = t("terrain.scenery.enabled.title");
-    for (const i of [enabled, trees, buildings, cover, dist, clear, pal, band, dens]) i.disabled = true;
+    for (const i of [enabled, trees, buildings, cover, dist, clear, pal, band, dens, green, ripe, toRoad, smaller, tall]) i.disabled = true;
     $("scenery-data").hidden = true;
     return;
   }
@@ -1640,6 +1681,17 @@ terrain.renderScenery = function () {
   dens.replaceChildren(...s.grass_densities.map((d) => el("option", { value: d, textContent: densityName(d) })));
   dens.value = c.grass_density;
   band.disabled = dens.disabled = !c.enabled || c.ground_cover === false;
+  for (const [box, kind] of [[green, "green"], [ripe, "ripe"]]) {
+    box.checked = !!c[`fill_${kind}_fields`] && s.fields !== false; // on by default, with nothing to fill without a map
+    box.disabled = band.disabled || s.fields === false;
+    box.parentElement.title = t(s.fields === false ? "terrain.scenery.fields.none" : `terrain.scenery.${kind}.title`);
+  }
+  toRoad.checked = !!c.fields_to_road && s.fields !== false;
+  toRoad.disabled = green.disabled || !(green.checked || ripe.checked); // no field filled: nothing to bring nearer
+  toRoad.parentElement.title = t(s.fields === false ? "terrain.scenery.fields.none" : "terrain.scenery.toRoad.title");
+  smaller.checked = c.fields_smaller_by_road !== false;
+  tall.checked = !smaller.checked;
+  smaller.disabled = tall.disabled = toRoad.disabled || !toRoad.checked;
   terrain.renderSceneryData();
 };
 // what the trees and buildings cost in the game: about how much the last Stage IR's trees, houses and ground cover add
@@ -1682,6 +1734,11 @@ $("scenery-enabled").onchange = (e) => terrain.setScenery({ enabled: e.target.ch
 $("scenery-trees").onchange = (e) => terrain.setScenery({ trees: e.target.checked }, sceneryOnOff("trees", e.target.checked));
 $("scenery-cover").onchange = (e) => terrain.setScenery({ ground_cover: e.target.checked }, sceneryOnOff("cover", e.target.checked));
 $("scenery-buildings").onchange = (e) => terrain.setScenery({ buildings: e.target.checked }, sceneryOnOff("buildings", e.target.checked));
+for (const kind of ["green", "ripe"])
+  $(`scenery-${kind}`).onchange = (e) => terrain.setScenery({ [`fill_${kind}_fields`]: e.target.checked }, sceneryOnOff(kind, e.target.checked));
+$("scenery-to-road").onchange = (e) => terrain.setScenery({ fields_to_road: e.target.checked }, sceneryOnOff("toRoad", e.target.checked));
+for (const [id, on] of [["scenery-smaller", true], ["scenery-tall", false]]) // two choices of one setting
+  $(id).onchange = () => terrain.setScenery({ fields_smaller_by_road: on }, sceneryOnOff("smaller", on));
 $("scenery-palette").onchange = (e) =>
   terrain.setScenery({ palette: e.target.value }, t("terrain.scenery.palette.set", { name: e.target.selectedOptions[0]?.textContent || e.target.value }));
 $("scenery-cover-band").onchange = (e) => terrain.setScenery({ cover_band_m: Number(e.target.value) }, t("terrain.scenery.band.set", { m: e.target.value }));
@@ -1714,6 +1771,10 @@ $("scenery-clearance").onchange = (e) => {
 
 // what the last build placed (scenery_view), on the map when Show on the map is ticked: trees as dots, buildings as
 // their footprints
+// a tree's dot by its kind: [fill, edge]; dark and light, told apart without the hue too. The rest (olive, orchard,
+// garden: where a land cover map gives the kind) in one of their own
+const TREE_DOTS = { conifer: [TREES.tree_conifer.color, "#04262d"], broadleaf: [TREES.tree_broadleaf.color, "#4b6b12"], other: ["#d9a441", "#7a5210"] };
+const treeDot = (kind) => (kind in TREE_DOTS ? kind : "other");
 terrain.drawScenery = function () {
   const g = terrain.sceneryLayer;
   g.clearLayers();
@@ -1730,10 +1791,12 @@ terrain.drawScenery = function () {
   if (nt + nb) {
     for (const b of v.buildings)
       L.polygon(b.map(ll), { renderer: sceneryCanvas, color: "#5d4037", weight: 1, fillColor: "#a1887f", fillOpacity: 0.7, interactive: false }).addTo(g);
-    for (const [lon, lat, h, kind] of v.trees)
-      L.circleMarker([lat, lon], { renderer: sceneryCanvas, radius: 3, color: "#1b5e20", weight: 1, fillColor: "#43a047", fillOpacity: 0.85 })
-        .bindTooltip(`${kind || t("terrain.scenery.tree")}${h != null ? ` · ${Math.round(h)} m` : ""}`)
+    for (const [lon, lat, h, kind] of v.trees) {
+      const [fillColor, color] = TREE_DOTS[treeDot(kind)];
+      L.circleMarker([lat, lon], { renderer: sceneryCanvas, radius: 3, color, weight: 1, fillColor, fillOpacity: 0.9 })
+        .bindTooltip(`${TREES[`tree_${kind}`]?.name || kind || t("terrain.scenery.tree")}${h != null ? ` · ${Math.round(h)} m` : ""}`)
         .addTo(g);
+    }
   }
   terrain.applyScenery();
   queueMicrotask(() => boxes.legend()); // the legend's box (not inside a draw of its own)
@@ -1744,7 +1807,18 @@ terrain.sceneryLegend = function () {
   const nt = (v && v.trees ? v.trees.length : 0) + planting.count();
   const nb = v && v.buildings ? v.buildings.length : 0;
   if (!(nt + nb) || terrain.sceneryFor !== state.stage) return null;
-  return boxRow("scenery", boxSwatch("background:#43a047"), t("map.box.scenery", { trees: nt, buildings: nb }), t("map.box.scenery.title"));
+  // under the box, how many of each kind, in its dots' colour
+  const n = { conifer: 0, broadleaf: 0, other: 0 };
+  for (const x of (v && v.trees) || []) n[treeDot(x[3])]++;
+  if (planting.count()) for (const x of planting.trees) n[treeDot(x.kind)]++;
+  const kinds = Object.keys(n).filter((k) => n[k]);
+  const name = (k) => (k === "other" ? t("terrain.scenery.tree.other") : TREES[`tree_${k}`].plural);
+  const half = kinds.length > 1 ? 50 : 100;
+  const both = kinds.length ? `linear-gradient(90deg,${TREE_DOTS[kinds[0]][0]} ${half}%,${TREE_DOTS[kinds[1] || kinds[0]][0]} ${half}%)` : "#a1887f";
+  return el("div", { className: "legend-group" },
+    boxRow("scenery", boxSwatch(`background:${both}`), t("map.box.scenery", { trees: nt, buildings: nb }), t("map.box.scenery.title")),
+    ...(boxOn("scenery") ? kinds : []).map((k) =>
+      el("div", { className: "legend-kind" }, el("span", { className: "dot", style: `background:${TREE_DOTS[k][0]};border-color:${TREE_DOTS[k][1]}` }), `${name(k)}: ${n[k]}`)));
 };
 terrain.applyScenery = function () {
   planting.draw();

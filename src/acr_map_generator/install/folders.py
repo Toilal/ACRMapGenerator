@@ -80,6 +80,16 @@ def content_dir(work: Path | None = None) -> Path:
     return (work or require_work()) / "acr" / "install" / "ir-content"
 
 
+def kept_dir(work: Path | None = None) -> Path:
+    """Per installed stage, what the menu tables take of the Stage IR it was built from (kept.keep), <acr id>/."""
+    return (work or require_work()) / "acr" / "install" / "ir-kept"
+
+
+def menu_specs_dir(work: Path | None = None) -> Path:
+    """The installed stages' specs as the install step reads them (kept.menu_specs), written again for each install."""
+    return (work or require_work()) / "acr" / "install" / "specs-menu"
+
+
 def state_path(work: Path | None = None) -> Path:
     return (work or require_work()) / "acr" / "install" / "state.json"
 

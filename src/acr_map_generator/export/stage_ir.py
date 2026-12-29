@@ -581,6 +581,8 @@ def _objects(
                 )
             if sc_placed.get("grass_zones"):
                 print(f"  grass by zone: {sc_placed['grass_zones']}")
+            if "fields" in sc_placed:
+                print(f"  fields filled: {sc_placed['fields']}")
         if sc_obj is not None:
             objects = merge(objects, sc_obj)
             glb = {**(proto if rs_plan is not None and proto else {}), **sc_proto}

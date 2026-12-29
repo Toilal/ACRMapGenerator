@@ -565,6 +565,14 @@ class SceneryConfig(_Strict):
     cover_band_m: float = Field(default=12.0, ge=2.0, le=50.0)  # m beyond the road's edge the grass and stones reach
     # how many grass clumps where grass was found: sparse (about 1 per 5 m²), normal (1 per 2.2 m²), dense (1 per m²)
     grass_density: Literal["sparse", "normal", "dense"] = "normal"
+    # the fields filled out to max_distance_m with the game's wide patches of tall grass, where the land use map has them
+    # (process/ground_classes.py): the green ones (crops, meadows), the ripe ones (cereal, by the aerial photo)
+    fill_green_fields: bool = True
+    fill_ripe_fields: bool = True
+    # their grass right up to the road (clearance_m from its edge), not only beyond the verge's first 2.5 m
+    fields_to_road: bool = True
+    # there, the clumps smaller the nearer the road; false: as tall as in the field
+    fields_smaller_by_road: bool = True
 
     @property
     def far_m(self) -> float:
@@ -845,6 +853,12 @@ class Stage:
         mix = {c: round(100 * m / length) for c, m in sorted(total.items(), key=lambda x: -x[1])}
         category = self.config.location.surface or (next(iter(mix)) if mix else "Gravel")
         return {"category": category, "mix_pct": mix}
+
+
+def on_snow(stage: Stage) -> bool:
+    """A winter stage: its road's own surface ([route] surface) is snow or ice. Its spectators wear winter clothes, its
+    northern trees have snow on them."""
+    return CATEGORY.get(stage.config.route.surface) == "Snow"
 
 
 def _is_stage_file(p: Path) -> bool:

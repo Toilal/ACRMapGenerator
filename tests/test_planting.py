@@ -51,12 +51,13 @@ def test_planted_trees_are_built_where_they_are(monkeypatch, enabled):
     monkeypatch.setattr(ex, "town_lookup", lambda st: None)
     monkeypatch.setattr(ex, "_road_areas", lambda st: None)
     monkeypatch.setattr(ex, "by_reference", lambda: True)
+    monkeypatch.setattr(ex, "class_lookup", lambda area: None)
     cfg = SimpleNamespace(
         scenery=SceneryConfig(enabled=enabled, trees=False, max_distance_m=30),  # those found: not asked for
         location=SimpleNamespace(country="FR"),
         planting=PlantingConfig(),
     )
-    obj, _, placed = ex.build_objects(SimpleNamespace(config=cfg), _Flat(), cl, hw, (0.0, 0.0), 0.0, 400.0)
+    obj, _, placed = ex.build_objects(SimpleNamespace(config=cfg, area=None), _Flat(), cl, hw, (0.0, 0.0), 0.0, 400.0)
     assert [(t["x"], t["y"]) for t in placed["trees"]] == at[:3]
     assert len(placed["buildings"]) == enabled and placed["found"] == enabled
     trees = [i for i in obj["instances"] if "tree" in i["id"]]

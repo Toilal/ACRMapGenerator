@@ -131,7 +131,9 @@ src/acr_map_generator/
                    arguments), needs.py (what the builder needs), status.py (what is installed; out of date when its
                    Stage IR's content is not the one built, or the builder's is not, acr/install/ir-content/; lost when
                    its Stage IR is gone; old_named: built before the AcrMg prefix, taken out before anything is
-                   installed again),
+                   installed again), kept.py (what the menu tables take of the Stage IR a stage was built from,
+                   acr/install/ir-kept/: every install makes the tables from all the stages, whatever their projects are
+                   now),
                    jobs.py (InstallJob: the builder's scripts one after the other; a failed one says why, from the
                    builder's FAIL lines or its error: failure_reasons),
                    play.py (Test play: the session chosen, its pak made by builder/scripts/play-session.ps1 and linked
