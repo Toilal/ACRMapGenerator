@@ -1513,12 +1513,34 @@ def test_concrete_block_meshes_and_texture(tmp_path):
     assert cb.SHARES.sum() == pytest.approx(1)
     for v in range(len(cb.VARIANTS)):
         pos, nrm, tri, uv = cb.block_mesh(v)
-        assert len(tri) < 60 and len(pos) == len(nrm) == len(uv)
+        assert len(tri) < 220 and len(pos) == len(nrm) == len(uv)
         a, b, c = (pos[tri[:, i]] for i in range(3))
         n = np.cross(b - a, c - a)
         assert ((n * nrm[tri[:, 0]]).sum(axis=1) > 0).all()  # wound around its normal
-        assert ((a - [0, cb.HEIGHT / 2, 0]) * n).sum(axis=1).min() > 0  # ... which faces out
+        # closed but for its underside, all of it facing out: each edge is another triangle's, the other way round
+        corner = [[tuple(q) for q in pos[t].round(6)] for t in tri]
+        edges = [(q[k], q[(k + 1) % 3]) for q in corner for k in range(3)]
+        assert len(set(edges)) == len(edges)
+        assert all(max(p[1], q[1]) < 1e-6 - cb.FOOTING for p, q in set(edges) - {(q, p) for p, q in edges})
+        assert np.einsum("ij,ij->i", a, np.cross(b, c)).sum() > 0
         assert (uv[:, 1] >= v / 4).all() and (uv[:, 1] <= (v + 1) / 4).all()  # in its own band
+        assert pos.min(axis=0) == pytest.approx([-cb.LENGTH / 2, -cb.FOOTING, -cb.THICK / 2])
+        assert pos.max(axis=0) == pytest.approx([cb.LENGTH / 2, cb.HEIGHT, cb.THICK / 2])
+        up = n[:, 1] / np.linalg.norm(n, axis=1)
+        area = np.linalg.norm(n, axis=1) / 2
+        assert area[up > 0.999].sum() > 0.85 * cb.LENGTH * cb.THICK  # level but for its edges and the broken pieces
+        assert area[(up > 0.05) & (up < 0.999)].sum() < 0.13  # ... which are small
+        # the bare concrete of a broken piece is to scale, not drawn out into stripes
+        px = uv * cb.SIZE
+        raw = (px[tri, 0].min(axis=1) > cb.HALF) & ((px[tri, 1].min(axis=1) - v * cb.BAND) > cb.CAP) & (area > 2e-4)
+        assert raw.any()
+        for t in tri[raw]:
+            e, w = pos[t[1:]] - pos[t[0]], px[t[1:]] - px[t[0]]
+            x = e[0] / np.linalg.norm(e[0])
+            y = np.cross(np.cross(e[0], e[1]), x)
+            flat = e @ np.column_stack([x, y / np.linalg.norm(y)])
+            big, small = np.linalg.svd(np.linalg.solve(flat, w), compute_uv=False)
+            assert big < 1.2 * small
     n = cb.write_texture(tmp_path)
     f = tmp_path / cb.TEXTURE
     assert f.read_bytes()[:4] == b"DDS " and n == f.stat().st_size < 800_000

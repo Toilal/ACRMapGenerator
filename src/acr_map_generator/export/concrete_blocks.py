@@ -1,11 +1,11 @@
 """Concrete blocks beside a mountain road (malecones; [roadside] concrete_block, #601): the block's shape and its texture.
 
-A block is LENGTH x HEIGHT x THICK m, painted white and worn: bevelled edges, a few of them broken off, the paint peeling
+A block is LENGTH x HEIGHT x THICK m, painted white and worn: rounded edges, small pieces broken off them, the paint peeling
 down to the concrete, rain streaks, soil at the foot. No standard for them was found. The height and the thickness follow a
 2022 project of the Cabildo de Gran Canaria that removes old ones (0.55 m high, 0.36 m wide in its volumes, 75 % of a run's
 length solid); the length and the gap are read off photos of the CA-9104 (Puerto de las Palomas).
 
-Everything is made here from fixed seeds: VARIANTS meshes of about 50 triangles and one atlas (TEXTURE), a band per variant:
+Everything is made here from fixed seeds: VARIANTS meshes of up to about 200 triangles and one atlas (TEXTURE), a band per variant:
 its walls on the left half (both long sides and both ends read the same picture), its top and a patch of bare concrete, for
 where an edge broke off, on the right half. export/roadside.py places them; the builder draws the mesh with its own UVs in
 that texture (a template's acr_texture)."""
@@ -146,73 +146,130 @@ def _uv(rect: tuple[float, float, float, float], u: np.ndarray, v: np.ndarray) -
     return np.column_stack([x, y]) / SIZE
 
 
+ROUND = 0.014  # m: how round the edges and the upright corners are
+STEEP = np.sqrt(0.5)
+
+
+def _outline(s: float) -> tuple[np.ndarray, np.ndarray]:
+    """(x, z) and the outward direction s m round a block's plan (ROUND corners), from the middle of an end's face."""
+    hx, hz, r = LENGTH / 2, THICK / 2, ROUND
+    side, end, bend = 2 * (hx - r), 2 * (hz - r), r * np.pi / 2
+    s = (s + end / 2) % (2 * (side + end + 2 * bend))
+    turn = 0.0 if s < side + end + 2 * bend else 1.0
+    s -= turn * (side + end + 2 * bend)
+    if s < end:
+        at, out = (hx, s - end / 2), (1.0, 0.0)
+    elif s < end + bend:
+        a = (s - end) / r
+        at, out = (hx - r + r * np.cos(a), hz - r + r * np.sin(a)), (np.cos(a), np.sin(a))
+    elif s < end + bend + side:
+        at, out = (hx - r - (s - end - bend), hz), (0.0, 1.0)
+    else:
+        a = (s - end - bend - side) / r
+        at, out = (-hx + r - r * np.sin(a), hz - r + r * np.cos(a)), (-np.sin(a), np.cos(a))
+    flip = 1.0 - 2.0 * turn
+    return flip * np.array(at), flip * np.array(out)
+
+
 def block_mesh(variant: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """(positions, normals, triangles, UVs) of a variant, flat shaded: x along the road, y up from its foot, z across, its
-    middle at the origin, open below. Its outline (ten points: each corner cut, a point on each long side) stands up from
-    the footing to a bevel, which is deep where an edge broke off, and is closed by the top."""
+    """(positions, normals, triangles, UVs) of a variant: x along the road, y up from its foot, z across, its middle at the
+    origin, open below. Upright walls from the footing, rounded edges (smooth shaded) and a level top. Here and there a
+    piece is broken off an edge or a corner, a hand's width or less: rough, flat shaded, bare concrete; the edge beside it
+    stays as it was."""
     _, _, broken, _, seed = VARIANTS[variant]
     rng = np.random.default_rng(1000 + seed)
-    hx, hz = LENGTH / 2, THICK / 2
-    cut = rng.uniform(0.012, 0.022, 4)
-    chip = rng.permutation(4)[:broken]
-    cut[chip] = rng.uniform(0.04, 0.08, broken)
-    outline, drop = [], []
-    signs = ((1, -1), (1, 1), (-1, 1), (-1, -1))  # corners, round the block
-    for k, (sx, sz) in enumerate(signs):
-        c = cut[k]
-        along, across = (sx * (hx - c * 1.4), sz * hz), (sx * hx, sz * (hz - c))
-        outline += [along, across] if k % 2 == 0 else [across, along]
-        d = c * rng.uniform(0.9, 1.6) if k in chip else c
-        drop += [d, d]
-        if k % 2:  # half way along this long side (k 1: +z, k 3: -z)
-            outline.append((rng.uniform(-0.45, 0.45) * hx, sz * hz))
-            drop.append(rng.uniform(0.012, 0.03))
-    broken_at = {2 * k + (k >= 2) for k in chip} | {2 * k + (k >= 2) + 1 for k in chip}
-    ring = np.array(outline)
-    n = len(ring)
-    drop = np.array(drop)
-    bare = [i in broken_at and (i + 1) % n in broken_at for i in range(n)]  # the side between two of a corner's points
-    inner = ring - np.sign(ring) * np.minimum(drop, 0.09)[:, None] * [1.0, 0.8]
+    side, end, bend = LENGTH - 2 * ROUND, THICK - 2 * ROUND, ROUND * np.pi / 2
+    half = side + end + 2 * bend
+    around = 2 * half
+    corners = [end / 2 + bend / 2, end / 2 + 1.5 * bend + side]
+    corners += [c + half for c in corners]
+    # (m round the block, half its width, its depth, the way it goes in: a corner's across it) of each broken piece
+    chips = [(corners[k], rng.uniform(0.06, 0.11), rng.uniform(0.03, 0.055)) for k in rng.permutation(4)[:broken]]
+    for k in range(broken):  # and as many small ones on the long edges, clear of the corners
+        at = end / 2 + bend + side * (0.5 + rng.uniform(-0.25, 0.25)) + half * ((k + variant) % 2)
+        chips.append((at, rng.uniform(0.04, 0.10), rng.uniform(0.012, 0.03)))
+    stops = [c + d * bend / 2 for c in corners for d in (-1, 0, 1)]
+    for at, w, _ in chips:
+        stops += [at + w * k for k in (-1.0, *(np.array([-0.55, 0.0, 0.5]) + rng.uniform(-0.12, 0.12, 3)), 1.0)]
+    stops = np.sort(np.mod(stops, around))
+    stops = stops[np.diff(stops, append=stops[0] + around) > 0.004]
+    n = len(stops)
+
+    deep, inward, mine = np.zeros(n), np.zeros((n, 2)), np.full(n, -1)
+    ring, out = (np.array(v) for v in zip(*(_outline(s) for s in stops)))
+    inward[:] = -out
+    for k, (at, w, d) in enumerate(chips):
+        off = (stops - at + half) % around - half
+        near = np.abs(off) < w * 0.999
+        deep[near] = d * (1 - (off[near] / w) ** 2) * rng.uniform(0.75, 1.15, near.sum())
+        inward[near] = -_outline(at)[1]
+        mine[near] = k
+    rough = np.where(mine >= 0, rng.uniform(0.10, 0.45, n) * deep, 0.0)
+    b = ROUND
+    rows = [  # the edge from the wall to the top: (m inwards, m below the top)
+        (np.zeros(n), b + deep),
+        (b * (1 - STEEP) + 0.45 * deep + rough, b * (1 - STEEP) + 0.5 * deep + rough),
+        (b + 0.9 * deep, np.zeros(n)),
+    ]
+    rows = [
+        np.column_stack([ring[:, 0] + inward[:, 0] * i, HEIGHT - y, ring[:, 1] + inward[:, 1] * i]) for i, y in rows
+    ]
+    foot = np.column_stack([ring[:, 0], np.full(n, -FOOTING), ring[:, 1]])
+    flat_out, up = np.column_stack([out[:, 0], np.zeros(n), out[:, 1]]), np.array([0.0, 1.0, 0.0])
+    smooth = [flat_out, (flat_out + up) * STEEP, np.tile(up, (n, 1))]
+
     y_band = variant * BAND
     wall = (0, y_band, HALF, y_band + BAND)
     top = (HALF, y_band, SIZE, y_band + CAP)
     raw = (HALF, y_band + CAP, SIZE, y_band + BAND)
-
-    def flat(p: np.ndarray, rect) -> np.ndarray:  # as laid on the block from above
-        if rect is raw:  # to scale, m -> the patch's own
-            return _uv(raw, (p[:, 0] + hx) / LENGTH, (hz - np.abs(p[:, 2]) + HEIGHT - p[:, 1]) / 0.35)
-        return _uv(top, (p[:, 0] + hx) / LENGTH, (p[:, 2] + hz) / THICK)
-
     pos, nrm, uvs, tri = [], [], [], []
 
-    def face(p: np.ndarray, uv: np.ndarray) -> None:
-        """A convex polygon, turned to face out of the block."""
-        normal = np.zeros(3)
-        for i in range(1, len(p) - 1):
-            normal += np.cross(p[i] - p[0], p[i + 1] - p[0])
-        normal /= np.linalg.norm(normal)
-        if normal @ (p.mean(axis=0) - [0.0, HEIGHT / 2, 0.0]) < 0:
-            p, uv, normal = p[::-1], uv[::-1], -normal
-        b = sum(len(q) for q in pos)
-        pos.append(p)
-        uvs.append(uv)
-        nrm.append(np.tile(normal, (len(p), 1)))
-        tri.extend([b, b + i, b + i + 1] for i in range(1, len(p) - 1))
+    def face(p: np.ndarray, uv: np.ndarray, normals: np.ndarray | None) -> None:
+        """A triangle or a quad, wound to face out of the block; flat shaded without normals."""
+        for t in ((0, 1, 2), (0, 2, 3))[: len(p) - 2]:
+            q, w = p[list(t)], uv[list(t)]
+            normal = np.cross(q[1] - q[0], q[2] - q[0])
+            size = np.linalg.norm(normal)
+            if size < 1e-9:
+                continue
+            pos.append(q)
+            uvs.append(w)
+            nrm.append(np.tile(normal / size, (3, 1)) if normals is None else normals[list(t)])
+            tri.append(np.arange(3) + 3 * len(tri))
 
-    v_of = lambda y: (HEIGHT - y) / (HEIGHT + FOOTING)  # noqa: E731
+    def on_top(p: np.ndarray) -> np.ndarray:
+        return _uv(top, (p[:, 0] + LENGTH / 2) / LENGTH, (p[:, 2] + THICK / 2) / THICK)
+
+    slope = np.vstack(
+        [np.zeros(n), *np.cumsum([np.linalg.norm(q - p, axis=1) for p, q in zip(rows, rows[1:])], axis=0)]
+    )
     for i in range(n):
         j = (i + 1) % n
-        (xa, za), (xb, zb) = ring[i], ring[j]
-        ya, yb = HEIGHT - drop[i], HEIGHT - drop[j]
-        p = np.array([(xa, -FOOTING, za), (xb, -FOOTING, zb), (xb, yb, zb), (xa, ya, za)])
-        end = abs(xb - xa) < abs(zb - za)  # an end: its picture is the first THICK m of the side's
-        u = (p[:, 2] + hz) / LENGTH if end else (p[:, 0] + hx) / LENGTH
-        face(p, _uv(wall, u, v_of(p[:, 1])))
-        (xc, zc), (xd, zd) = inner[i], inner[j]
-        p = np.array([(xa, ya, za), (xb, yb, zb), (xd, HEIGHT, zd), (xc, HEIGHT, zc)])
-        face(p, flat(p, raw if bare[i] else top))
-    lid = np.column_stack([inner[:, 0], np.full(n, HEIGHT), inner[:, 1]])
-    face(lid, flat(lid, top))
+        p = np.array([foot[j], foot[i], rows[0][i], rows[0][j]])
+        is_end = abs(p[1, 0] - p[0, 0]) < abs(
+            p[1, 2] - p[0, 2]
+        )  # an end: its picture is the first THICK m of the side's
+        u = (p[:, 2] + THICK / 2) / LENGTH if is_end else (p[:, 0] + LENGTH / 2) / LENGTH
+        face(p, _uv(wall, u, (HEIGHT - p[:, 1]) / (HEIGHT + FOOTING)), flat_out[[j, i, i, j]])
+        chip = max(mine[i], mine[j])
+        for r in (0, 1):
+            p = np.array([rows[r][j], rows[r][i], rows[r + 1][i], rows[r + 1][j]])
+            if chip < 0:
+                face(p, on_top(p), np.array([smooth[r][j], smooth[r][i], smooth[r + 1][i], smooth[r + 1][j]]))
+                continue
+            # its bare concrete to scale, each triangle laid flat from the quad's first corner on (i, the lower row)
+            u0 = 0.2 + 0.15 * chip + ((stops[i] - chips[chip][0] + half) % around - half) / LENGTH
+            v0 = 0.35 + slope[r][i] / 0.35
+            for q in (p[[0, 1, 2]], p[[0, 2, 3]]):
+                normal = np.cross(q[1] - q[0], q[2] - q[0])
+                if np.linalg.norm(normal) < 1e-9:
+                    continue
+                x = np.cross(up, normal)
+                x = x / np.linalg.norm(x) if np.linalg.norm(x) > 1e-9 else np.array([1.0, 0.0, 0.0])
+                y = np.cross(normal / np.linalg.norm(normal), x)
+                face(q, _uv(raw, u0 + (q - p[1]) @ x / LENGTH, v0 - (q - p[1]) @ y / 0.35), None)
+        p = np.array([rows[2][j], rows[2][i], [0.0, HEIGHT, 0.0]])
+        face(p, on_top(p), np.tile(up, (3, 1)))
     return np.vstack(pos), np.vstack(nrm), np.array(tri, dtype=np.int64), np.vstack(uvs)
 
 
