@@ -36,6 +36,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **The licences of a stage's design are explained** (the location's panel): a few words beside each in the list, and with
+  the mouse over the field, a card on what each lets others do.
 - **The two exports are together in the location's panel** (a click on the location's name in the tree, or a right-click on
   it): **Routes as KML**, from the top bar, to look at in Google My Maps or Google Earth, and **Project as a zip**, from
   Settings, to go on with in the app.

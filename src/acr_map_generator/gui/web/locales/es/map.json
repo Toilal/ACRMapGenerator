@@ -14,7 +14,6 @@
   "map.loc.email": "Correo electrónico (opcional)",
   "map.loc.email.placeholder": "se publica con los archivos",
   "map.loc.url": "Sitio web (opcional)",
-  "map.loc.licence.title": "Con qué licencia pueden otras personas usar y cambiar el diseño del tramo (su trazado, su cronometraje, sus superficies y sus colocaciones). El CREDITS.md de cada tramo la indica; se guarda enseguida en el archivo del proyecto",
   "map.loc.licence": "Licencia del diseño",
   "map.loc.weather.title": "De cuál de las regiones del juego viene el tiempo de los tramos: con qué frecuencia llueve, se nubla, hay niebla o nieva, y qué calor hace",
   "map.loc.weather": "Tiempo en el juego",

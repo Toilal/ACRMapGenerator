@@ -17,7 +17,6 @@
   "map.loc.email": "이메일(선택)",
   "map.loc.email.placeholder": "파일과 함께 공개",
   "map.loc.url": "웹사이트(선택)",
-  "map.loc.licence.title": "다른 사람이 스테이지 디자인(선, 계측, 노면, 배치)을 쓰고 고칠 수 있는 라이선스. 스테이지마다 CREDITS.md에 적히고, 프로젝트 파일에 바로 저장",
   "map.loc.licence": "디자인 라이선스",
   "map.loc.weather.title": "스테이지의 날씨를 게임의 어느 지역에서 가져올지: 비, 구름, 안개, 눈이 얼마나 자주 오는지, 얼마나 따뜻한지",
   "map.loc.weather": "게임 속 날씨",

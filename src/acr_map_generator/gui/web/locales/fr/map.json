@@ -14,7 +14,6 @@
   "map.loc.email": "E-mail (facultatif)",
   "map.loc.email.placeholder": "publié avec les fichiers",
   "map.loc.url": "Site web (facultatif)",
-  "map.loc.licence.title": "La licence sous laquelle d'autres peuvent utiliser et modifier la conception des spéciales (leur tracé, chronométrage, revêtements et placements). Le CREDITS.md de chaque spéciale la nomme ; gardée aussitôt dans le fichier du projet",
   "map.loc.licence": "Licence de la conception",
   "map.loc.weather.title": "La région du jeu d'où vient la météo des spéciales : la fréquence de la pluie, des nuages, du brouillard ou de la neige, et la température",
   "map.loc.weather": "Météo dans le jeu",
