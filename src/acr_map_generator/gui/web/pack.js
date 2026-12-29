@@ -55,7 +55,7 @@ pack.draw = function () {
       row.append(
         el("span", { className: "pk-code", textContent: s.folder.toUpperCase() }),
         el("span", { className: "pk-name", textContent: s.name }),
-        el("span", { className: `pk-note ${s.problem ? "error" : "warning"}`, textContent: note }),
+        el("span", { className: `pk-note ${s.problem ? "muted" : "warning"}`, textContent: note }),
       );
       return row;
     }),
