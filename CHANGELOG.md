@@ -95,6 +95,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **8 · Install could stop on a long stage** with "visuals road corridor: vista ... 1 over": a triangle of the distant
+  ground was kept under a gap a point wide in the ground beside the road, and crossed the road.
 - **4 · Pacenotes answers a change at once on a long stage**: each change of a call read the whole Stage IR again, a second or
   more on a stage with many trees, and twice that with a variant picked.
 - **Snow on the trees of summer stages in the north** (Estonia, Finland, Sweden, Norway, Latvia, or Look: boreal): the
