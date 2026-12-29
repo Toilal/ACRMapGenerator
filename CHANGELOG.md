@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   (100 m from the road at most). **Up to the road**, on at first, brings that grass right beside the road; without it
   the first 2.5 m keep the roadside's own small plants only. Under it, one of two sizes: **Smaller near the road, taller
   farther away** (at first), or **Tall all over**, for a road with an overgrown verge.
+  With the mouse over each box, a small picture shows the roadside as it leaves it.
   Where there is a land use map: France, Estonia and Spain. The game has more to draw:
   untick them if it runs slower. A stage built before gets them with its next build.
 - **The app in French** (Settings, Language: Français).
