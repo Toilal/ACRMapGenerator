@@ -36,6 +36,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **The kinds of a props button are in two columns** (3 · Props, its ▾, and the card over it): the long lists fit without
+  scrolling, as the road lines' ten.
 - **The weather's Auto goes by the latitude in a country it does not know**: Sweden's from 57°, Alsace's from 45°, Greece's
   below. It was Greece's in every such country, Poland and Canada too. The countries it knows keep theirs. A stage
   installed from another country with Auto may ask for an Update. With the mouse over Auto (the location's panel), a card
