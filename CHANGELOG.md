@@ -36,9 +36,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- **The kinds of a props button are in two columns** (3 · Props), so the long lists fit without scrolling,
-  and **the mouse over its ▾ opens the list to pick from**: it showed them first, and a click opened the list. A click on ▾
-  keeps the list open, and its search takes what is typed with the mouse over the map too.
+- **The mouse over a props button's ▾ opens the list to pick from** (3 · Props): it showed the kinds first, and a click
+  opened the list. A click on ▾ keeps the list open, and its search takes what is typed with the mouse over the map too.
+- **A long list of props goes on in the next column**: ten kinds one under another at most, and the recent ones at the
+  right of the others, not over them. The card with a kind's picture stands level with the list.
 - **The weather's Auto goes by the latitude in a country it does not know**: Sweden's from 57°, Alsace's from 45°, Greece's
   below. It was Greece's in every such country, Poland and Canada too. The countries it knows keep theirs. A stage
   installed from another country with Auto may ask for an Update. With the mouse over Auto (the location's panel), a card

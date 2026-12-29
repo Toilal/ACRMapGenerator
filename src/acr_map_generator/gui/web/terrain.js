@@ -695,7 +695,7 @@ terrain.placeRowCard = function (at) {
   card.hidden = false;
   const r = at.getBoundingClientRect();
   card.style.left = `${r.right + 10}px`;
-  card.style.top = `${Math.max(6, Math.min(r.top - 6, innerHeight - card.offsetHeight - 6))}px`;
+  card.style.top = `${Math.max(6, Math.min(r.top, innerHeight - card.offsetHeight - 6))}px`;
 };
 
 // over the fields' options (Trees and buildings): the verge as each choice leaves it, to the scale of the pictures above:
@@ -739,11 +739,12 @@ for (const [id, choice] of Object.entries(FIELD_CARDS)) {
 }
 
 // --- Props' split buttons (view.js PROP_SETS): the button places the kind used last (kept from session to session),
-// ▾ opens the set's picker, by the mouse over it: its kinds (the recent ones first), each with its picture on the mouse
-// over. It closes as the mouse leaves; a click on ▾ keeps it open ---
+// ▾ opens the set's picker, by the mouse over it: its kinds (the recent ones at their right), each with its picture on
+// the mouse over. It closes as the mouse leaves; a click on ▾ keeps it open ---
 const PROP_LAST = "acrmg.props.last.";
 const PROP_RECENT = "acrmg.props.recent.";
 const PROP_SEARCH_FROM = 9; // a search field once a set has this many kinds
+const PROP_ROWS = 10; // the most kinds one under another in its picker
 const toolIcon = (kind) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[kind]}</svg>`;
 const stored = (key, fallback) => {
   try {
@@ -848,9 +849,14 @@ terrain.openPicker = function (set, at) {
     return b;
   };
   const list = el("div", { className: "prop-list" });
+  const put = (box, items) => {
+    box.style.gridTemplateRows = `repeat(${Math.min(items.length, PROP_ROWS)}, auto)`;
+    box.replaceChildren(...items);
+    return box;
+  };
   const fill = (q = "") => {
     const hit = set.kinds.filter((k) => ROADSIDE[k].name.toLowerCase().includes(q.toLowerCase()));
-    list.replaceChildren(...(hit.length ? hit.map(item) : [el("div", { className: "muted small", textContent: t("terrain.picker.none") })]));
+    put(list, hit.length ? hit.map(item) : [el("div", { className: "muted small", textContent: t("terrain.picker.none") })]);
   };
   const parts = [el("div", { className: "prop-head" }, el("b", { textContent: set.name }), el("span", { className: "muted small", textContent: how }))];
   if (set.kinds.length >= PROP_SEARCH_FROM) {
@@ -859,9 +865,12 @@ terrain.openPicker = function (set, at) {
     parts.push(q);
   }
   const recent = stored(PROP_RECENT + set.id, []).filter((k) => set.kinds.includes(k));
-  if (recent.length && set.kinds.length >= PROP_SEARCH_FROM) parts.push(el("div", { className: "prop-sub", textContent: t("terrain.picker.recent") }), el("div", { className: "prop-list" }, ...recent.map(item)), el("div", { className: "prop-sub", textContent: t("terrain.picker.all") }));
+  const sub = (key) => el("div", { className: "prop-sub", textContent: t(key) });
   fill();
-  parts.push(list);
+  if (recent.length && set.kinds.length >= PROP_SEARCH_FROM) {
+    const last = put(el("div", { className: "prop-list" }), recent.map(item));
+    parts.push(el("div", { className: "prop-cols" }, el("div", {}, sub("terrain.picker.all"), list), el("div", {}, sub("terrain.picker.recent"), last)));
+  } else parts.push(list);
   p.replaceChildren(...parts);
   p.hidden = false;
   const r = at.getBoundingClientRect();
