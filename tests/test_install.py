@@ -588,6 +588,100 @@ def test_the_rows_with_a_fix_name_what_they_wait_for(builder, monkeypatch):
     assert all(r.get("after") is None for r in reqs.values() if not r.get("fix"))
 
 
+def _said(monkeypatch, answers: dict) -> list:
+    """needs._run answers by the program's name: its output, or its exit code; one not in `answers` does not start."""
+    asked = []
+
+    def run(args):
+        name = Path(args[0]).stem
+        asked.append((name, args[1]))
+        got = answers.get(name)
+        if callable(got):
+            got = got(args[1])
+        if got is None:
+            return None
+        return subprocess.CompletedProcess(
+            args, got if isinstance(got, int) else 0, got if isinstance(got, str) else "", ""
+        )
+
+    monkeypatch.setattr(install.needs, "_run", run)
+    monkeypatch.setattr(install.needs, "_versions", {})
+    monkeypatch.setattr(install.needs, "game_running", lambda: False)
+    return asked
+
+
+def _tools(tmp_path, monkeypatch, *names: str) -> None:
+    """These programs in the PATH, and no other."""
+    there = {n: tmp_path / "path" / f"{n}.exe" for n in names}
+    (tmp_path / "path").mkdir()
+    for f in there.values():
+        f.write_bytes(b"")
+    monkeypatch.setattr(install.needs.shutil, "which", lambda n, path=None: str(there[n]) if n in there else None)
+
+
+CARGO = "cargo 1.93.0 (abc 2026-11-01)\nrelease: 1.93.0\nhost: x86_64-pc-windows-{}\n"
+
+
+def test_the_tools_are_run_for_their_versions(builder, monkeypatch):
+    bin_dir = builder / "work" / "bin" / "bin"
+    bin_dir.mkdir(parents=True)
+    for n in ("retoc", "acr-mappings"):
+        (bin_dir / f"{n}.exe").write_bytes(b"")
+    _tools(builder, monkeypatch, "pwsh", "dotnet")
+    no_version = lambda option: 2 if option == "--version" else "Usage"  # noqa: E731
+    said = {
+        "pwsh": "PowerShell 7.7.1",
+        "dotnet": "10.0.405 [C:\\sdk]",
+        "retoc": no_version,
+        "acr-mappings": "acr-mappings 0.1.0",
+    }
+    asked = _said(monkeypatch, said)
+    reqs = {r["key"]: r for r in install.requirements()}
+    assert all(reqs[k]["ok"] for k in ("pwsh", "dotnet", "retoc", "mappings_tool"))
+    assert reqs["pwsh"]["detail"].startswith("7.7.1 (")
+    assert reqs["mappings_tool"]["detail"] == f"0.1.0 ({bin_dir / 'acr-mappings.exe'})"
+    assert reqs["retoc"]["detail"] == str(bin_dir / "retoc.exe")  # it runs, and does not tell its version
+    assert "cargo" not in reqs and "cpp" not in reqs  # nothing to build
+    install.requirements()
+    assert asked.count(("pwsh", "--version")) == 1  # not run again while its file is the same
+
+
+def test_a_tool_that_does_not_run_is_missing(builder, monkeypatch):
+    retoc = builder / "work" / "bin" / "bin" / "retoc.exe"
+    retoc.parent.mkdir(parents=True)
+    retoc.write_bytes(b"")
+    _tools(builder, monkeypatch, "pwsh")
+    _said(monkeypatch, {"pwsh": "PowerShell 6.2.0", "retoc": 0xC000001D})
+    reqs = {r["key"]: r for r in install.requirements()}
+    assert not reqs["pwsh"]["ok"]  # too old
+    assert not reqs["retoc"]["ok"] and reqs["retoc"]["detail"] == f"{retoc} does not run"
+    assert reqs["retoc"]["command"].endswith(" --force")  # cargo would leave it as it is
+    assert not reqs["mappings_tool"]["ok"] and "--force" not in reqs["mappings_tool"]["command"]
+
+
+@pytest.mark.parametrize(
+    ("said", "ok"),
+    [
+        ({}, {"cargo": False, "cpp": False}),
+        ({"cargo": 1}, {"cargo": False, "cpp": False}),  # rustup with no toolchain
+        ({"cargo": CARGO.format("msvc")}, {"cargo": True, "cpp": False}),
+        ({"cargo": CARGO.format("msvc"), "vswhere": "17.14.1\n"}, {"cargo": True, "cpp": True}),
+        ({"cargo": CARGO.format("msvc"), "vswhere": "\n"}, {"cargo": True, "cpp": False}),  # without the C++ part
+        ({"cargo": CARGO.format("gnu")}, {"cargo": True}),
+    ],
+)
+def test_what_builds_the_tools_is_listed_before_them(builder, monkeypatch, said, ok):
+    _tools(builder, monkeypatch, *(["cargo"] if said else []))
+    _said(monkeypatch, said)
+    reqs = install.requirements()
+    assert {r["key"]: r["ok"] for r in reqs if r["key"] in ("cargo", "cpp")} == ok
+    keys = [r["key"] for r in reqs]
+    assert keys.index("cargo") < keys.index("retoc")
+    if ok["cargo"]:
+        assert reqs[keys.index("cargo")]["detail"] == "1.93.0"
+    assert all(r["command"].startswith("winget install") for r in reqs if r["key"] in ok)
+
+
 def test_the_mappings_need_the_dotnet_sdk(builder, monkeypatch):
     monkeypatch.setattr(install.needs, "game_running", lambda: False)
     monkeypatch.setattr(install.needs, "dotnet_sdk", lambda: None)

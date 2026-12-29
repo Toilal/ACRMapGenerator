@@ -59,6 +59,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Square corners all over the app**: buttons, lists, cards, dialogs, the map's own controls and the 3D view's. Only the
   steps 1 to 8 at the top stay rounded; the map's round marks are round as before.
 - **The fields to write in look alike** in every step: a thin line around them, as the lists to choose from.
+- **8 · Install runs the builder's tools to check them**, and shows their versions (PowerShell, retoc, acr-mappings): one that
+  is there but does not run is listed as missing. From the source tree, with retoc or acr-mappings to build, it also lists
+  Rust and the C++ Build Tools, with the command that installs each.
 - **The map shows which trees are conifers**: dark blue-green dots, broadleaves light green, olives, orchards and garden
   trees ochre. The map's legend counts each kind. The trees planted by hand have the same colours.
 - **A new variant gets the corner cut poles** (1 · Route): a copy of the full stage's, or of those of the variant it is the
