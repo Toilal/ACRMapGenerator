@@ -1,0 +1,590 @@
+"""The game on another PC (remote/): a real server on 127.0.0.1, the app that draws beside it in the same process. The
+builder's scripts are Python ones that write what the builder would; no game, no PowerShell, no network."""
+
+import json
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from acr_map_generator import install
+from acr_map_generator.core import paths
+from acr_map_generator.core import stage as stage_mod
+from acr_map_generator.gui.api import Api
+from acr_map_generator.install import jobs, needs, status
+from acr_map_generator.install.installer import Installer, Project, located
+from acr_map_generator.install.lock import WorkLock
+from acr_map_generator.job import Job
+from acr_map_generator.remote import client, copies, discovery, files, identity, pairing
+from acr_map_generator.remote import installer as remote_installer
+from acr_map_generator.remote import server as server_mod
+from acr_map_generator.remote.installer import RemoteInstaller
+
+ACR = "AcrMgXT"
+SHA_OF_NOTHING = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+# the builder's three scripts, for what the app reads of them: the spec, the container, the game's mods folder
+SCRIPT = """
+import json, os, shutil, sys, time
+from pathlib import Path
+script, *args = sys.argv[1:]
+work, game = Path(os.environ["ACRXS_WORK"]), Path(os.environ["ACR_GAME_DIR"])
+dist, mods = work / "acr/additive/dist", game / "acr/Content/Paks/~mods"
+at = lambda name: args[args.index(name) + 1]
+if script == "scripts/gen-ir-spec.ps1":
+    text = next((a.partition(":")[2] for a in args if a.startswith("-Description:")), "")
+    loc = {"Row": at("-LocationRow"), "Description": text, "Template": "Alsace", "Plates": True, "GenLogo": True,
+           "LogoStyle": at("-LogoStyle")}
+    spec = {"Id": at("-Id"), "IrDir": at("-Ir"), "Location": loc, "EdgePosts": "-EdgePosts" in args, "Sky": {},
+            "ServicePark": "P", "Weather": at("-Weather"), "Level": "/Game/AcrMg/Stages/x"}
+    for key, arg in (("VisualStyle", "-VisualStyle"), ("VisualStyles", "-VisualStyles")):
+        if arg in args:
+            spec[key] = at(arg)
+    Path(at("-OutDir")).mkdir(parents=True, exist_ok=True)
+    (Path(at("-OutDir")) / f"{at('-Id').lower()}.json").write_text(json.dumps(spec))
+elif script == "mods/additive/build.ps1":
+    ir = Path(json.loads(Path(at("-Stages")).read_text())["IrDir"])
+    print("building from", (ir / "render/ground.bin").read_text())
+    while (work / "hold").exists():
+        time.sleep(0.02)
+    if (work / "fail").exists():
+        print("FAIL the road has a hole")
+        sys.exit(5)
+    dist.mkdir(parents=True, exist_ok=True)
+    (dist / f"zz_acrmg_s_{Path(at('-Stages')).stem}_P.utoc").write_text("container")
+else:
+    for f in mods.glob("zz_acrmg_*"):
+        f.unlink()
+    for f in dist.glob("zz_acrmg_*") if "-Uninstall" not in args else []:
+        if script != "all" or any(a.startswith(f.name.split("_s_")[1].split("_P.")[0]) for a in args):
+            shutil.copy2(f, mods / f.name)
+            os.utime(mods / f.name)
+    ids = [json.loads((work / "acr/specs-ir" / a).read_text())["Id"] for a in args if a.endswith(".json")]
+    (work / "acr/install/state.json").write_text(json.dumps({"ids": ids}))
+"""
+
+
+@pytest.fixture
+def game_pc(tmp_path, monkeypatch):
+    """The PC with the game: a game folder, a builder work folder, and what the builder does."""
+    game, work = tmp_path / "game", tmp_path / "work"
+    install.mods_dir(game).mkdir(parents=True)
+    work.mkdir()
+    script = tmp_path / "builder.py"
+    script.write_text(SCRIPT, encoding="utf-8")
+    run = [sys.executable, str(script)]
+    monkeypatch.setattr(install.folders, "game_dir", lambda: game)
+    monkeypatch.setattr(install.folders, "work_dir", lambda: work)
+    monkeypatch.setattr(jobs, "pwsh", lambda name, *args: [*run, name, *args])
+    monkeypatch.setattr(jobs, "pwsh_call", lambda name, *args, stages=(): [*run, "all", *(f.name for f in stages)])
+    ok = [{"key": "game", "ok": True, "title": "Assetto Corsa Rally", "detail": str(game), "settings": True}]
+    monkeypatch.setattr(needs, "requirements", lambda: ok)
+    monkeypatch.setattr(needs, "usmap", lambda game, work: (None, False))
+    monkeypatch.setattr(needs, "game_running", lambda: False)
+    monkeypatch.setattr(remote_installer, "POLL_S", 0.02)
+    monkeypatch.setattr(remote_installer, "AGAIN_S", 0.02)
+    monkeypatch.setattr(client, "LOOK_AGAIN_S", 0.0)
+    monkeypatch.setattr(discovery, "find", lambda seconds=2.0, ident=None: [])
+    return work
+
+
+def start(port: int = 0) -> server_mod.Server:
+    s = server_mod.Server(port, identity.Identity(), log=lambda line: None, host="127.0.0.1")
+    s.live = set()  # the connections open: closed with it, as when the program ends
+    finish = s.finish_request
+
+    def finish_request(request, address):
+        s.live.add(request.dup())
+        finish(request, address)
+
+    s.finish_request = finish_request
+    threading.Thread(target=s.serve_forever, args=(0.02,), daemon=True).start()
+    return s
+
+
+def stop(s: server_mod.Server) -> None:
+    import socket
+
+    s.shutdown()
+    s.server_close()
+    for c in s.live:
+        try:
+            c.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        c.close()
+
+
+@pytest.fixture
+def server(game_pc):
+    s = start()
+    yield s
+    stop(s)
+
+
+@pytest.fixture
+def there(server):
+    """The app that draws, paired with the PC."""
+    port = server.server_address[1]
+    return RemoteInstaller(client.pair(["127.0.0.1"], port, server.pairer.key))
+
+
+@pytest.fixture
+def project(example_location):
+    """The project x with its stage t, built."""
+    folder = example_location()
+    write_ir(folder, "one")
+    location = {**stage_mod.read_location(folder.parent), "id": "x"}
+    return Project(located(location), [("T", "x_t")])
+
+
+def write_ir(folder: Path, ground: str) -> Path:
+    stage = stage_mod.load_stage("x_t")
+    ir = folder / "stage_ir" / stage.config.export.stage_ir.variant_id(stage.config.export.stage_ir.variants[0])
+    (ir / "render").mkdir(parents=True, exist_ok=True)
+    head = {"name": stage.config.stage.name, "length_m": 5000, "location": {"surface": "Tarmac"}}
+    (ir / "stage.json").write_text(json.dumps(head), encoding="utf-8")
+    (ir / "render" / "ground.bin").write_text(ground, encoding="utf-8")
+    return ir
+
+
+def run(job) -> dict:
+    job.start().wait(30)
+    return job.snapshot()
+
+
+def copy_of(work: Path) -> Path:
+    (app,) = [p for p in copies.root(work).iterdir() if p.is_dir()]
+    return app / "x"
+
+
+# --- a stage, from the other PC ---
+
+
+def test_a_stage_is_installed_updated_and_taken_out_from_the_other_pc(there, project, game_pc, tmp_path):
+    assert there.states(project)["stages"]["T"]["state"] == "none"
+    assert not copies.root(game_pc).exists()  # looking makes no copy
+    log = []
+    s = run(there.install_job(project, ["T"], log.append))
+    assert s["state"] == "done", log
+    assert [x["step"] for x in s["steps"]] == ["send files", "spec", "build", "keep spec", "credits", "install"]
+    assert "  building from one" in "\n".join(log)  # the builder's own words, here
+    assert install.container(ACR, install.mods_dir(tmp_path / "game")).is_file()
+    spec = json.loads((install.specs_dir(game_pc) / f"{ACR.lower()}.json").read_text())
+    assert Path(spec["IrDir"]).is_relative_to(copy_of(game_pc))
+
+    row = there.states(project)["stages"]["T"]
+    assert (row["state"], row.get("why")) == ("installed", None)
+    assert "credits" not in row  # the installed file is on the other PC
+    assert there.spec(project, "T")["text"]
+
+    write_ir(tmp_path / "projects" / "x" / "t", "two")
+    row = there.states(project)["stages"]["T"]
+    assert (row["state"], row["why"]) == ("outdated", ["the Stage IR was built again"])
+    log.clear()
+    assert run(there.install_job(project, ["T"], log.append))["state"] == "done"
+    assert "  building from two" in "\n".join(log)
+    assert there.states(project)["stages"]["T"]["state"] == "installed"
+
+    assert run(there.uninstall_job(project, ["T"], log.append))["state"] == "done"
+    assert there.states(project)["stages"]["T"]["state"] == "none"
+
+
+def test_only_what_changed_is_sent(there, project, game_pc, tmp_path, monkeypatch):
+    sent = []
+    send = client.Link.send
+    monkeypatch.setattr(client.Link, "send", lambda self, path, *a: sent.append(path.name) or send(self, path, *a))
+    run(there.install_job(project, ["T"], lambda line: None))
+    assert {"x.acrmg", "t.toml", "t.route.geojson", "stage.json", "ground.bin"} <= set(sent)
+    sent.clear()
+    run(there.install_job(project, ["T"], lambda line: None))
+    assert sent == []
+    ir = write_ir(tmp_path / "projects" / "x" / "t", "two")
+    (ir / "render" / "more.bin").write_text("more", encoding="utf-8")
+    run(there.install_job(project, ["T"], lambda line: None))
+    assert sorted(sent) == ["ground.bin", "more.bin"]
+    (ir / "render" / "more.bin").unlink()
+    run(there.install_job(project, ["T"], lambda line: None))
+    assert not list(copy_of(game_pc).rglob("more.bin"))
+
+
+def test_a_transfer_cut_short_goes_on_where_it_was(there, project, game_pc, monkeypatch):
+    sent, send = [], client.Link.send
+
+    def cut(self, path, *a):
+        if len(sent) == 2:
+            raise client.NoAnswer("the cable")
+        sent.append(path.name)
+        return send(self, path, *a)
+
+    monkeypatch.setattr(client.Link, "send", cut)
+    s = run(there.install_job(project, ["T"], lambda line: None))
+    assert (s["state"], s["error"]) == ("failed", "the cable")
+    assert not copy_of(game_pc).exists()  # nothing in the copy until all of it is there
+    first = list(sent)
+    monkeypatch.setattr(client.Link, "send", lambda self, path, *a: sent.append(path.name) or send(self, path, *a))
+    assert run(there.install_job(project, ["T"], lambda line: None))["state"] == "done"
+    assert not set(first) & set(sent[2:])
+
+
+def test_a_failed_build_says_why_here(there, project, game_pc):
+    (game_pc / "fail").touch()
+    s = run(there.install_job(project, ["T"], lambda line: None))
+    assert (s["state"], s["failed_stage"], s["reasons"]) == ("failed", "x_t", ["the road has a hole"])
+
+
+def wait_for(what, seconds: float = 20) -> None:
+    end = time.monotonic() + seconds
+    while not what():
+        assert time.monotonic() < end, "it did not come"
+        time.sleep(0.01)
+
+
+def test_an_install_going_on_is_found_again_by_the_app_started_again(there, project, game_pc):
+    (game_pc / "hold").touch()
+    job = there.install_job(project, ["T"], lambda line: None).start()
+    wait_for(lambda: job.snapshot()["step"] == "build")
+    assert job.goes_on
+    other = RemoteInstaller(client.machine())
+    assert other.found_job(print) is None  # not asked yet
+    other.states(project)
+    log = []
+    found = other.found_job(log.append).start()
+    (game_pc / "hold").unlink()
+    found.wait(30)
+    assert found.snapshot()["state"] == "done"
+    assert "x_t: spec" in log  # its log from the start
+    job.wait(30)
+    assert other.found_job(print) is None
+
+
+def test_the_connection_lost_does_not_stop_the_install(there, project, server, game_pc, monkeypatch):
+    (game_pc / "hold").touch()
+    log = []
+    job = there.install_job(project, ["T"], log.append).start()
+    wait_for(lambda: job.snapshot()["step"] == "build")
+    call = client.Link.call
+
+    def cut(*args, **kw):
+        raise client.NoAnswer("the cable")
+
+    monkeypatch.setattr(client.Link, "call", cut)
+    wait_for(lambda: any("was lost" in line for line in log))
+    assert job.running
+    monkeypatch.setattr(client.Link, "call", call)
+    (game_pc / "hold").unlink()
+    job.wait(30)
+    assert job.snapshot()["state"] == "done"
+    assert sum("answers again" in line for line in log) == 1
+
+
+def test_remote_mode_closed_during_an_install_is_said(there, project, server, game_pc):
+    (game_pc / "hold").touch()
+    job = there.install_job(project, ["T"], lambda line: None).start()
+    wait_for(lambda: job.snapshot()["step"] == "build")
+    port, old = server.server_address[1], server.service.job
+    stop(server)
+    again = start(port)
+    try:
+        job.wait(30)
+        assert "remote mode was closed" in job.snapshot()["error"]
+    finally:
+        stop(again)
+        old.cancel()
+        old.wait(30)
+
+
+def test_cancel_stops_it_there(there, project, server, game_pc):
+    (game_pc / "hold").touch()
+    job = there.install_job(project, ["T"], lambda line: None).start()
+    wait_for(lambda: job.snapshot()["step"] == "build")
+    job.cancel()
+    job.wait(30)
+    assert job.snapshot()["state"] == "cancelled"
+    assert server.service.job.state == "cancelled"
+
+
+def test_cancel_while_the_files_go_starts_no_install(there, project, server, game_pc, monkeypatch):
+    send, jobs_there = client.Link.send, server.service
+
+    def slow(self, *a):
+        job.cancel()
+        return send(self, *a)
+
+    monkeypatch.setattr(client.Link, "send", slow)
+    job = there.install_job(project, ["T"], lambda line: None)
+    assert run(job)["state"] == "cancelled"
+    assert not job.goes_on and jobs_there.job is None and not copy_of_any(game_pc)
+
+
+def copy_of_any(work: Path) -> list[Path]:
+    return list(copies.root(work).glob("*/x"))
+
+
+def test_the_pc_off_leaves_the_stages_shown(there, project, server):
+    stop(server)
+    out = there.states(project)
+    assert [(q["key"], q["ok"]) for q in out["requirements"]] == [("remote", False)]
+    row = out["stages"]["T"]
+    assert row["state"] == "unknown" and row["length_km"] == 5.0
+    assert there.game_running() is False
+
+
+def test_two_versions_do_nothing_together(there, project, monkeypatch):
+    monkeypatch.setattr(server_mod.paths, "app_version", lambda: "0.13.0")
+    hello = there._link.hello
+    monkeypatch.setattr(there._link, "hello", lambda: {**hello(), "version": "0.12.9"})
+    out = there.states(project)
+    version = next(q for q in out["requirements"] if q["key"] == "version")
+    assert not version["ok"] and version["say"]["key"] == "install.req.version.there"
+    s = run(there.uninstall_job(project, ["T"], lambda line: None))
+    assert s["state"] == "failed" and "0.12.9" in s["error"]
+
+
+@pytest.mark.parametrize(
+    ("here", "other", "old"),
+    [("0.13.0", "0.13.0", None), ("0.9.0", "0.13.0", "here"), ("0.13.0", "0.9.0", "there"), ("0.13.0", "?", "there")],
+)
+def test_the_version_to_update(monkeypatch, here, other, old):
+    monkeypatch.setattr(paths, "app_version", lambda: here)
+    got = client.differs({"version": other, "protocol": 1})
+    assert (got and got["old"]) == old
+
+
+# --- whose stage it is ---
+
+
+def test_a_stage_of_the_gaming_pc_with_the_same_name_is_not_touched(there, project, game_pc, tmp_path):
+    own = tmp_path / "own" / "x" / "t" / "stage_ir" / "full"
+    own.mkdir(parents=True)
+    (own / "stage.json").write_text("{}")
+    install.specs_dir(game_pc).mkdir(parents=True)
+    spec = install.specs_dir(game_pc) / f"{ACR.lower()}.json"
+    spec.write_text(json.dumps({"Id": ACR, "IrDir": str(own)}))
+    install.container(ACR, install.mods_dir(tmp_path / "game")).touch()
+    install.state_path(game_pc).parent.mkdir(parents=True)
+    install.state_path(game_pc).write_text(json.dumps({"ids": [ACR]}))
+    for job in (there.install_job(project, ["T"], print), there.uninstall_job(project, ["T"], print)):
+        assert "taken by a project of the PC with the game" in run(job)["error"]
+    row = there.states(project)["stages"]["T"]
+    assert row["state"] == "none" and "PC with the game" in row["taken"]
+    assert spec.is_file()
+
+
+def test_a_copy_goes_once_its_stages_are_out_of_the_game(there, project, game_pc):
+    run(there.install_job(project, ["T"], lambda line: None))
+    (c,) = copies.listed(game_pc)
+    assert (c["project"], c["installed"]) == ("x", [ACR]) and c["bytes"] > 0
+    with pytest.raises(RuntimeError, match="still in the game"):
+        copies.delete(game_pc, c["app"], "x")
+    api = Api()
+    client.use(False)  # the window of the PC with the game: no other one
+    assert api.uninstall_copy(c["app"], "x")["kind"] == "uninstall"
+    api._install.wait(30)
+    assert api.remote_delete_copy(c["app"], "x")["copies"] == []
+    assert not copy_of(game_pc).exists()
+    with pytest.raises(RuntimeError, match="no such copy"):
+        copies.delete(game_pc, "..", "x")
+
+
+# --- pairing ---
+
+
+def test_a_wrong_key_does_not_pair(server):
+    port = server.server_address[1]
+    with pytest.raises(RuntimeError, match="the key is not the one"):
+        client.pair(["127.0.0.1"], port, pairing.new_key())
+    with pytest.raises(ValueError, match="16 letters"):
+        client.pair(["127.0.0.1"], port, "1234")
+    assert client.machine() is None and identity.paired() == {}
+
+
+def test_the_remote_refuses_an_app_that_does_not_know_the_key(server):
+    c = client._Connection("127.0.0.1", server.server_address[1], None)
+    nonce = "a" * 32
+    client._ask(c, "POST", "/pair", {"nonce": nonce})
+    said = {"nonce": nonce, "proof": "0" * 64, "client": "b" * 32, "name": "PC"}
+    for _ in range(2):  # and not twice for one nonce
+        with pytest.raises(RuntimeError, match="not the one shown"):
+            client._ask(c, "POST", "/pair", said)
+    assert identity.paired() == {}
+
+
+def test_a_key_is_good_for_one_app_and_is_never_sent(server, monkeypatch):
+    key, said = server.pairer.key, []
+    ask = client._ask
+    monkeypatch.setattr(client, "_ask", lambda c, m, p, args, *a, **k: said.append(json.dumps(args)) or ask(c, m, p, args, *a, **k))  # fmt: skip
+    client.pair(["127.0.0.1"], server.server_address[1], pairing.shown(key).lower())  # as typed: dashes, small letters
+    assert said and not any(key in s for s in said)
+    assert server.pairer.key != key
+    with pytest.raises(RuntimeError, match="the key is not the one"):
+        client.pair(["127.0.0.1"], server.server_address[1], key)
+
+
+def test_a_proof_is_of_the_certificate_seen():
+    a = pairing.proof("K" * 16, pairing.REMOTE, "one", "n", "m")
+    assert a != pairing.proof("K" * 16, pairing.REMOTE, "two", "n", "m")  # a machine in between has another
+    assert a != pairing.proof("K" * 16, pairing.APP, "one", "n", "m")  # and one side's is not the other's
+
+
+def test_another_certificate_is_told_nothing(there, server, monkeypatch):
+    port = server.server_address[1]
+    stop(server)
+    identity.Identity().pem.unlink()
+    other = start(port)
+    asked = []
+    monkeypatch.setattr(server_mod._Handler, "do_GET", lambda self: asked.append(self.path))
+    monkeypatch.setattr(server_mod._Handler, "do_POST", lambda self: asked.append(self.path))
+    try:
+        with pytest.raises(client.NoAnswer):
+            there._link.call("status")
+    finally:
+        stop(other)
+    assert asked == []
+
+
+def test_an_app_no_longer_paired_is_refused(there, project):
+    (app,) = identity.paired()
+    identity.unpair(app)
+    (q,) = there.states(project)["requirements"]
+    assert not q["ok"] and q["say"]["key"] == "install.req.remote.unpaired"
+
+
+def test_a_pc_whose_address_changed_is_found_again(there, server, monkeypatch):
+    from dataclasses import asdict, replace
+
+    m = there.machine
+    client._keep(machine=asdict(replace(m, port=1)))
+    link = client.Link(client.machine())
+    here = {"id": m.id, "name": m.name, "addresses": ["127.0.0.1"], "port": m.port, "version": ""}
+    monkeypatch.setattr(discovery, "find", lambda seconds=2.0, ident=None: [here])
+    assert link.call("game_running") == {"running": False}
+    assert client.machine().port == m.port  # and kept
+
+
+def test_the_files_of_the_pairing_are_the_users_only(there):
+    for name in ("certificate.pem", "paired.json", "game_pc.json"):
+        f = identity.folder() / name
+        assert sys.platform == "win32" or f.stat().st_mode & 0o077 == 0, name
+    assert there.machine.token not in (identity.folder() / "paired.json").read_text()
+
+
+# --- what the PC with the game refuses ---
+
+
+def test_nothing_is_done_for_an_app_not_paired(server, game_pc):
+    port = server.server_address[1]
+    for method, path in (("POST", "/call/states"), ("PUT", f"/file/{SHA_OF_NOTHING}")):
+        for token in ("", "guess"):
+            with pytest.raises(client.NotPaired):
+                client._ask(client._Connection("127.0.0.1", port, None), method, path, {}, token)
+    assert not copies.root(game_pc).exists()
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "../x.acrmg", "/etc/passwd", "C:/x", "t/../../y", "t\\..\\x", "t/stage_ir/a/../../../../y", "t/stage_ir/a/b:c",
+        "t/stage_ir/a/nul.txt", "t/stage_ir/a/b.", "t/stage_ir/a//b", "other.acrmg", "run.ps1", "t/run.ps1", "t/build/x",
+        "t/stage_ir/x", "_local/x.ps1", "", "t/stage_ir/a/" + "b" * 200, None, 3,
+    ],
+)  # fmt: skip
+def test_a_path_out_of_the_copy_is_refused(there, rel, game_pc):
+    assert not files.allowed("x", rel)
+    if isinstance(rel, str):
+        with pytest.raises(RuntimeError, match="not a file of a project"):
+            there._link.call("commit", project="x", files={rel: [0, SHA_OF_NOTHING]}, irs=[])
+    assert not copies.root(game_pc).exists() or not list(copies.root(game_pc).rglob("*.*"))
+
+
+@pytest.mark.parametrize("project", ["..", "../x", "", "X", "con", "a/b", None])
+def test_a_project_is_a_name(there, project):
+    with pytest.raises(RuntimeError, match="not a"):
+        there._link.call("compare", project=project, files={}, irs=[])
+
+
+def test_a_call_that_is_none_of_its_own_is_refused(there):
+    for name in ("take", "__init__", "fix", "_start"):
+        with pytest.raises(RuntimeError, match="not something remote mode does"):
+            there._link.call(name)
+
+
+def test_a_file_that_is_not_what_was_said_is_not_kept(there, tmp_path, game_pc):
+    f = tmp_path / "f"
+    f.write_text("not that")
+    with pytest.raises(RuntimeError, match="did not arrive as it was sent"):
+        there._link.send(f, SHA_OF_NOTHING, 8, lambda n: None)
+    assert not [p for p in copies.root(game_pc).rglob("*") if p.is_file()]
+
+
+# --- one install at a time ---
+
+
+def test_the_window_and_remote_mode_do_not_install_at_once(there, project, game_pc):
+    with WorkLock(game_pc):
+        s = run(there.install_job(project, ["T"], lambda line: None))
+        assert s["state"] == "failed" and "another install is running" in s["error"]
+    assert run(there.install_job(project, ["T"], lambda line: None))["state"] == "done"
+    with WorkLock(game_pc):  # let go once done
+        pass
+
+
+# --- the page's API ---
+
+
+def test_the_page_installs_there_once_paired(server, project, game_pc, monkeypatch):
+    from types import SimpleNamespace
+
+    api = Api()
+    assert api.settings()["remote"] == {"on": False, "name": None, "where": ""}
+    assert "remote" not in api.install_states()
+    r = api.remote_pair(f"127.0.0.1:{server.server_address[1]}", None, server.pairer.key)
+    assert r["remote"]["on"] and r["remote"]["name"]
+    api._session = SimpleNamespace(
+        location=project.location, stages=[SimpleNamespace(label="T", stage_id="x_t")], log=[]
+    )
+    assert api.install_states()["remote"] == {"name": r["remote"]["name"]}
+    assert "another PC" in api.install_fix("extract")["error"]
+    assert api.install(["T"])["kind"] == "install"
+    assert "an install is running" in api.remote_use(False)["error"]
+    api._install.wait(30)
+    out = api.install_states()
+    assert out["job"]["state"] == "done" and out["stages"]["T"]["state"] == "installed"
+    assert api._session.log
+    assert api.remote_use(False)["remote"]["on"] is False
+    assert "remote" not in api.install_states()  # this PC again
+    assert api.remote_forget()["remote"]["name"] is None
+    assert identity.paired() == {}
+
+
+def test_the_projects_of_a_copy_are_apart(tmp_path, example_location):
+    example_location()
+    other = tmp_path / "copies"
+    with stage_mod.projects_in(other):
+        assert stage_mod.project_dirs() == [] and stage_mod.project_dir("x") == other / "x"
+        assert not stage_mod.stage_exists("x_t")
+        seen = []
+
+        class J(Job):
+            def _run(self):
+                seen.append(stage_mod.project_dir("x"))
+
+        J().start().wait(5)
+    assert seen == [other / "x"]  # a job started inside has them too
+    assert stage_mod.stage_exists("x_t")
+
+
+def test_an_address_as_typed():
+    assert client.parse(" 192.168.1.20 ") == ("192.168.1.20", 47600)
+    assert client.parse("gaming-pc:5000") == ("gaming-pc", 5000)
+    for bad in ("", "http://pc", "pc:x", "pc:99999", "a b"):
+        with pytest.raises(ValueError):
+            client.parse(bad)
+
+
+def test_the_installer_here_and_there_have_the_same_calls():
+    calls = {n for n in vars(Installer) if not n.startswith("_")}
+    assert calls <= set(dir(RemoteInstaller))
+    assert status.spec_ir("none", Path("nowhere")) is None

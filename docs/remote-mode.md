@@ -1,0 +1,50 @@
+# The game on another PC
+
+Draw and build on one PC, and have step 8 (Install) put the stages in the game on another PC of the same network.
+Steps 1 to 7 do not need the PC with the game; step 8 needs it on, in remote mode.
+
+## Once
+
+On the PC with the game:
+
+1. Install the app, the **same version** as on the PC you draw on.
+2. Open its window and get 8 · Install ready, as for installing there: the game's folder and the builder's work folder
+   (Settings), PowerShell 7, the mappings. Then close it.
+3. Start remote mode: **ACR Map Generator (remote mode)** in the Start menu, or `acr-map-generator --remote`. It is a
+   console with this PC's address, a pairing key and what it does. Windows may ask to let it through the firewall: allow
+   it on private networks.
+
+On the PC you draw on, in **Settings, The game on another PC**: Find the PC, choose it, type the key, Pair. If it is not
+in the list, type the address that the console shows.
+
+## Then
+
+Start remote mode on the PC with the game, and use 8 · Install as usual: it shows that PC's requirements and what is
+installed there. Closing the console stops remote mode, and an install going on with it.
+
+- The project must be saved. Its files are copied to the other PC, and after that only those that changed. A transfer
+  cut short goes on where it was.
+- An install goes on there if the connection is lost or the app is closed; the app finds it again, with its log.
+- When the two versions differ, nothing is installed: update the older one.
+- A stage of the PC with the game, or of another paired app, that has the same name in the game is never replaced.
+- Reading the mappings and Test play are done on the PC with the game, in the app's window.
+
+To install on this PC again, uncheck **Install on ...** in Settings. The pairing stays.
+
+## The copies
+
+They are in the builder's work folder, `acr/remote/`, and are needed while their stages are in the game. Nothing deletes
+them by itself. On the PC with the game, the app's Settings lists them with their size: take their stages out of the
+game, then delete the copy. The apps paired are listed there too, with Unpair.
+
+## What is open on the network
+
+Remote mode listens on TCP port 47600 (another: `--port`) and announces itself on the local network (mDNS,
+`_acrmapgen._tcp`) with the PC's name and the app's version. It is meant for a home network: do not open the port to the
+internet.
+
+- The connection is encrypted (TLS 1.3). Pairing checks the key on both sides without sending it, and ties it to that
+  PC's certificate; an app that finds another certificate later sends it nothing.
+- A key pairs one app, then changes. An app not paired can only read the version and try to pair.
+- A paired app can send a project's files, install, take out and check its own stages, take out stages whose Stage IR is
+  gone, and nothing else: no command, no other folder. Still, the builder runs on what it sends: pair only your own PCs.
