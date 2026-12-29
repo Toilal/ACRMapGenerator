@@ -3,6 +3,7 @@ builder's scripts are Python ones that write what the builder would; no game, no
 
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -591,7 +592,7 @@ def test_a_wrong_key_does_not_pair(server):
     port = server.server_address[1]
     with pytest.raises(RuntimeError, match="the key is not the one"):
         client.pair(["127.0.0.1"], port, pairing.new_key())
-    with pytest.raises(ValueError, match="16 letters"):
+    with pytest.raises(ValueError, match="8 letters"):
         client.pair(["127.0.0.1"], port, "1234")
     assert client.machine() is None and identity.paired() == {}
 
@@ -684,10 +685,16 @@ def test_regenerating_the_key_goes_with_remote_mode(monkeypatch, capsys):
     assert seen == [False, True]
 
 
+def test_the_key_is_twice_four_letters_and_slow_to_try():
+    key = pairing.new_key()
+    assert re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}", pairing.shown(key)) and pairing.typed(pairing.shown(key)) == key
+    assert pairing._SCRYPT["n"] * pairing._SCRYPT["r"] * 128 >= 32 * 2**20  # what each try costs in memory
+
+
 def test_a_proof_is_of_the_certificate_seen():
-    a = pairing.proof("K" * 16, pairing.REMOTE, "one", "n", "m")
-    assert a != pairing.proof("K" * 16, pairing.REMOTE, "two", "n", "m")  # a machine in between has another
-    assert a != pairing.proof("K" * 16, pairing.APP, "one", "n", "m")  # and one side's is not the other's
+    a = pairing.proof("K" * 8, pairing.REMOTE, "one", "n", "m")
+    assert a != pairing.proof("K" * 8, pairing.REMOTE, "two", "n", "m")  # a machine in between has another
+    assert a != pairing.proof("K" * 8, pairing.APP, "one", "n", "m")  # and one side's is not the other's
 
 
 def test_another_certificate_is_told_nothing(there, server, monkeypatch):

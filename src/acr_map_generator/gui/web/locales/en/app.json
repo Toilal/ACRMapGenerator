@@ -109,7 +109,7 @@
   "settings.remote.address": "192.168.1.20",
   "settings.remote.address.title": "Its address, when it is not in the list: 192.168.1.20 or 192.168.1.20:47600",
   "settings.remote.key": "Pairing key",
-  "settings.remote.key.title": "The 16 letters and digits it shows",
+  "settings.remote.key.title": "The 8 letters and digits it shows",
   "settings.remote.pair": "Pair",
   "settings.remote.pick": "Choose the PC, or type its address",
   "settings.remote.paired": "Paired with {{name}}: 8 · Install now installs there",

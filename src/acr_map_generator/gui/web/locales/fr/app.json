@@ -109,7 +109,7 @@
   "settings.remote.address": "192.168.1.20",
   "settings.remote.address.title": "Son adresse, quand il n'est pas dans la liste : 192.168.1.20 ou 192.168.1.20:47600",
   "settings.remote.key": "Clé d'appairage",
-  "settings.remote.key.title": "Les 16 lettres et chiffres qu'il affiche",
+  "settings.remote.key.title": "Les 8 lettres et chiffres qu'il affiche",
   "settings.remote.pair": "Appairer",
   "settings.remote.pick": "Choisissez le PC, ou saisissez son adresse",
   "settings.remote.paired": "Appairé avec {{name}} : 8 · Install installe maintenant là-bas",
