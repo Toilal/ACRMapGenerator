@@ -100,14 +100,55 @@ def _read(index: Path, meta: dict, west: int, north: int, shape: tuple[int, int]
     return grid
 
 
+def _index(area: Area) -> Path | None:
+    """The ground_classes step's index.json; None where no source serves the stage (what an earlier line or source left
+    is not this stage's) or the step made nothing."""
+    try:
+        registry.select("landuse", area)
+    except LookupError:
+        return None
+    return manifest.layer_path(area, "ground_classes")
+
+
+def class_lookup(area: Area):
+    """classes(points (n, 2), in the area's CRS) -> the class of the ground at each (its name; "" for none or off the
+    map), from the ground_classes tiles; None where there is no map."""
+    index = _index(area)
+    if index is None:
+        return None
+    meta = json.loads(index.read_text(encoding="utf-8"))
+    files = {(t["ix"], t["iy"]): index.parent / t["file"] for t in meta["tiles"]}
+    if not files:
+        return None
+    import rasterio
+
+    names, size, cell = np.array(meta["classes"]), float(meta["tile_m"]), float(meta["cell_m"])
+    read = {}
+
+    def classes(points: np.ndarray) -> np.ndarray:
+        p = np.asarray(points, float).reshape(-1, 2)
+        out = np.zeros(len(p), np.uint8)
+        tiles, which = np.unique(np.floor(p / size).astype(np.int64), axis=0, return_inverse=True)
+        which = which.ravel()
+        for k, (ix, iy) in enumerate(tiles.tolist()):
+            if (ix, iy) not in files:
+                continue
+            if (ix, iy) not in read:
+                with rasterio.open(files[ix, iy]) as d:
+                    read[ix, iy] = d.read(1)
+            grid, at = read[ix, iy], which == k
+            col = ((p[at, 0] - ix * size) / cell).astype(int)
+            row = (((iy + 1) * size - p[at, 1]) / cell).astype(int)
+            out[at] = grid[np.clip(row, 0, grid.shape[0] - 1), np.clip(col, 0, grid.shape[1] - 1)]
+        return names[out]
+
+    return classes
+
+
 def write_land_cover(area: Area, out: Path, ox: float, oy: float, pos: np.ndarray, road: np.ndarray) -> dict | None:
     """Writes out/render/land_cover/ over the collision mesh: pos its (n, 3) positions in the IR's frame, road the
     triangles of its road. Returns the stage.json summary, or None where there is no map (nothing written then)."""
-    try:
-        registry.select("landuse", area)
-    except LookupError:  # what an earlier line or source left is not this stage's
-        return None
-    index = manifest.layer_path(area, "ground_classes")
+    index = _index(area)
     if index is None:
         return None
     meta = json.loads(index.read_text(encoding="utf-8"))

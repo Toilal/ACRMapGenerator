@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   barriers, vehicles and spectators stand on the last build's ground just as the next build will place them, and each
   change, By rules and Ctrl+Z show at once. With a variant picked, its own items on its own road. They are still changed
   on the map. 2 · Terrain's 3D view shows them too; the guardrails, trees and the ground are the last build's, as before.
+- **The fields can be filled with tall grass** (2 · Terrain, under Grass density): **Fill the green fields** (green crops,
+  meadows) and **Fill the ripe fields** (yellow cereal), each its own box and off at first, as far as the near trees go
+  (100 m from the road at most).
+  Where there is a land use map: France, Estonia and Spain. The game has more to draw.
 - **The app in French** (Settings, Language: Français).
 
 ### Changed

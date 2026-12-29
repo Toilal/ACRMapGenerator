@@ -563,6 +563,10 @@ class SceneryConfig(_Strict):
     cover_band_m: float = Field(default=12.0, ge=2.0, le=50.0)  # m beyond the road's edge the grass and stones reach
     # how many grass clumps where grass was found: sparse (about 1 per 5 m²), normal (1 per 2.2 m²), dense (1 per m²)
     grass_density: Literal["sparse", "normal", "dense"] = "normal"
+    # the fields filled out to max_distance_m with the game's wide patches of tall grass, where the land use map has them
+    # (process/ground_classes.py): the green ones (crops, meadows), the ripe ones (cereal, by the aerial photo)
+    fill_green_fields: bool = False
+    fill_ripe_fields: bool = False
 
     @property
     def far_m(self) -> float:
