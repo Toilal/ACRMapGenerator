@@ -134,6 +134,14 @@ class Session:
     def location(self) -> dict[str, str]:
         return self.plan.location
 
+    def latitude(self) -> float | None:
+        """The latitude the first stage's line starts at; None in a project with no stage."""
+        for st in self.stages:
+            coords = self._lines.get(st.label) or self._trace(st.label).coords
+            if coords:
+                return round(coords[0][1], 4)
+        return None
+
     def stage_file(self, stage_id: str) -> str:
         """The stage's file as shown: <location>/<stage>/<stage>.toml in the project's parent folder (where it is, or
         goes when written)."""
@@ -556,6 +564,14 @@ class Session:
             root = stage_mod.project_cache(stage_mod.project_dir(loc), stage_mod.DRAW)
             self._drawer = Drawer(f"{loc}_draw", log=self.log.append, root=root)
         return self._drawer
+
+    def take_drawer(self, drawer) -> None:
+        """The drawer of a line drawn before there was a project: its roads are kept, new ones go to the project's cache."""
+        loc = self.location["id"]
+        drawer.name = f"{loc}_draw"
+        drawer.root = stage_mod.project_cache(stage_mod.project_dir(loc), stage_mod.DRAW)
+        drawer.log = self.log.append
+        self._drawer = drawer
 
     def add_stage(self, name: str, coords: list, place: str = "") -> str:
         """A new stage with a drawn line ([[lon, lat], ...]) and its place (menu name, the folder's description);
@@ -1460,7 +1476,8 @@ class Session:
         max_distance_m (`distances`), far_trees_m's slider (`far_trees`: min, max, step), cover_band_m (`cover_bands`), grass_density (`grass_densities`) and palette
         (`palettes`; `auto_palette`: the one auto picks for the stage's country, `auto_palette_known`: False when the
         country has none and auto falls back to export.scenery.DEFAULT_PALETTE), the least clearance_m
-        (`clearance_min`, the rule); `file`: it has one."""
+        (`clearance_min`, the rule), whether a land use source covers it, whose fields can be filled (`fields`; None: no
+        stage file read yet); `file`: it has one."""
         st = self.stage(key)
         has = stage_exists(st.stage_id)
         config = stage_mod.read_scenery(stage_mod.terrain_text(st.stage_id) if has else "")
@@ -1486,10 +1503,19 @@ class Session:
             "palettes": list(stage_mod.SCENERY_PALETTES),
             "auto_palette": auto,
             "auto_palette_known": known,
+            "fields": self._has_land_use(stage) if stage is not None else None,
             "clearance_min": stage_mod.SCENERY_CLEARANCE_M,
             "file": has,
             "data": self._scenery_data(st.stage_id, stage) if has else None,
         }
+
+    @staticmethod
+    def _has_land_use(stage) -> bool:
+        """Whether a land use source covers the stage (its servers are not asked)."""
+        from .core import registry
+
+        named = stage.area.sources.get("landuse")
+        return any(p.covers(stage.area) for p in registry.providers("landuse") if not named or p.info.id == named)
 
     @staticmethod
     def _scenery_data(stage_id: str, stage=None) -> dict:
@@ -1569,7 +1595,8 @@ class Session:
 
     def set_scenery(self, key: str, change: dict) -> dict:
         """Set some of a stage's [scenery] choices (enabled, trees, buildings, ground_cover, max_distance_m,
-        clearance_m, palette, cover_band_m, grass_density),
+        clearance_m, palette, cover_band_m, grass_density, fill_green_fields, fill_ripe_fields,
+        fields_to_road, fields_smaller_by_road),
         checked as the build checks them (e.g. a clearance under 0.30 m is refused). A stage with a stage file gets
         them in its Terrain draft (the stage file on Save); one without keeps them until write(). The stage's scenery() after."""
         st = self.stage(key)
@@ -1584,7 +1611,7 @@ class Session:
 
     def scenery_view(self, key: str) -> dict:
         """The trees and buildings the stage's last build placed (process.scenery.scenery_view): {trees: [[lon, lat,
-        height_m, kind], ...], buildings: [[[lon, lat], ...], ...], stats}; none without a stage file or a build."""
+        height_m, kind, left_out], ...], buildings: [[[lon, lat], ...], ...], stats}; none without a stage file or a build."""
         none = {"trees": [], "buildings": [], "stats": None}
         st = self.stage(key)
         try:
@@ -1593,7 +1620,16 @@ class Session:
             return none
         if not stage_exists(st.stage_id):
             return none
-        return scenery_view(stage_mod.load_stage(st.stage_id))
+        from .builds.scenery_shown import left_out
+        from .export.scenery import load
+
+        stage = stage_mod.load_stage(st.stage_id)
+        view = scenery_view(stage)
+        trees, buildings = load(stage)
+        # the kinds the stage is built with (low_as_forest, as_mapped), and why a tree is not in the game ("": it is)
+        for shown, t, why in zip(view["trees"], trees, left_out(stage, trees, buildings)):
+            shown[3:] = [t["kind"], why]
+        return view
 
     def write(self, key: str, *, dry_run: bool = False, log=_quiet, **opts) -> ImportResult:
         """Write the stage file, <location>/<stage>/<stage>.toml, from the analysis (and the check views)."""

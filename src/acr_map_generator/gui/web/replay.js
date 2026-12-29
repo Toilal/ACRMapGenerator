@@ -239,7 +239,7 @@ replay.move = function () {
     replay.card();
   }
   replay.stripCar();
-  $("rp-km").textContent = km((replay.m - v.start_m) / 1000);
+  $("rp-km").textContent = along.text(v, replay.m);
   if (replay.mode === "tv") replay.film();
 };
 // the car to m: by hand, so it stops
@@ -322,7 +322,7 @@ replay.panel = function () {
         e.stopPropagation();
         replay.turnOn(i);
       };
-      const li = el("li", {}, el("span", { className: "km", textContent: km((replay.nearest(ll(p)) - v.start_m) / 1000) }), el("span", { className: "grow", textContent: t("cameras.off.one") }), on);
+      const li = el("li", {}, el("span", { className: "km", textContent: along.text(v, replay.nearest(ll(p))) }), el("span", { className: "grow", textContent: t("cameras.off.one") }), on);
       li.onclick = () => replay.pickOff(i);
       return li;
     }),
@@ -333,7 +333,7 @@ replay.panel = function () {
         "li",
         {},
         el("span", { className: "tvcam-no", textContent: i + 1 }),
-        el("span", { className: "km", textContent: km((c.at_m - v.start_m) / 1000) }),
+        el("span", { className: "km", textContent: along.text(v, c.at_m) }),
         el("span", { className: `grow${c.seen < REPLAY_LOW ? " warn" : ""}`, textContent: t("cameras.list.seen", { percent: Math.round(c.seen * 100) }) }),
         c.fixed === undefined ? null : el("span", { className: "muted small", textContent: t("cameras.list.hand") }),
       );

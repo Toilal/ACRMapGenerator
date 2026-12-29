@@ -9,17 +9,73 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **The map says what to do first** (#590): with no project open, a panel over the map makes or opens one, and N or a tool that
-  needs a stage points to it. In a project with no stage yet, a card on the map has **Draw a stage**. **+ New stage** is
+- **Support** in the top bar, beside Log: a small box with Ko-fi and GitHub Sponsors, as in About.
+- **Draw first, name it after** (#590): with no project open, **Draw a stage** in the panel on the left (or N) starts at once:
+  find the place, click along the road, Done. Then the project is named, its country filled in from the line, and the
+  stage goes into it; Cancel there comes back to the line. A route file or a project to open are under it. In a project with no stage yet, a card on the map has **Draw a stage**. **+ New stage** is
   now a button under the project's tree too, in every step that shows it.
 - **The 3D view of 3 · Props shows the rally items as they are now** (#420), saved or not, without a build: signs, tape,
   barriers, vehicles and spectators stand on the last build's ground just as the next build will place them, and each
   change, By rules and Ctrl+Z show at once. With a variant picked, its own items on its own road. They are still changed
   on the map. 2 · Terrain's 3D view shows them too; the guardrails, trees and the ground are the last build's, as before.
+- **The fields are filled with tall grass** (2 · Terrain, under Grass density): **Fill the green fields** (green crops,
+  meadows) and **Fill the ripe fields** (yellow cereal), each its own box and on at first, as far as the near trees go
+  (100 m from the road at most). **Up to the road**, on at first, brings that grass right beside the road; without it
+  the first 2.5 m keep the roadside's own small plants only. Under it, one of two sizes: **Smaller near the road, taller
+  farther away** (at first), or **Tall all over**, for a road with an overgrown verge.
+  With the mouse over each box, a small picture shows the roadside as it leaves it.
+  Where there is a land use map: France, Estonia and Spain. The game has more to draw:
+  untick them if it runs slower. A stage built before gets them with its next build.
 - **The app in French** (Settings, Language: Français).
+- **Shrubs planted by hand** (3 · Props, Free props, Trees and shrubs; #604): bushes 0.5 to 3 m high, one with a click or a
+  row with the button held down, one every 1.5 m at first, for a hedge right beside the road. From 1.2 m up they are
+  solid; the car drives through lower ones. On the map they are olive squares standing on a corner. A row, of trees too,
+  now keeps its distance however fast the mouse moves.
+- **Concrete blocks along the road** (3 · Props, Road lines; #601): the white blocks of Spain's mountain passes (malecones),
+  1.5 m long with gaps of 0.5 m, worn: the paint peeling, some corners broken off. Placed by hand, solid as a wall.
 
 ### Changed
 
+- **The map tells which trees the game leaves out**: empty rings, with the reason on the mouse over (too close to the road,
+  against a building, too far away). They looked like any other, also those over the road, which never were in the game.
+  The legend counts them apart.
+- **Trees are conifers or broadleaves by the forest map, in France and Spain**: in a wood the map calls conifer or
+  broadleaf, its trees are of that kind. They went by their shape, which hardly tells the two apart in a dense wood: on two
+  stages in France, 82 % of the tall trees in beech woods stood as conifers. Mixed woods, hedges and gardens still go by
+  the shape, and so do other countries. A stage built before gets it with a new Build and an Update (one made without the
+  land cover map: Fetch first). The Land cover view shows broadleaf forest in its own colour (#653).
+- **The mouse over a props button's ▾ opens the list to pick from** (3 · Props): it showed the kinds first, and a click
+  opened the list. A click on ▾ keeps the list open, and its search takes what is typed with the mouse over the map too.
+- **A long list of props goes on in the next column**: ten kinds one under another at most, and the recent ones at the
+  left of the others, not over them. The card with a kind's picture stands level with the list.
+- **The weather's Auto goes by the latitude in a country it does not know**: Sweden's from 57°, Alsace's from 45°, Greece's
+  below. It was Greece's in every such country, Poland and Canada too. The countries it knows keep theirs. A stage
+  installed from another country with Auto may ask for an Update. With the mouse over Auto (the location's panel), a card
+  says which region it picks and why.
+- **The licences of a stage's design are explained** (the location's panel): a few words beside each in the list, and with
+  the mouse over the field, a card on what each lets others do.
+- **The two exports are together in the location's panel** (a click on the location's name in the tree, or a right-click on
+  it): **Routes as KML**, from the top bar, to look at in Google My Maps or Google Earth, and **Project as a zip**, from
+  Settings, to go on with in the app.
+- **The window's title has the app's version**: ACRMapGenerator v0.13.0.
+- **The top bar's texts are level with its buttons**: the project's line and the app's name sat a little higher.
+- **The steps after Route wait for a stage**: 2 to 8 are greyed until the project has one, their tooltip says so.
+- **Closing the app asks first while a line is being drawn**: it was lost without a word.
+- **Enter in a new project's name makes it**; it was the same as Cancel.
+- **Distances count from the start line**: 0 km on the elevation graph is the start, no longer the first point of the line,
+  and so is every distance along the stage: with the mouse over the road, in the lists of surfaces, roadside and checks, on
+  the map's marks and in the 3D view. The run-up before the start is less than 0. With a variant picked, from its own start.
+- **The elevation graph marks the start, the splits and the finish with the map's own signs**, over the graph, and
+  so does Pacenotes' timeline, with the stop. Both are a little taller, and their top edge can be dragged: one height for
+  both, kept between runs. A double click on the edge puts the usual height back.
+- **Square corners all over the app**: buttons, lists, cards, dialogs, the map's own controls and the 3D view's. Only the
+  steps 1 to 8 at the top stay rounded; the map's round marks are round as before.
+- **The fields to write in look alike** in every step: a thin line around them, as the lists to choose from.
+- **8 · Install runs the builder's tools to check them**, and shows their versions (PowerShell, retoc, acr-mappings): one that
+  is there but does not run is listed as missing. From the source tree, with retoc or acr-mappings to build, it also lists
+  Rust and the C++ Build Tools, with the command that installs each.
+- **The map shows which trees are conifers**: dark blue-green dots, broadleaves light green, olives, orchards and garden
+  trees ochre. The map's legend counts each kind. The trees planted by hand have the same colours.
 - **A new variant gets the corner cut poles** (1 · Route): a copy of the full stage's, or of those of the variant it is the
   other direction of. They are its own then, moved or removed in 3 · Props without a change to the other's.
 - **The terms of use, for ACRMG Hub and for changes of the game** (TERMS.md, README, docs/licensing.md): the supporter
@@ -41,6 +97,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **8 · Install could stop on a long stage** with "visuals road corridor: vista ... 1 over": a triangle of the distant
   ground was kept under a gap a point wide in the ground beside the road, and crossed the road.
+- **4 · Pacenotes answers a change at once on a long stage**: each change of a call read the whole Stage IR again, a second or
+  more on a stage with many trees, and twice that with a variant picked.
+- **Snow on the trees of summer stages in the north** (Estonia, Finland, Sweden, Norway, Latvia, or Look: boreal): the
+  spruces and the twigs under them were the game's Swedish ones, which have snow on them. They are now only on a stage whose
+  road is snow or ice; the others get green spruces and pines, which the game can cover with snow in snowy weather. A stage built before changes with its next build.
 - **Linux: no more GTK error at each start** where the app opens its window with Qt, which `--extra gui` installs. Where
   neither GTK nor Qt can be loaded, it says so, why, and what to install, in place of a traceback.
 - **Linux: the window shows the version that is installed** (#606): after an update, or in another branch of the source tree, the window
@@ -49,6 +110,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   accent, a parenthesis or an apostrophe in its name or in its folder's (`Screenshot 1.png`, `C:\Users\Ana López\…`) ended in
   "reading the image failed". Any name works now, WebP too, and an image whose extension is not what it is. A phone's photo
   is put in upright. A file that is not an image, or is damaged, says so by its name.
+- **Low trees in northern forests are young spruces and pines too** (Estonia, Finland, Sweden, Norway, Latvia, or the
+  boreal look): every tree under 8 m was a birch, even in a wood of nothing but spruces. Its kind now comes from the tall trees
+  around it. Build the stage again to see it; no data is downloaded again for it.
+- **8 · Install stopped on another stage built again since its install**, with a variant added or removed ("the spec's
+  variants are not those of…"): no other stage could be installed or taken out until that one was installed again. The
+  app now keeps what the game's menu needs of each stage as it is installed, a few MB at most. A stage whose project was deleted or moved
+  no longer stops the others either, once installed with this version.
 - 7 · Menu: a stage's picture chosen and not saved yet was lost when the stage or the location was renamed before Save.
 - 7 · Menu: Save pressed while the logo's and the plates' previews were being drawn, just after an image was chosen, ended
   in "The previews could not be drawn", and they stayed so with another image.

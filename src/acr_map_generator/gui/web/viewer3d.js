@@ -610,6 +610,8 @@ const ROADSIDE_COLOURS = {
   guardrail_metal: 0xb4b9be,
   retaining_wall_stone: 0x9e9384,
   parapet_stone: 0xcbb68f,
+  concrete_block: 0xdad8d0, // white paint, worn
+  concrete_block_bare: 0x98948b,
   rockface_rock: 0x6f6658,
   fence_wire: 0x24432f,
   fence_wood: 0x7a5a3c,
@@ -1320,8 +1322,9 @@ function hud() {
   if (window.viewer3d.onMove) window.viewer3d.onMove(v3.drive.s - (v3.notes.shift || 0)); // the timeline follows
   document.getElementById("v3-pos").value = Math.round(v3.drive.s);
   const kmh = v3.drive.playing ? ` · ${Math.round(v3.drive.v * 3.6)} km/h` : "";
-  const total = v3.line.s[v3.line.s.length - 1] / 1000;
-  document.getElementById("v3-km").textContent = `${(v3.drive.s / 1000).toFixed(2)} / ${total.toFixed(2)} km${kmh}`;
+  // from the start line, of the timed length (a scene without them: of its road)
+  const road = { start_m: v3.startS };
+  document.getElementById("v3-km").textContent = `${along.num(road, v3.drive.s)} / ${along.text(road, v3.finishS ?? v3.line.s[v3.line.s.length - 1])}${kmh}`;
   // the labels of the corners ahead along the road (25 .. LABEL_AHEAD m): close by one would fill the view, the ones
   // further on or passed are clutter
   if (v3.notes.group && v3.drive.on)
@@ -1663,9 +1666,7 @@ function sprite(text, color) {
   cv.height = 128;
   const x = cv.getContext("2d");
   x.fillStyle = "rgba(20,24,28,0.82)";
-  x.beginPath();
-  x.roundRect(8, 8, 240, 112, 22);
-  x.fill();
+  x.fillRect(8, 8, 240, 112);
   x.fillStyle = color || "#fff";
   x.fillRect(8, 104, 240, 16);
   x.fillStyle = "#fff";
@@ -2202,7 +2203,7 @@ function drawView() {
 const ICONS = {
   play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M6 4.5h4.5v15H6zM13.5 4.5H18v15h-4.5z" fill="currentColor"/></svg>',
-  stop: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>',
+  stop: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" fill="currentColor"/></svg>',
   start: '<svg viewBox="0 0 24 24"><path d="M5 4.5h2.5v15H5zM19.5 4.5v15L9 12z" fill="currentColor"/></svg>',
   countdown:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 2.5h5M18.5 6l1.5-1.5"/></svg>',
@@ -2211,7 +2212,7 @@ const ICONS = {
   mute:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 9.5h3.5l5-4v13l-5-4H3.5z" fill="currentColor" stroke="none"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>',
   minimap:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M12 7.5l3.5 8-3.5-2-3.5 2z" fill="currentColor" stroke="none"/></svg>',
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17"/><path d="M12 7.5l3.5 8-3.5-2-3.5 2z" fill="currentColor" stroke="none"/></svg>',
   recce:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z"/><path d="M14 7l3.5 3.5"/></svg>',
 };

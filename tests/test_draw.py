@@ -180,3 +180,14 @@ def test_a_way_there_and_back_stays(monkeypatch):
         way = out + [_ll(x, 0) for x in range(550, 199 + past, -50)]
         leg = d.through([way[0], _ll(100, 0)], moved=1, ways=[way])["legs"][0]
         assert np.isclose(_length(leg), 900, atol=1) and np.isclose(_xy(leg)[:, 0].max(), 600, atol=0.1)
+
+
+def test_a_new_line_far_away_forgets_the_roads_fetched(monkeypatch):
+    asked = []
+    monkeypatch.setattr(draw, "_cached_roads", lambda provider, area, log: asked.append(area) or _ladder_features())
+    d = draw.Drawer("drawtest", log=lambda *a: None)
+    d.snap(_ll(0, 0))
+    d.snap(_ll(9000, 0))  # near: one area over both
+    assert asked[-1].east - asked[-1].west > asked[0].east - asked[0].west
+    d.snap([26.48, 58.03])  # Estonia: its own area and coordinates, not half of Europe
+    assert asked[-1].east - asked[-1].west < 1 and asked[-1].crs != asked[0].crs

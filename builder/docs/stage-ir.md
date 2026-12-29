@@ -731,8 +731,16 @@ go into a section `objects:facade:<texture>` with their own UVs (not box-project
 MIC; the roof goes into the concrete class section (`object_concrete_texture`). A façade texture makes the MIC writer
 even without a ground bake (`Visuals.HasFacades`), so the stage's other textured objects get their MICs too. Without
 the MIC writer, or with the texture missing, the section is drawn in the flat concrete colour; the report's
-`objects."facade:<texture>"` says which, with the cells and vertices. Collision is the template's shapes as for any
+`objects."facade:<texture>"` says which, with the triangles and vertices. Collision is the template's shapes as for any
 template.
+
+#### objects.templates.*.acr_texture (fork extension)
+
+A template with `"acr_texture": "render/concrete_block.dds"` (ACRMapGenerator's concrete blocks) is drawn as its render
+mesh with the mesh's own UVs (`TEXCOORD_0` in `render/objects.glb`) in that texture, a BC1 DDS with mips at that path in the
+Stage IR folder (`VisualObjects.OwnTexture.cs`). Templates that name the same file share one section,
+`objects:facade:<texture>`, and one generated MIC, as the façades do; without the MIC writer, or with the file missing,
+it is drawn in the flat concrete colour. Collision is the template's shapes as for any template.
 
 ### pacenotes for non-DR2 IRs
 
