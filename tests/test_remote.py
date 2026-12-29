@@ -2,6 +2,7 @@
 builder's scripts are Python ones that write what the builder would; no game, no PowerShell, no network."""
 
 import json
+import os
 import sys
 import threading
 import time
@@ -801,6 +802,136 @@ def test_hashes_are_kept_while_others_are_made(tmp_path):
         th.join()
     assert wrong == []
     assert len(json.loads((tmp_path / "hashes.json").read_text())) == 600
+
+
+def test_a_removal_refused_leaves_the_running_install_its_files(there, project, game_pc):
+    run(there.install_job(project, ["T"], lambda line: None))
+    menu = install.menu_specs_dir(game_pc)
+    before = {f.name: f.stat().st_mtime_ns for f in menu.iterdir()}
+    assert before
+    with WorkLock(game_pc), pytest.raises(RuntimeError, match="another install is running"):
+        install.uninstall_job([ACR], log=print).start()
+    assert {f.name: f.stat().st_mtime_ns for f in menu.iterdir()} == before
+
+
+HOLDS = """
+import subprocess, sys
+from pathlib import Path
+from acr_map_generator.install.lock import WorkLock
+held = WorkLock(Path(sys.argv[1]))
+held.acquire()
+child = held.popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=sys.stdin)
+print("started", flush=True)
+"""
+
+
+def test_the_script_that_writes_in_mods_keeps_the_work_folder_after_the_app(tmp_path):
+    import subprocess
+
+    app = subprocess.Popen(
+        [sys.executable, "-c", HOLDS, str(tmp_path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    )
+    assert app.stdout.readline().strip() == "started"
+    app.wait(20)  # the app is gone, its script goes on: it ends with its stdin
+    with pytest.raises(RuntimeError, match="another install is running"):
+        WorkLock(tmp_path).acquire()
+    app.stdin.close()
+    app.stdout.close()
+    wait_for(lambda: _free(tmp_path))
+
+
+def _free(work: Path) -> bool:
+    try:
+        with WorkLock(work):
+            return True
+    except RuntimeError:
+        return False
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' job objects")
+def test_the_builder_ends_with_the_app(tmp_path):
+    import subprocess
+
+    code = """
+import subprocess, sys
+from acr_map_generator.install import tied
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.DEVNULL)
+tied.tie(child)
+print(child.pid, flush=True)
+"""
+    pid = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30).stdout.strip()
+    assert pid
+
+    def gone():
+        said = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+        return pid not in said
+
+    wait_for(gone, 10)
+
+
+def test_only_the_steps_that_can_stop_are_tied_to_the_app(monkeypatch, tmp_path):
+    tied = []
+    monkeypatch.setattr(jobs.tied, "tie", lambda proc: tied.append(1))
+    for step, n in (("build", 1), ("install", 1), ("uninstall", 1), ("mappings", 1), ("spec", 2)):
+        job = install.InstallJob("x", [(None, step, [sys.executable, "-c", ""])], env=dict(os.environ), cwd=tmp_path)
+        assert run(job)["state"] == "done"
+        assert len(tied) == n, step
+
+
+def test_long_names_are_taken():
+    from acr_map_generator.remote import service
+
+    project, stage = "p" * 80, "s" * 80
+    assert files.is_id(project) and files.is_id(stage)
+    assert service._ids({"stages": [f"{project}_{stage}"]}, "stages")
+    with pytest.raises(ValueError):
+        service._ids({"stages": [f"{project}_{stage}s"]}, "stages")
+
+
+def test_a_file_that_cannot_be_read_here_leaves_step_8_shown(there, project, monkeypatch):
+    run(there.install_job(project, ["T"], lambda line: None))
+
+    def gone(self, path):
+        raise FileNotFoundError(f"{path.name} is gone")
+
+    monkeypatch.setattr(files.Hashes, "of", gone)
+    out = there.states(project)
+    assert [q["key"] for q in out["requirements"] if not q["ok"]] == ["remote_files"]
+    assert out["stages"]["T"]["state"] == "unknown"
+
+
+def test_a_pairing_that_cannot_be_kept_leaves_the_key_good(server, monkeypatch):
+    port, key, write = server.server_address[1], server.pairer.key, identity.write_private
+
+    def full(*a):
+        raise OSError("no space left")
+
+    monkeypatch.setattr(identity, "write_private", full)
+    with pytest.raises(RuntimeError, match="no space left"):
+        client.pair(["127.0.0.1"], port, key)
+    monkeypatch.setattr(identity, "write_private", write)
+    assert client.pair(["127.0.0.1"], port, key).port == port
+
+
+def test_an_announce_that_fails_leaves_nothing_open(monkeypatch):
+    import zeroconf
+
+    did = []
+
+    class Zeroconf:
+        def __init__(self, **k):
+            pass
+
+        def register_service(self, info):
+            raise zeroconf.NonUniqueNameException
+
+        def close(self):
+            did.append("closed")
+
+    monkeypatch.setattr(zeroconf, "Zeroconf", Zeroconf)
+    with pytest.raises(zeroconf.NonUniqueNameException):
+        discovery.Announcer("i" * 32, "PC", "1", 1)
+    assert did == ["closed"]
 
 
 def test_an_address_as_typed():

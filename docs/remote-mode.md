@@ -25,7 +25,8 @@ installed there. Closing the console stops remote mode, and an install going on 
 - The project must be saved. Its files are copied to the other PC, and after that only those that changed. A transfer
   cut short goes on where it was.
 - An install goes on there if the connection is lost or the app is closed; the app finds it again, with its log.
-- Closing the console stops the builder with it.
+- Closing the console stops the builder with it, but for the last step, which writes in `~mods`: that one finishes, and
+  no other install starts until then.
 - When the two versions differ, nothing is installed: update the older one.
 - A stage of the PC with the game, or of another paired app, that has the same name in the game is never replaced.
 - Reading the mappings and Test play are done on the PC with the game, in the app's window.

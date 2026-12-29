@@ -32,6 +32,11 @@ def is_id(name) -> bool:
     return isinstance(name, str) and len(name) <= 80 and bool(STAGE_ID.match(name)) and not DEVICE.fullmatch(name)
 
 
+def is_stage_id(name) -> bool:
+    """Whether this is a stage's id: its project's folder name, "_", its own."""
+    return isinstance(name, str) and len(name) <= 161 and bool(STAGE_ID.match(name))
+
+
 def _plain(name: str) -> bool:
     return bool(NAME.fullmatch(name)) and name[-1] not in ". " and not DEVICE.fullmatch(name)
 

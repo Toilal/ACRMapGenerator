@@ -58,8 +58,9 @@ class Pairer:
             good = pairing.proof(self.key, pairing.APP, self.identity.fingerprint, theirs, mine)
             if not pairing.same(proof, good):
                 return None
-            self.key = pairing.new_key()
-        return self.identity.pair(client, name)
+            token = self.identity.pair(client, name)
+            self.key = pairing.new_key()  # once kept: the one shown is good until then
+        return token
 
 
 class Server(ThreadingHTTPServer):
@@ -159,7 +160,11 @@ class _Handler(BaseHTTPRequestHandler):
         client, name = args.get("client"), clean_name(args.get("name") or "")
         if not isinstance(client, str) or not 32 <= len(client) <= 64 or not name:
             return self._refuse(400, "not a pairing")
-        token = self.server.pairer.end(nonce, args["proof"], client, name)
+        try:
+            token = self.server.pairer.end(nonce, args["proof"], client, name)
+        except (OSError, RuntimeError) as e:
+            self.server.log(f"Not paired with {name}: {e}. The key is still good")
+            return self._refuse(409, f"the pairing could not be kept there: {e}")
         if token is None:
             self.server.log(f"A pairing from {self.client_address[0]} was refused: the key was not the one shown")
             return self._refuse(403, "the key is not the one shown")

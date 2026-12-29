@@ -410,7 +410,8 @@ def test_stages_deleted_from_their_project_are_taken_out_from_the_app(builder, m
     assert "AcrMgPerafortSS1" in api.uninstall_lost(["AcrMgPerafortSS1"])["error"]  # its Stage IR is there
     assert api.uninstall_lost(lost)["kind"] == "uninstall"
     steps = api._install.plan
-    assert "acrmgperafortss1.json" in steps[0][2][-1] and "acrmgperafortss2" not in steps[0][2][-1]
+    command = steps[0][2]()[-1]
+    assert "acrmgperafortss1.json" in command and "acrmgperafortss2" not in command
     steps[1][2]()
     assert install.lost_stages(work) == []
 
@@ -754,7 +755,7 @@ def test_uninstall_takes_the_stage_out_and_installs_the_rest(builder, monkeypatc
     (install.specs_dir(work) / "lefthere01.json").write_text("{}")  # a spec never built (left from work by hand)
     lines: list[str] = []
     job = install.uninstall_job(["AcrMgPerafortSS1"], log=lines.append)
-    command = job.plan[0][2][-1]  # SS2 is installed again, only SS2
+    command = job.plan[0][2]()[-1]  # SS2 is installed again, only SS2
     assert command.endswith(
         f"-Prefix '{install.PREFIX}' -Stages '{install.menu_specs_dir(work) / 'acrmgperafortss2.json'}'"
     )
@@ -1284,7 +1285,7 @@ def test_the_stages_built_before_the_prefix_are_taken_out_together(builder, monk
     assert api.remove_old_named()["kind"] == "uninstall"
     (_, name, command), (_, remove, step) = api._install.plan
     assert (name, remove) == ("install", "remove")
-    assert command[-1].endswith(
+    assert command()[-1].endswith(
         f"-Stages '{install.menu_specs_dir(work) / 'acrmgperafortss1.json'}'"
     )  # only the new one
     step()

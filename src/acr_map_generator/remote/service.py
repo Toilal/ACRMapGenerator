@@ -250,7 +250,7 @@ def _text(args: dict, key: str) -> str:
 
 def _ids(args: dict, key: str) -> list[str]:
     v = args.get(key)
-    if not isinstance(v, list) or not v or not all(files.is_id(s) for s in v):
+    if not isinstance(v, list) or not v or not all(files.is_stage_id(s) for s in v):
         raise ValueError(f"{key}: not a list of stages")
     return v
 

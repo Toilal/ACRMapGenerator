@@ -31,7 +31,11 @@ class Announcer:
         self._port = port
         self._at = addresses()
         self._zc = Zeroconf(ip_version=IPVersion.V4Only)
-        self._zc.register_service(self._info())
+        try:
+            self._zc.register_service(self._info())
+        except BaseException:
+            self._zc.close()
+            raise
 
     def _info(self):
         from zeroconf import ServiceInfo

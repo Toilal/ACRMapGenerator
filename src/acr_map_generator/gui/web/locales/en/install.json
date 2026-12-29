@@ -162,6 +162,7 @@
   "install.req.remote.noAnswer": "{{name}} does not answer at {{where}}: is it on, and in remote mode?",
   "install.req.remote.unpaired": "{{name}} is no longer paired with this app: pair again in Settings",
   "install.req.remote_error": "What the PC with the game answered",
+  "install.req.remote_files": "The project's files on this PC",
   "install.req.version": "The same version of the app on both PCs",
   "install.req.version.here": "{{here}} here, {{there}} on {{name}}: update this app",
   "install.req.version.there": "{{here}} here, {{there}} on {{name}}: update the one on {{name}}",

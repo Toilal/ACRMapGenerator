@@ -18,6 +18,10 @@ from ..core.files import console_text
 from ..job import Cancelled, Job
 from . import folders, kept, lock, needs, prebuilt, stage_spec, status, tied
 
+# steps that go on when the app ends, the work folder locked until then: those that write in ~mods, and the one that
+# starts the game, with Steam when it is closed
+LET_FINISH = {"install", "uninstall", "mappings"}
+
 ANSI = re.compile(chr(27) + r"\[[0-9;?]*[A-Za-z]")  # PowerShell's colours in its output (ESC [ ... m)
 # PowerShell's error for a script stopped by `throw` (its ConciseView): "Exception: <script>:<line>", the line of code,
 # a line of ~ under it, then the message on lines of "     | ...".
@@ -185,7 +189,7 @@ class InstallJob(Job):
         }
 
     def _command(self, args: list[str]) -> int:
-        proc = subprocess.Popen(
+        proc = (self._held.popen if self._held and self.step in LET_FINISH else subprocess.Popen)(
             args,
             cwd=self.cwd,
             env=self.env,
@@ -194,7 +198,7 @@ class InstallJob(Job):
             stdin=subprocess.DEVNULL,
             creationflags=needs.NO_WINDOW,
         )
-        if self.step != "install":  # let finish, as in cancel
+        if self.step not in LET_FINISH:
             tied.tie(proc)
         with self._lock:
             self._proc = proc
@@ -383,7 +387,8 @@ def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callabl
     gone = lost_ir(work, {acr.lower() for _, _, acr in stages})
     if gone:
         raise RuntimeError(gone)
-    kept.keep_missing(work, {acr.lower() for _, _, acr in stages}, log)
+    with lock.WorkLock(work):
+        kept.keep_missing(work, {acr.lower() for _, _, acr in stages}, log)
     steps: list = []
     for i, (sid, ir, acr) in enumerate(stages):
         st, error = stage_spec.read_stage(sid)  # once: what the spec takes of the stage file
@@ -437,16 +442,18 @@ def uninstall_job(acr_ids: list[str], log: Callable[[str], None]) -> InstallJob:
     def remove() -> None:
         remove_ids(work, drop, log)
 
-    kept.keep_missing(work, drop, log)
+    with lock.WorkLock(work):
+        kept.keep_missing(work, drop, log)
     rest = [f for f in status.installed_with(work, log) if f.stem.lower() not in drop]
-    rest = kept.menu_specs(work, rest)
+
+    def install_rest() -> list[str]:  # once the job has the work folder: a running install reads these files
+        return pwsh_call("scripts/install-ir-stages.ps1", "-Prefix", folders.PREFIX, stages=kept.menu_specs(work, rest))
+
     steps = [
         (
             None,
             "install" if rest else "uninstall",
-            pwsh_call("scripts/install-ir-stages.ps1", "-Prefix", folders.PREFIX, stages=rest)
-            if rest
-            else pwsh("scripts/install-ir-stages.ps1", "-Prefix", folders.PREFIX, "-Uninstall"),
+            install_rest if rest else pwsh("scripts/install-ir-stages.ps1", "-Prefix", folders.PREFIX, "-Uninstall"),
         ),
         (None, "remove", remove),
     ]

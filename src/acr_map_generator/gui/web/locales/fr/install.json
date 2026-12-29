@@ -162,6 +162,7 @@
   "install.req.remote.noAnswer": "{{name}} ne répond pas à {{where}} : est-il allumé, et en mode déporté ?",
   "install.req.remote.unpaired": "{{name}} n'est plus appairé avec cette application : refaites l'appairage dans les Réglages",
   "install.req.remote_error": "La réponse du PC du jeu",
+  "install.req.remote_files": "Les fichiers du projet sur ce PC",
   "install.req.version": "La même version de l'application sur les deux PC",
   "install.req.version.here": "{{here}} ici, {{there}} sur {{name}} : mettez cette application à jour",
   "install.req.version.there": "{{here}} ici, {{there}} sur {{name}} : mettez à jour celle de {{name}}",

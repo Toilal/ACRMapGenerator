@@ -62,6 +62,8 @@ class RemoteInstaller:
             out["requirements"] = [self._row(False, "noAnswer")]
         except RuntimeError as e:
             out["requirements"] = [self._row(True), _failed_row(str(e))]
+        except (OSError, ValueError) as e:  # here: a file that a Build is writing, a name that cannot be sent
+            out["requirements"] = [self._row(True), _files_row(str(e))]
         if project is not None:
             read = project.read()
             options = project.options(read)
@@ -409,6 +411,10 @@ def _version_row(m: Machine, v: dict) -> dict:
 
 def _failed_row(why: str) -> dict:
     return {"key": "remote_error", "ok": False, "title": "What the PC with the game answered", "detail": why}
+
+
+def _files_row(why: str) -> dict:
+    return {"key": "remote_files", "ok": False, "title": "The project's files on this PC", "detail": why, "again": True}
 
 
 def _merge(row: dict, theirs: dict | None, answered: bool, ir_changed: bool) -> None:
