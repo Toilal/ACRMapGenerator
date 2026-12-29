@@ -568,7 +568,7 @@ class SceneryConfig(_Strict):
     fill_green_fields: bool = True
     fill_ripe_fields: bool = True
     # their grass right up to the road (clearance_m from its edge), not only beyond the verge's first 2.5 m
-    fields_to_road: bool = False
+    fields_to_road: bool = True
     # there, the clumps smaller the nearer the road; false: as tall as in the field
     fields_smaller_by_road: bool = True
 

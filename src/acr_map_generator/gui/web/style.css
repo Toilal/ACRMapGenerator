@@ -945,6 +945,8 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 /* Terrain: the road material and the roadside (guardrails, ditches, walls) placed along the stage */
 #terrain-box .field select { font: inherit; font-size: 13px; }
 #terrain-box .row.tight { flex-wrap: wrap; margin: 6px 0; }
+#scenery-road-size { margin: 0 0 6px 20px; font-size: 13px; }
+#scenery-road-size label { display: block; }
 #terrain-box button { white-space: nowrap; } /* a short Korean word ("기본값") is not broken a letter a line beside long text */
 #terrain-ditch .row [data-i18n] { flex: none; white-space: nowrap; } /* "깊이" on one line beside its slider */
 #terrain-add button.on { background: var(--accent); color: var(--accent-text); }

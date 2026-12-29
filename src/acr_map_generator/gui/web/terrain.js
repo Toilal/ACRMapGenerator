@@ -1547,7 +1547,7 @@ addEventListener("keydown", (e) => {
 // only where the stage's data can place them (scenery().support) ---
 const SCENERY_INPUTS = ["scenery-enabled", "scenery-trees", "scenery-buildings", "scenery-cover", "scenery-distance", "scenery-clearance",
   "scenery-palette", "scenery-cover-band", "scenery-grass-density", "scenery-green", "scenery-ripe",
-  "scenery-to-road", "scenery-smaller"];
+  "scenery-to-road", "scenery-smaller", "scenery-tall"];
 // a palette's and a grass density's name in the language chosen (its value when the app has no name for it)
 const paletteName = (p) => t(`terrain.palette.${p}`, { defaultValue: p });
 const densityName = (d) => t(`terrain.density.${d}`, { defaultValue: d });
@@ -1577,11 +1577,11 @@ terrain.loadScenery = async function (o) {
 terrain.renderScenery = function () {
   const s = terrain.scenery;
   const box = $("scenery-support");
-  const [enabled, trees, buildings, cover, dist, clear, pal, band, dens, green, ripe, toRoad, smaller] = SCENERY_INPUTS.map($);
+  const [enabled, trees, buildings, cover, dist, clear, pal, band, dens, green, ripe, toRoad, smaller, tall] = SCENERY_INPUTS.map($);
   if (!s) {
     box.replaceChildren(el("div", { className: "muted", textContent: t("terrain.scenery.reading") }));
     enabled.parentElement.title = t("terrain.scenery.enabled.title");
-    for (const i of [enabled, trees, buildings, cover, dist, clear, pal, band, dens, green, ripe, toRoad, smaller]) i.disabled = true;
+    for (const i of [enabled, trees, buildings, cover, dist, clear, pal, band, dens, green, ripe, toRoad, smaller, tall]) i.disabled = true;
     $("scenery-data").hidden = true;
     return;
   }
@@ -1645,7 +1645,8 @@ terrain.renderScenery = function () {
   toRoad.disabled = green.disabled || !(green.checked || ripe.checked); // no field filled: nothing to bring nearer
   toRoad.parentElement.title = t(s.fields === false ? "terrain.scenery.fields.none" : "terrain.scenery.toRoad.title");
   smaller.checked = c.fields_smaller_by_road !== false;
-  smaller.disabled = toRoad.disabled || !toRoad.checked;
+  tall.checked = !smaller.checked;
+  smaller.disabled = tall.disabled = toRoad.disabled || !toRoad.checked;
   terrain.renderSceneryData();
 };
 // what the trees and buildings cost in the game: about how much the last Stage IR's trees, houses and ground cover add
@@ -1691,7 +1692,8 @@ $("scenery-buildings").onchange = (e) => terrain.setScenery({ buildings: e.targe
 for (const kind of ["green", "ripe"])
   $(`scenery-${kind}`).onchange = (e) => terrain.setScenery({ [`fill_${kind}_fields`]: e.target.checked }, sceneryOnOff(kind, e.target.checked));
 $("scenery-to-road").onchange = (e) => terrain.setScenery({ fields_to_road: e.target.checked }, sceneryOnOff("toRoad", e.target.checked));
-$("scenery-smaller").onchange = (e) => terrain.setScenery({ fields_smaller_by_road: e.target.checked }, sceneryOnOff("smaller", e.target.checked));
+for (const [id, on] of [["scenery-smaller", true], ["scenery-tall", false]]) // two choices of one setting
+  $(id).onchange = () => terrain.setScenery({ fields_smaller_by_road: on }, sceneryOnOff("smaller", on));
 $("scenery-palette").onchange = (e) =>
   terrain.setScenery({ palette: e.target.value }, t("terrain.scenery.palette.set", { name: e.target.selectedOptions[0]?.textContent || e.target.value }));
 $("scenery-cover-band").onchange = (e) => terrain.setScenery({ cover_band_m: Number(e.target.value) }, t("terrain.scenery.band.set", { m: e.target.value }));
