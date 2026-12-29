@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Support** in the top bar, beside About: a small box with Ko-fi and GitHub Sponsors, as in About.
+- **Support** in the top bar, beside Log: a small box with Ko-fi and GitHub Sponsors, as in About.
 - **Draw first, name it after** (#590): with no project open, **Draw a stage** in the panel on the left (or N) starts at once:
   find the place, click along the road, Done. Then the project is named, its country filled in from the line, and the
   stage goes into it; Cancel there comes back to the line. A route file or a project to open are under it. In a project with no stage yet, a card on the map has **Draw a stage**. **+ New stage** is
