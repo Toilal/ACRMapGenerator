@@ -808,11 +808,7 @@ function drawProfile(v, layer = build.layer) {
     if (i >= 0) map.panTo([L_.lat[i], L_.lon[i]]);
   };
   // the timing points as on the map
-  const heads = badges.map(([m, cls, label]) => {
-    const b2 = badgeSpec({ timing: cls }, label);
-    return el("div", { className: `badge ${b2.cls}`, textContent: b2.text, style: `left:${x(m).toFixed(1)}px` });
-  });
-  box.replaceChildren(svg, ...heads);
+  box.replaceChildren(svg, ...badges.map(([m, timing, n]) => graphSign(x(m), timing, n)));
 }
 function profileCursor(i) {
   const { v, layer } = build.profile || {};

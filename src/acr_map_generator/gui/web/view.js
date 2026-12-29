@@ -742,6 +742,11 @@ function mapBadge(m, n, { osm = false, title = null, opacity = 1, draggable = fa
     }),
   }).bindTooltip(title || markTitle(m), { direction: "top", offset: [0, -b.size[1] / 2], className: "mark-label" });
 }
+// the same sign over its line on the graph under the map (Pacenotes' timeline too), x px from its left
+function graphSign(x, timing, n) {
+  const b = badgeSpec({ timing }, n);
+  return el("div", { className: `badge ${b.cls}`, textContent: b.text, style: `left:${x.toFixed(1)}px` });
+}
 function treeBadge(m, n) {
   const b = badgeSpec(m, n);
   return el("span", { className: `tbadge ${b.cls}`, textContent: b.text });

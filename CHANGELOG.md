@@ -37,9 +37,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Distances count from the start line**: 0 km on the elevation graph is the start, no longer the first point of the line,
   and so is every distance along the stage: with the mouse over the road, in the lists of surfaces, roadside and checks, on
   the map's marks and in the 3D view. The run-up before the start is less than 0. With a variant picked, from its own start.
-- **The elevation graph marks the start, the splits and the finish with the map's own signs**, over the graph.
-  It is a little taller, and its top edge can be dragged, as Pacenotes' timeline's: one height for both, kept between runs.
-  A double click on the edge puts the usual height back.
+- **The elevation graph marks the start, the splits and the finish with the map's own signs**, over the graph, and
+  so does Pacenotes' timeline, with the stop. Both are a little taller, and their top edge can be dragged: one height for
+  both, kept between runs. A double click on the edge puts the usual height back.
 - **Square corners all over the app**: buttons, lists, cards, dialogs, the map's own controls and the 3D view's. Only the
   steps 1 to 8 at the top stay rounded; the map's round marks are round as before.
 - **The fields to write in look alike** in every step: a thin line around them, as the lists to choose from.

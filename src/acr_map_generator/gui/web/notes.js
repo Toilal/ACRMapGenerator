@@ -1093,7 +1093,7 @@ notes.timeline = function () {
   map.invalidateSize();
   const W = Math.max(200, box.clientWidth),
     H = box.clientHeight || 150;
-  const pad = { l: 44, r: 12, t: 22, b: 18 };
+  const pad = { l: 44, r: 14, t: 56, b: 18 }; // above: the timing points' signs, then the calls' bars
   const m0 = Math.max(0, v.start_m - 30),
     m1 = Math.min(4 * (v.line_z.length - 1), Math.max(v.finish_m, v.stop_m || 0) + 30); // the stage (to the stop), and a little either side
   const i0 = Math.floor(m0 / 4),
@@ -1122,15 +1122,13 @@ notes.timeline = function () {
   add("path", { d, class: "t-line" });
   for (const z of [zmin, zmax]) add("text", { x: pad.l - 6, y: y(z) + 4, class: "t-axis", "text-anchor": "end" }, `${z.toFixed(0)} m`);
   for (let k = 0; k <= (v.finish_m - v.start_m) / 1000; k++) add("text", { x: x(v.start_m + k * 1000), y: H - 4, class: "t-axis", "text-anchor": "middle" }, `${k} km`);
-  for (const [m, cls, label, color] of [[v.start_m, "start", "S", "#2e9d47"], [v.finish_m, "finish", "F", "#d93025"], [v.stop_m, "stop", t("pacenotes.timeline.stop"), "#b71c1c"]]) {
-    if (m == null) continue;
-    add("line", { x1: x(m), x2: x(m), y1: pad.t - 14, y2: H - pad.b, class: "t-sf", stroke: color });
-    add("text", { x: x(m) + 3, y: H - pad.b - 3, class: "t-label", fill: color }, label);
-  }
+  // the timing points as on the map, as the elevation graph has them
+  const signs = [[v.start_m, "start", "#2e9d47"], ...v.splits_m.map((m, i) => [m, "split", "#e08a00", i + 1]), [v.stop_m, "stop", "#b71c1c"], [v.finish_m, "finish", "#d93025"]].filter(([m]) => m != null);
+  for (const [m, , color] of signs) add("line", { x1: x(m), x2: x(m), y1: pad.t - 24, y2: H - pad.b, class: "t-sf", stroke: color });
   // the calls: a bar in its grade's colour over each corner, at the top; distances as a thin tick
   for (const c of v.calls) {
     if (isSpot(c) && c.s0_m != null) {
-      const r = add("rect", { x: x(c.s0_m), y: 4, width: Math.max(2, x(c.s1_m) - x(c.s0_m)), height: 12, rx: 2, fill: SEV_COLORS[c.severity] || "#90a4ae" });
+      const r = add("rect", { x: x(c.s0_m), y: pad.t - 18, width: Math.max(2, x(c.s1_m) - x(c.s0_m)), height: 12, rx: 2, fill: SEV_COLORS[c.severity] || "#90a4ae" });
       const tt = document.createElementNS(ns, "title");
       tt.textContent = `${t("pacenotes.call.n", { n: callNo(c) })}: ${callText(c)}`;
       r.append(tt);
@@ -1221,7 +1219,7 @@ notes.timeline = function () {
       if (p) map.setView(ll(p), Math.max(map.getZoom(), 16));
     }
   };
-  box.replaceChildren(svg);
+  box.replaceChildren(svg, ...signs.map(([m, timing, , n]) => graphSign(x(m), timing, n)));
   if (notes.drive || notes.play.on) notes.timelineCar(notes.tlCarM);
 };
 // --- Map: the calls played along the road, without the 3D view. A car marker goes at the speed the bends allow

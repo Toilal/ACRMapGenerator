@@ -677,7 +677,6 @@ body.replay-tv :is(#v3-legend, #v3-mode-orbit, #v3-mode-drive) { display: none; 
 #notes-timeline .t-line { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 #notes-timeline .t-axis { fill: var(--muted); font-size: 10px; }
 #notes-timeline .t-sf { stroke-width: 1; stroke-dasharray: 3 3; }
-#notes-timeline .t-label { font-size: 10px; font-weight: 700; }
 #notes-timeline .t-surf { fill: var(--muted); font-size: 9px; }
 #notes-timeline .t-cursor { stroke: var(--text); stroke-width: 1; }
 #notes-timeline .t-car { stroke: #ff3b3b; stroke-width: 2; }
@@ -689,7 +688,7 @@ body.replay-tv :is(#v3-legend, #v3-mode-orbit, #v3-mode-drive) { display: none; 
 #profile .p-axis { fill: var(--muted); font-size: 10px; }
 #profile .p-mark { stroke-width: 1; stroke-dasharray: 3 3; }
 /* the timing points, as on the map, over their lines */
-#profile .badge { position: absolute; top: 10px; width: 22px; height: 22px; box-sizing: border-box; transform: translateX(-50%); pointer-events: none; }
+.badge:is(#profile > *, #notes-timeline > *) { position: absolute; top: 10px; width: 22px; height: 22px; box-sizing: border-box; transform: translateX(-50%); pointer-events: none; }
 #profile .start { stroke: #2e9d47; fill: #2e9d47; }
 #profile .start.bad { stroke: #d32f2f; fill: #d32f2f; }
 #profile .split { stroke: #e08a00; fill: #e08a00; }
