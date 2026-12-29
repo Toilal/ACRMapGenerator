@@ -35,6 +35,20 @@ def test_only_the_trees_the_ir_places(tmp_path):
     assert got["trees"] == [[10.3, 871.5, -20.0, 12.0, 3.0, True]]
 
 
+def test_a_tree_is_a_conifer_as_the_ir_draws_it(tmp_path):
+    from acr_map_generator.export.scenery import PALETTES, tree_template
+
+    conifer, birch = (tree_template(PALETTES["boreal"][k][0]) for k in ("conifer", "broadleaf"))
+    low = {"height": 5.0, "crown_r": 1.5, "kind": "broadleaf"}  # the build's kind, before the export's
+    d = _scenery(tmp_path, [{"x": E0 + x, "y": N0, **low} for x in (10.0, 20.0, 30.0)], [])
+    ir = _ir(
+        (conifer, (10.0, 0.0, 0.0)),
+        (birch, (20.0, 0.0, 0.0)),
+        ("acrmg_tree_unknown", (30.0, 0.0, 0.0)),
+    )
+    assert [t[5] for t in ir_scenery(ir, d)["trees"]] == [True, False, False]
+
+
 def _yaw(a):
     return [0.0, math.sin(a / 2), 0.0, math.cos(a / 2)]  # export.ir_objects.yaw_quat: a turn about y
 

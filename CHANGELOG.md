@@ -50,6 +50,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   accent, a parenthesis or an apostrophe in its name or in its folder's (`Screenshot 1.png`, `C:\Users\Ana López\…`) ended in
   "reading the image failed". Any name works now, WebP too, and an image whose extension is not what it is. A phone's photo
   is put in upright. A file that is not an image, or is damaged, says so by its name.
+- **Low trees in northern forests are young spruces and pines too** (Estonia, Finland, Sweden, Norway, Latvia, or the
+  boreal look): every tree under 8 m was a birch, even in a wood of nothing but spruces. Its kind now comes from the tall trees
+  around it. Build the stage again to see it; no data is downloaded again for it.
 - **8 · Install stopped on another stage built again since its install**, with a variant added or removed ("the spec's
   variants are not those of…"): no other stage could be installed or taken out until that one was installed again. The
   app now keeps what the game's menu needs of each stage as it is installed, a few MB at most. A stage whose project was deleted or moved
