@@ -14,7 +14,6 @@
   "map.loc.email": "Email (optional)",
   "map.loc.email.placeholder": "published with the files",
   "map.loc.url": "Website (optional)",
-  "map.loc.licence.title": "Under which licence others may use and change the stage's design (its line, timing, surfaces and placements). Each stage's CREDITS.md names it; kept in the project file at once",
   "map.loc.licence": "Licence of the design",
   "map.loc.weather.title": "Which of the game's regions the stages' weather comes from: how often it rains, clouds over, fogs or snows, and how warm it is",
   "map.loc.weather": "Weather in the game",

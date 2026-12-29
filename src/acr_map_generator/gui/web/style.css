@@ -1167,6 +1167,12 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 .wx-track { height: 6px; background: var(--line); overflow: hidden; }
 .wx-track span { display: block; height: 100%; }
 .wx-pct { text-align: right; font-variant-numeric: tabular-nums; }
+/* what the licences of a design mean (fetch.js), on the mouse over the field */
+.info-mark { color: var(--accent); }
+.tool-card.licence-card { width: 380px; word-break: keep-all; }
+.licence-card > span { display: block; margin-top: 8px; color: var(--muted); }
+.licence-card .licence { padding: 6px 8px; border-left: 3px solid var(--line); font-size: 12px; line-height: 1.45; }
+.licence-card .licence.now { border-left-color: var(--accent); background: var(--sel); }
 /* the location's exports: each button with what it is for under it */
 .loc-export { display: flex; flex-direction: column; gap: 4px; }
 .loc-export .muted { margin-bottom: 6px; }

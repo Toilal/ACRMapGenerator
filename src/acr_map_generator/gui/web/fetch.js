@@ -465,12 +465,31 @@ onLanguage(() => {
   renderLicence();
 });
 
+// each licence of a design (core/stage.py LICENCES) and the key of what it means: in a few words beside its name in the
+// list, in a sentence on the card the mouse over the field shows
+const LICENCE_KEYS = { "CC BY-SA 4.0": "bySa", "CC BY 4.0": "by", "CC0 1.0": "cc0", "": "unlicensed" };
+$("licence-field").onmouseenter = () => {
+  const now = $("loc-licence").value;
+  const row = ([name, key]) =>
+    el("div", { className: `licence${name === now ? " now" : ""}` }, el("b", { textContent: name || t("route.licence.none") }), ` · ${t(`route.licence.${key}.short`)}`, el("div", { textContent: t(`route.licence.${key}.text`) }));
+  const card = terrain.rowCard; // the roadside pictures' card, over the map beside the panel
+  card.classList.add("licence-card");
+  card.replaceChildren(el("b", { textContent: t("route.licence.card") }), ...Object.entries(LICENCE_KEYS).map(row), el("span", { textContent: t("route.licence.note") }));
+  terrain.placeRowCard($("licence-field"));
+  card.style.left = `${$("map-wrap").getBoundingClientRect().left + 8}px`;
+};
+$("licence-field").onmouseleave = () => {
+  terrain.rowCard.hidden = true;
+  terrain.rowCard.classList.remove("licence-card");
+};
+
 // the licence of the project's design: the project file's [project] licence, set at once (set_licence)
 function renderLicence() {
   const f = state.file;
   const pick = $("loc-licence");
   const names = f.licences || [];
-  pick.replaceChildren(el("option", { value: "", textContent: t("route.licence.none") }), ...names.map((n) => el("option", { value: n, textContent: n })));
+  const choice = (n) => el("option", { value: n, textContent: `${n || t("route.licence.none")} · ${t(`route.licence.${LICENCE_KEYS[n]}.short`)}` });
+  pick.replaceChildren(...["", ...names].map(choice));
   pick.value = f.licence || "";
   pick.disabled = !f.project;
   pick.onchange = async () => {
