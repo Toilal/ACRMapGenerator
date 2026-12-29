@@ -153,6 +153,32 @@ def test_the_work_folder_has_a_default_on_the_games_drive(tmp_path, monkeypatch)
     assert install.work_dir() == tmp_path / "chosen"
 
 
+def test_the_default_work_folder_stays_once_it_was_used(tmp_path, monkeypatch):
+    """The game moved to another drive, or not found: its stages are still told, with what is wrong."""
+    from acr_map_generator.core import paths
+
+    monkeypatch.delenv("ACRXS_WORK", raising=False)
+    default, game = paths.app_data_dir() / "builder", tmp_path / "game"
+    state = install.folders.state_path(default)
+    state.parent.mkdir(parents=True)
+    state.write_text('{"ids": ["AcrMgXT"]}', encoding="utf-8")
+    monkeypatch.setattr(install.folders, "same_drive", lambda a, b: False)
+    monkeypatch.setattr(install.folders, "game_dir", lambda: game)
+    assert install.work_dir() == default and install.read_state()["ids"] == ["AcrMgXT"]
+    assert "not on the game's drive" in install.work_problem(default, game)
+    monkeypatch.setattr(install.folders, "game_dir", lambda: None)
+    assert install.work_dir() == default
+
+
+def test_a_whole_drive_is_no_work_folder(tmp_path, monkeypatch):
+    from acr_map_generator.core import paths
+    from acr_map_generator.gui.api import Api
+
+    monkeypatch.setattr(install.folders, "game_dir", lambda: tmp_path / "game")
+    assert "whole drive" in Api().set_builder_work(tmp_path.anchor)["error"]
+    assert "builder_work" not in paths.load_settings()
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="drive letters there")
 def test_the_same_drive_is_the_same_file_system(tmp_path, monkeypatch):
     assert install.same_drive(tmp_path / "not" / "made", tmp_path)
@@ -172,9 +198,14 @@ def test_the_builder_folder_is_chosen_from_the_current_one(tmp_path, monkeypatch
     monkeypatch.setattr(install, "game_dir", lambda: game)
     monkeypatch.setattr(install, "work_dir", lambda: work)
     api.choose_builder_work()
-    work.mkdir()
+    assert seen.pop() == str(work) and work.is_dir()  # not made yet: made, or Windows opens another one
+    monkeypatch.setattr(install, "work_dir", lambda: None)
     api.choose_builder_work()
-    assert seen == [str(Path(game).resolve().anchor), str(work)]  # not made yet: the game's drive
+    assert seen.pop() == str(Path(game).resolve().anchor)
+    (tmp_path / "file").write_text("")
+    monkeypatch.setattr(install, "work_dir", lambda: tmp_path / "file" / "work")  # cannot be made
+    api.choose_builder_work()
+    assert seen.pop() == str(Path(game).resolve().anchor)
 
 
 def test_the_game_folder_chosen_in_the_settings_is_used(tmp_path, monkeypatch):
