@@ -189,6 +189,16 @@ def test_closing_is_asked_by_the_page_and_by_the_system_box_where_it_cannot(monk
     assert app.confirm_close(api) is True and not api._ask_natively  # asked natively: Don't save, closes
 
 
+def test_the_window_title_has_the_version(monkeypatch):
+    from acr_map_generator.core import paths
+    from acr_map_generator.gui import app
+
+    monkeypatch.setattr(paths, "app_version", lambda: "0.13.0")
+    assert app.window_title() == "ACRMapGenerator v0.13.0"
+    monkeypatch.setattr(paths, "app_version", lambda: "")  # a source tree that is not installed
+    assert app.window_title() == "ACRMapGenerator"
+
+
 def test_a_location_folder_opens_its_route_file(tmp_path):
     from acr_map_generator.gui.app import initial_file
 
