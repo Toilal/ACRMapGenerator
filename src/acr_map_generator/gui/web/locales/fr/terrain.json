@@ -200,7 +200,6 @@
   "terrain.card.tool": "{{text}}. Cliquez là où cela commence, du bon côté de la route, puis là où cela finit.",
   "terrain.card.row": "{{text}}.",
   "terrain.set.title": "{{set}} : {{kind}} · ▾ les autres",
-  "terrain.set.caret.card": "Cliquez pour en choisir un",
   "terrain.picker.line": "deux clics le long de la route : là où cela commence, du bon côté, puis là où cela finit",
   "terrain.picker.points": "cliquez les points de la ligne, sur la route aussi ; le dernier une seconde fois (ou Entrée) termine",
   "terrain.picker.point": "un clic là où il va, sur la route aussi",

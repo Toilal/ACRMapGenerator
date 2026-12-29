@@ -690,18 +690,12 @@ terrain.showRowCard = function (kind, at) {
   card.innerHTML = `<b>${ROADSIDE[kind].plural}</b><svg viewBox="0 0 160 90">${art}${personBeside(kind)}</svg><span>${t("terrain.card.row", { text: pictureText(kind) })}</span>`;
   terrain.placeRowCard(at);
 };
-// over a split button's ▾: what it opens, its category and the kinds in it
-terrain.showSetCard = function (set, at) {
-  const kinds = set.kinds.map((k) => `<div>${toolIcon(k)}<span>${ROADSIDE[k].name}</span></div>`).join("");
-  terrain.rowCard.innerHTML = `<b>${set.name}</b><div class="set-kinds">${kinds}</div><span class="muted">${t("terrain.set.caret.card")}</span>`;
-  terrain.placeRowCard(at);
-};
 terrain.placeRowCard = function (at) {
   const card = terrain.rowCard;
   card.hidden = false;
   const r = at.getBoundingClientRect();
   card.style.left = `${r.right + 10}px`;
-  card.style.top = `${Math.max(6, Math.min(r.top - 6, innerHeight - card.offsetHeight - 6))}px`;
+  card.style.top = `${Math.max(6, Math.min(r.top, innerHeight - card.offsetHeight - 6))}px`;
 };
 
 // over the fields' options (Trees and buildings): the verge as each choice leaves it, to the scale of the pictures above:
@@ -745,10 +739,12 @@ for (const [id, choice] of Object.entries(FIELD_CARDS)) {
 }
 
 // --- Props' split buttons (view.js PROP_SETS): the button places the kind used last (kept from session to session),
-// ▾ opens the set's picker: its kinds (the recent ones first), each with its picture on the mouse over ---
+// ▾ opens the set's picker, by the mouse over it: its kinds (the recent ones at their left, nearest the button), each with its picture on
+// the mouse over. It closes as the mouse leaves; a click on ▾ keeps it open ---
 const PROP_LAST = "acrmg.props.last.";
 const PROP_RECENT = "acrmg.props.recent.";
 const PROP_SEARCH_FROM = 9; // a search field once a set has this many kinds
+const PROP_ROWS = 10; // the most kinds one under another in its picker
 const toolIcon = (kind) => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[kind]}</svg>`;
 const stored = (key, fallback) => {
   try {
@@ -772,24 +768,57 @@ terrain.setKindTitle = function (set) {
   if (!b) return;
   b.title = t("terrain.set.title", { set: set.name, kind: ROADSIDE[b.dataset.add].name });
   const caret = b.querySelector(".caret");
-  if (caret) caret.title = ""; // not the button's: its card says what it opens
+  if (caret) caret.title = ""; // not the button's: its picker says what it is
 };
 for (const set of PROP_SETS.filter((s) => s.kinds.length)) {
   const last = stored(PROP_LAST + set.id, null);
   terrain.setKind(set, set.kinds.includes(last) ? last : set.kinds[0]);
   const b = document.getElementById(`tool-set-${set.id}`);
   b.addEventListener("mouseenter", () => terrain.setKindTitle(set)); // in the language chosen now
-  // the kind it places, or over ▾ the category where it has several kinds; mouseover: from one to the other too
+  // the kind it places, or over ▾ its picker where it has several kinds; mouseover: from one to the other too
   b.addEventListener("mouseover", (e) => {
-    if (!terrain.picker.hidden) return;
-    if (set.kinds.length > 1 && e.target.closest(".caret")) terrain.showSetCard(set, b);
-    else terrain.showRowCard(b.dataset.add, b);
+    if (set.kinds.length > 1 && e.target.closest(".caret")) return terrain.hoverPicker(set, b, e);
+    if (pick.kept) return;
+    terrain.closePicker();
+    terrain.showRowCard(b.dataset.add, b);
   });
-  b.addEventListener("mouseleave", () => (terrain.rowCard.hidden = true));
+  b.addEventListener("mouseleave", () => {
+    if (terrain.picker.hidden) terrain.rowCard.hidden = true;
+    terrain.leavePicker();
+  });
 }
 terrain.picker = el("div", { className: "prop-picker", hidden: true });
 document.body.append(terrain.picker);
+const PICKER_OPEN_MS = 120; // the mouse passing over ▾ opens none
+const PICKER_CLOSE_MS = 300; // the way from ▾ to the picker, or a slip out of it
+const pick = { set: null, kept: false, timer: 0 }; // the open picker's set, kept: opened by a click
+terrain.hoverPicker = function (set, at, e) {
+  clearTimeout(pick.timer);
+  if (e.buttons || pick.kept || !state.file || (!terrain.picker.hidden && pick.set === set)) return;
+  terrain.rowCard.hidden = true;
+  pick.timer = setTimeout(() => terrain.openPicker(set, at), PICKER_OPEN_MS);
+};
+terrain.leavePicker = function () {
+  clearTimeout(pick.timer);
+  if (terrain.picker.hidden || pick.kept) return;
+  pick.timer = setTimeout(() => terrain.closePicker(), PICKER_CLOSE_MS);
+};
+terrain.picker.addEventListener("mouseenter", () => clearTimeout(pick.timer));
+terrain.picker.addEventListener("mouseleave", () => terrain.leavePicker());
+terrain.picker.addEventListener("focusin", () => (pick.kept = true)); // searching in it: it stays
+// a click on ▾: the picker stays open until a click elsewhere, or on ▾ again
+terrain.clickPicker = function (set, at) {
+  if (!state.file) return start.stageFirst();
+  if (pick.kept && pick.set === set) return terrain.closePicker();
+  if (terrain.picker.hidden || pick.set !== set) terrain.openPicker(set, at);
+  clearTimeout(pick.timer);
+  pick.kept = true;
+  terrain.picker.querySelector("input")?.focus();
+};
 terrain.closePicker = function () {
+  clearTimeout(pick.timer);
+  pick.set = null;
+  pick.kept = false;
   terrain.picker.hidden = true;
   terrain.rowCard.hidden = true;
   document.removeEventListener("mousedown", terrain.pickerAway, true);
@@ -807,10 +836,9 @@ terrain.pickKind = function (set, kind) {
   terrain.startAdd(kind);
 };
 terrain.openPicker = function (set, at) {
-  if (!state.file) return start.stageFirst();
   const p = terrain.picker;
-  if (!p.hidden) return terrain.closePicker();
-  terrain.rowCard.hidden = true;
+  terrain.closePicker();
+  pick.set = set;
   const how = t(`terrain.picker.${set.how}`);
   const item = (kind) => {
     const b = el("button", { className: "prop-item", title: pictureText(kind) });
@@ -821,9 +849,14 @@ terrain.openPicker = function (set, at) {
     return b;
   };
   const list = el("div", { className: "prop-list" });
+  const put = (box, items) => {
+    box.style.gridTemplateRows = `repeat(${Math.min(items.length, PROP_ROWS)}, auto)`;
+    box.replaceChildren(...items);
+    return box;
+  };
   const fill = (q = "") => {
     const hit = set.kinds.filter((k) => ROADSIDE[k].name.toLowerCase().includes(q.toLowerCase()));
-    list.replaceChildren(...(hit.length ? hit.map(item) : [el("div", { className: "muted small", textContent: t("terrain.picker.none") })]));
+    put(list, hit.length ? hit.map(item) : [el("div", { className: "muted small", textContent: t("terrain.picker.none") })]);
   };
   const parts = [el("div", { className: "prop-head" }, el("b", { textContent: set.name }), el("span", { className: "muted small", textContent: how }))];
   if (set.kinds.length >= PROP_SEARCH_FROM) {
@@ -832,16 +865,17 @@ terrain.openPicker = function (set, at) {
     parts.push(q);
   }
   const recent = stored(PROP_RECENT + set.id, []).filter((k) => set.kinds.includes(k));
-  if (recent.length && set.kinds.length >= PROP_SEARCH_FROM) parts.push(el("div", { className: "prop-sub", textContent: t("terrain.picker.recent") }), el("div", { className: "prop-list" }, ...recent.map(item)), el("div", { className: "prop-sub", textContent: t("terrain.picker.all") }));
+  const sub = (key) => el("div", { className: "prop-sub", textContent: t(key) });
   fill();
-  parts.push(list);
+  if (recent.length && set.kinds.length >= PROP_SEARCH_FROM) {
+    const last = put(el("div", { className: "prop-list" }), recent.map(item));
+    parts.push(el("div", { className: "prop-cols" }, el("div", {}, sub("terrain.picker.recent"), last), el("div", {}, sub("terrain.picker.all"), list)));
+  } else parts.push(list);
   p.replaceChildren(...parts);
   p.hidden = false;
   const r = at.getBoundingClientRect();
   p.style.left = `${r.right + 8}px`;
   p.style.top = `${Math.max(6, Math.min(r.top, innerHeight - p.offsetHeight - 6))}px`;
-  const q = p.querySelector("input");
-  if (q) q.focus();
   document.addEventListener("mousedown", terrain.pickerAway, true);
 };
 
