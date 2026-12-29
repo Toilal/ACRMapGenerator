@@ -11,6 +11,7 @@ acr-map-generator list                       all stages
 acr-map-generator stage-ir <id> [--fit-host | --from-m A --to-m B] [--id ID]   one-off IR export
 acr-map-generator preview <id>               hillshade PNG with roads, route and centreline
 acr-map-generator sources [kind]             data providers
+acr-map-generator --remote [--port N]        remote mode: installs the stages of an app on another PC (remote/)
 """
 
 from __future__ import annotations
@@ -195,7 +196,13 @@ def cmd_tts_voice(args: argparse.Namespace) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(prog="acr-map-generator", description="Rally stages for ACR from open geodata.")
-    sub = ap.add_subparsers(dest="command", required=True)
+    ap.add_argument(
+        "--remote",
+        action="store_true",
+        help="remote mode, on the PC with the game: installs the stages that the app on another PC sends",
+    )
+    ap.add_argument("--port", type=int, help="with --remote: the port it listens on")
+    sub = ap.add_subparsers(dest="command")
     steps = [s.name for s in pipeline.STEPS]
 
     p = sub.add_parser("new", help="create <location>/<stage>/<stage>.toml from the template")
@@ -294,6 +301,15 @@ def main() -> None:
     p.set_defaults(func=cmd_sources)
 
     args = ap.parse_args()
+    if args.remote:
+        from . import remote
+        from .remote import server
+
+        if args.command:
+            ap.error("--remote goes alone")
+        return server.main(args.port or remote.PORT)
+    if not args.command:
+        ap.error("a command is needed, or --remote")
     migrate_old_work()
     args.func(args)
 

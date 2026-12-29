@@ -1,0 +1,238 @@
+"""What a paired app can ask of the PC with the game: the calls in CALLS, and no other. An app reaches its own copies only,
+and takes out of the game only stages installed from them, or whose Stage IR is gone. It never gives a command, nor a path
+out of its copies."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable
+from pathlib import Path
+from typing import BinaryIO
+
+from ..core import stage as stage_mod
+from ..install import folders, status
+from ..install.installer import Installer, Project, located
+from . import copies, files, identity
+
+DESCRIPTION_MOST = 20_000  # characters of the menu's info box
+
+
+class Service:
+    def __init__(self, log: Callable[[str], None]):
+        self._print = log
+        self._installer = Installer()
+        self._lock = threading.RLock()  # the copies, and the start of a job
+        self._job = None  # the running or last job
+        self._of: dict = {}  # its app
+        self._id = ""  # its id, chosen by the app: the same one asked for again is the same job
+        self._lines: list[str] = []  # its log
+
+    @property
+    def job(self):
+        return self._job
+
+    def call(self, name: str, app: dict, args: dict):
+        if name not in CALLS:
+            raise ValueError(f"{name!r}: not something remote mode does")
+        return CALLS[name](self, app, args)
+
+    # --- the copies ---
+
+    def _copies(self, app: dict) -> copies.Copies:
+        work = folders.require_work()
+        return copies.Copies(copies.root(work) / app["id"])
+
+    def held(self, app: dict, args: dict) -> dict:
+        """The stages whose Stage IR is in the project's copy; {} without a copy."""
+        try:
+            c = self._copies(app)
+        except RuntimeError:  # no work folder yet: the requirements say so
+            return {}
+        project = c.project(_text(args, "project"))
+        return {"stages": c.held(project.name)} if stage_mod.is_project(project) else {}
+
+    def compare(self, app: dict, args: dict) -> dict:
+        project, digests, irs = _files(args)
+        c = self._copies(app)
+        with self._lock:
+            diff = c.compare(project, digests, irs)
+            return {**diff, "send": c.to_send(digests, diff["missing"]), "free": c.free()}
+
+    def take(self, app: dict, sha: str, size: int, source: BinaryIO) -> None:
+        self._copies(app).take(sha, size, source)
+
+    def commit(self, app: dict, args: dict) -> dict:
+        project, digests, irs = _files(args)
+        with self._lock:
+            self._copies(app).commit(project, digests, irs, app["name"])
+        return {}
+
+    def _project(self, app: dict, args: dict) -> tuple[Path, Project]:
+        """The copy's folder of projects, and the project in it as step 8 takes it, its stages by their id."""
+        c = self._copies(app)
+        folder = c.project(_text(args, "project"))
+        location = stage_mod.read_location(folder)
+        if location is None:
+            raise RuntimeError("the project has no copy on the PC with the game")
+        stages = _ids(args, "stages")
+        if not all(s.startswith(f"{folder.name}_") for s in stages):
+            raise ValueError("stages: not the project's")
+        description = args.get("description")
+        if description is not None and (not isinstance(description, str) or len(description) > DESCRIPTION_MOST):
+            raise ValueError("description: not a text")
+        with stage_mod.projects_in(c.folder):
+            return c.folder, Project(located(location), [(s, s) for s in stages], description)
+
+    # --- step 8 ---
+
+    def states(self, app: dict, args: dict) -> dict:
+        """Installer.states of the project's copy; without one, of the PC only. A stage of the same ACR id installed from
+        elsewhere is not this project's: not installed, taken: whose it is."""
+        if not args.get("project"):
+            return self._installer.states(None)
+        folder, project = self._project(app, args)
+        with stage_mod.projects_in(folder), self._lock:
+            out = self._installer.states(project)
+        for row in out["stages"].values():
+            whose = self._taken(row["acr_id"], folder)
+            if whose:
+                row.update(state="none", taken=whose)
+        return out
+
+    def _taken(self, acr: str, folder: Path) -> str | None:
+        """Whose stage has this ACR id in the game, None when it is free or from this folder of copies."""
+        work = folders.require_work()
+        ir = status.spec_ir(acr, work)
+        if ir is None or ir.is_relative_to(folder.resolve()) or not (ir / "stage.json").is_file():
+            return None
+        machine = copies.machine_of(ir, work)
+        return f"a project of {machine}" if machine else "a project of the PC with the game"
+
+    def _own(self, project: Project, folder: Path) -> None:
+        for _, sid in project.stages:
+            whose = self._taken(project.acr_id(sid), folder)
+            if whose:
+                raise RuntimeError(f"{sid}: its ACR id ({project.acr_id(sid)}) is taken by {whose}: rename one of them")
+
+    def install(self, app: dict, args: dict) -> dict:
+        def job(log):
+            folder, project = self._project(app, {**args, "stages": args.get("all")})
+            wanted = _ids(args, "stages")
+            with stage_mod.projects_in(folder):
+                self._own(Project(project.location, [(s, s) for s in wanted]), folder)
+                return self._installer.install_job(project, wanted, log), folder
+
+        return self._start(app, args, job)
+
+    def uninstall(self, app: dict, args: dict) -> dict:
+        def job(log):
+            folder, project = self._project(app, args)
+            self._own(project, folder)
+            return self._installer.uninstall_job(project, [s for s, _ in project.stages], log), folder
+
+        return self._start(app, args, job)
+
+    def uninstall_lost(self, app: dict, args: dict) -> dict:
+        ids = args.get("ids")
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            raise ValueError("ids: not a list of names")
+        return self._start(app, args, lambda log: (self._installer.uninstall_lost_job(ids, log), None))
+
+    def check(self, app: dict, args: dict) -> dict:
+        return self._start(app, args, lambda log: (self._installer.check_job(log), None))
+
+    def _start(self, app: dict, args: dict, make) -> dict:
+        ident = _text(args, "job")
+        with self._lock:
+            if self._job and self._id == ident and self._of["id"] == app["id"]:
+                return self.status(app, {})  # asked again: the answer was lost
+            if self._job and self._job.running:
+                raise RuntimeError(f"an install of {self._of['name']} is running: wait until it is done")
+            lines: list[str] = []
+
+            def log(line: str) -> None:
+                lines.append(line)
+                self._print(line)
+
+            job, folder = make(log)
+            self._print(f"{app['name']}: {job.kind}")
+            if folder is None:
+                job.start()
+            else:
+                with stage_mod.projects_in(folder):
+                    job.start()
+            self._job, self._of, self._id, self._lines = job, app, ident, lines
+        return self.status(app, {})
+
+    def status(self, app: dict, args: dict) -> dict:
+        """This app's running or last job: its id, its snapshot, its log's lines from `since` and their count. Another
+        app's, while it runs: busy, its name."""
+        with self._lock:
+            job, of, ident, lines = self._job, self._of, self._id, self._lines
+        if job is None:
+            return {}
+        if of["id"] != app["id"]:
+            return {"busy": of["name"]} if job.running else {}
+        since = args.get("since", 0)
+        snapshot = job.snapshot()  # before the lines: the last ones are there once it is done
+        end = len(lines)
+        if type(since) is not int or not 0 <= since <= end:
+            since = 0
+        return {"id": ident, "job": snapshot, "lines": lines[since:end], "next": end}
+
+    def cancel(self, app: dict, args: dict) -> dict:
+        if self._job and self._of["id"] == app["id"]:
+            self._job.cancel()
+        return {}
+
+    def spec(self, app: dict, args: dict) -> dict:
+        folder, project = self._project(app, args)
+        with stage_mod.projects_in(folder):
+            return self._installer.spec(project, project.stages[0][0])
+
+    def game_running(self, app: dict, args: dict) -> dict:
+        return {"running": self._installer.game_running()}
+
+    def unpair(self, app: dict, args: dict) -> dict:
+        """The app forgets this PC. Its copies and its stages in the game stay."""
+        identity.unpair(app["id"])
+        return {}
+
+
+CALLS = {
+    "held": Service.held,
+    "compare": Service.compare,
+    "commit": Service.commit,
+    "states": Service.states,
+    "install": Service.install,
+    "uninstall": Service.uninstall,
+    "uninstall_lost": Service.uninstall_lost,
+    "check": Service.check,
+    "status": Service.status,
+    "cancel": Service.cancel,
+    "spec": Service.spec,
+    "game_running": Service.game_running,
+    "unpair": Service.unpair,
+}
+
+
+def _text(args: dict, key: str) -> str:
+    v = args.get(key)
+    if not isinstance(v, str) or not v or len(v) > 200:
+        raise ValueError(f"{key}: not a name")
+    return v
+
+
+def _ids(args: dict, key: str) -> list[str]:
+    v = args.get(key)
+    if not isinstance(v, list) or not v or not all(files.is_id(s) for s in v):
+        raise ValueError(f"{key}: not a list of stages")
+    return v
+
+
+def _files(args: dict) -> tuple[str, files.Digests, list[str]]:
+    project = _text(args, "project")
+    irs = args.get("irs")
+    if not isinstance(irs, list) or not all(files.is_id(s) for s in irs):
+        raise ValueError("irs: not a list of stages")
+    return project, files.checked(project, args.get("files")), irs

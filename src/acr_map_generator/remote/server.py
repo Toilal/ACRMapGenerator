@@ -1,0 +1,235 @@
+"""`acr-map-generator --remote`: step 8 for an app on another PC. A console that shows its address, the key to pair with and
+what it does; closing it stops it.
+
+HTTPS, by the certificate of identity.py. GET /hello and POST /pair are for anyone; POST /call/<name> (JSON in and out,
+service.CALLS) and PUT /file/<SHA-256> are for the apps paired, by their token."""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import sys
+import threading
+import time
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from ..core import paths
+from . import APP, PORT, PROTOCOL, discovery, pairing
+from .files import SHA
+from .identity import Identity, clean_name, pc_name
+from .service import Service
+
+JSON_MOST = 32 << 20  # bytes of a call: a project's list of files is some 100 bytes a file
+PAIR_MOST = 4096
+IDLE_S = 90.0  # a connection with nothing said on it is closed
+NONCES_MOST, NONCE_S = 32, 60.0
+
+
+class Pairer:
+    """The key shown, and the pairings going on: a key is good for one app."""
+
+    def __init__(self, identity: Identity):
+        self.identity = identity
+        self.key = pairing.new_key()
+        self._lock = threading.Lock()
+        self._nonces: dict[str, tuple[str, float]] = {}  # the app's nonce: this side's, and until when
+
+    def begin(self, theirs: str) -> dict:
+        mine = secrets.token_hex(16)
+        with self._lock:
+            now = time.monotonic()
+            self._nonces = {k: v for k, v in self._nonces.items() if v[1] > now}
+            if len(self._nonces) >= NONCES_MOST:
+                raise RuntimeError("too many pairings at once: try again in a minute")
+            self._nonces[theirs] = (mine, now + NONCE_S)
+            key = self.key
+        return {"nonce": mine, "proof": pairing.proof(key, pairing.REMOTE, self.identity.fingerprint, theirs, mine)}
+
+    def end(self, theirs: str, proof, client: str, name: str) -> str | None:
+        """The app's token, None when its proof is not the key's."""
+        with self._lock:
+            mine, until = self._nonces.pop(theirs, ("", 0.0))
+            if until <= time.monotonic():
+                return None
+            good = pairing.proof(self.key, pairing.APP, self.identity.fingerprint, theirs, mine)
+            if not pairing.same(proof, good):
+                return None
+            self.key = pairing.new_key()
+        return self.identity.pair(client, name)
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = os.name != "nt"  # Windows would let two programs share the port
+
+    def __init__(self, port: int, identity: Identity, log=print, host: str = ""):
+        self.identity = identity
+        self.log = log
+        self.service = Service(log)
+        self.pairer = Pairer(identity)
+        self._tls = identity.context()
+        super().__init__((host, port), _Handler)
+
+    def finish_request(self, request, client_address) -> None:
+        """TLS from here, in the connection's own thread: one that says nothing holds up no other."""
+        request.settimeout(IDLE_S)
+        with self._tls.wrap_socket(request, server_side=True) as s:
+            self.RequestHandlerClass(s, client_address, self)
+
+    def handle_error(self, request, client_address) -> None:
+        if not isinstance(sys.exception(), OSError):  # a connection cut, or not TLS
+            traceback.print_exc()
+
+
+class _Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"  # a connection kept for the next call
+    server: Server
+
+    def log_message(self, *args) -> None:
+        pass
+
+    def do_GET(self) -> None:  # noqa: N802 - http.server's name
+        if self.path != "/hello":
+            return self._refuse(404, "not found")
+        self._answer({"app": APP, "protocol": PROTOCOL, "version": paths.app_version(),
+                      "id": self.server.identity.id, "name": pc_name()})  # fmt: skip
+
+    def do_POST(self) -> None:  # noqa: N802
+        if self.path == "/pair":
+            args = self._json(PAIR_MOST)
+            return None if args is None else self._pair(args)
+        app = self._app()
+        if app is None:
+            return self._refuse(401, "not paired with this PC")
+        args = self._json(JSON_MOST)
+        if args is None:
+            return None
+        name = self.path.removeprefix("/call/")
+        self._do(lambda: self.server.service.call(name, app, args))
+
+    def do_PUT(self) -> None:  # noqa: N802
+        app = self._app()
+        if app is None:
+            return self._refuse(401, "not paired with this PC")
+        sha, size = self.path.removeprefix("/file/"), self._length()
+        if size is None or not SHA.fullmatch(sha):
+            return self._refuse(400, "not a file")
+
+        def take() -> dict:
+            self.server.service.take(app, sha, size, self.rfile)
+            return {}
+
+        self._do(take, body_read=False)
+
+    def _pair(self, args: dict) -> None:
+        nonce = args.get("nonce")
+        if not isinstance(nonce, str) or not 16 <= len(nonce) <= 64:
+            return self._refuse(400, "not a pairing")
+        if "proof" not in args:
+            return self._do(lambda: self.server.pairer.begin(nonce))
+        client, name = args.get("client"), clean_name(args.get("name") or "")
+        if not isinstance(client, str) or not 32 <= len(client) <= 64 or not name:
+            return self._refuse(400, "not a pairing")
+        token = self.server.pairer.end(nonce, args["proof"], client, name)
+        if token is None:
+            self.server.log(f"A pairing from {self.client_address[0]} was refused: the key was not the one shown")
+            return self._refuse(403, "the key is not the one shown")
+        self.server.log(f"Paired with {name}. To pair another app: {pairing.shown(self.server.pairer.key)}")
+        return self._answer({"token": token})
+
+    def _app(self) -> dict | None:
+        kind, _, token = (self.headers.get("Authorization") or "").partition(" ")
+        return self.server.identity.app_of(token) if kind == "Bearer" and token else None
+
+    def _length(self) -> int | None:
+        n = self.headers.get("Content-Length") or ""
+        return int(n) if n.isascii() and n.isdigit() and len(n) < 16 else None
+
+    def _json(self, most: int) -> dict | None:
+        """The call's arguments; None when refused, already answered."""
+        n = self._length()
+        if n is None or n > most:
+            self._refuse(413, "too long")
+            return None
+        try:
+            args = json.loads(self.rfile.read(n) or b"{}")
+        except (ValueError, RecursionError):
+            args = None
+        if not isinstance(args, dict):
+            self._refuse(400, "not JSON")
+            return None
+        return args
+
+    def _do(self, work, body_read: bool = True) -> None:
+        try:
+            out = work()
+        except ConnectionError:
+            self.close_connection = True
+            return
+        except Exception as e:  # noqa: BLE001 - said to the app, which shows it
+            self.server.log(f"{self.path.split('/')[1]}: {type(e).__name__}: {e}")
+            self._answer({"error": str(e) or type(e).__name__}, 409, close=not body_read)
+            return
+        self._answer(out)
+
+    def _refuse(self, code: int, why: str) -> None:
+        self._answer({"error": why}, code, close=True)  # its body was not read
+
+    def _answer(self, data: dict, code: int = 200, close: bool = False) -> None:
+        body = json.dumps(data).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        if close:
+            self.send_header("Connection", "close")
+            self.close_connection = True
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def _say_what_is_missing() -> None:
+    from ..install import needs
+
+    missing = [r for r in needs.requirements() if not r["ok"] and r["key"] != "closed"]
+    if missing:
+        print("To install, this PC still needs (open the app's window here, 8 · Install):")
+        for r in missing:
+            print(f"  {r['title']}: {r['detail']}")
+
+
+def main(port: int = PORT) -> None:
+    """Remote mode until it is closed, or Ctrl+C."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)  # each line at once, into a file too
+    try:
+        server = Server(port, Identity())
+    except OSError as e:
+        sys.exit(f"Remote mode cannot use port {port} ({e.strerror or e}): is it open already? Another one: --port")
+    where = ", ".join(f"{ip}:{port}" for ip in discovery.addresses()) or f"port {port}"
+    print(f"Remote mode on {pc_name()} ({where})")
+    print(f"Pairing key: {pairing.shown(server.pairer.key)}")
+    print("In the app on the other PC: Settings, The game on another PC. Close this window to stop.")
+    _say_what_is_missing()
+    try:
+        announcer = discovery.Announcer(server.identity.id, pc_name(), paths.app_version(), port)
+    except Exception as e:  # noqa: BLE001 - a network without multicast: the address can be typed
+        announcer = None
+        print(f"Not announced on the network ({e}): type the address in the other app")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        while True:
+            time.sleep(15)
+            if announcer:
+                announcer.refresh()
+    except KeyboardInterrupt:
+        job = server.service.job
+        if job and job.running:
+            print("Stopping the install…")
+            job.cancel()
+            job.wait()
+    finally:
+        if announcer:
+            announcer.close()
+        server.shutdown()
