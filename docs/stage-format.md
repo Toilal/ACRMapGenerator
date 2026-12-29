@@ -675,7 +675,7 @@ near trees alone used to fill the one cap of 30,000, and the far trees were left
   clumps where a patch does not fit (a field's margin, uneven ground). Nothing in the first 2.5 m from the road, on side
   roads, in yards or at buildings. In a ripe field the green clumps more than 3.5 m from the road are left out. They count among the
   400,000 grass clumps, after the others, thinned evenly past that. Only when the builder places the game's meshes by
-  reference. How much slower the game draws them is not measured yet.
+  reference. On the one PC tried, a 7.5 km stage with 94,000 of them ran hardly any slower.
 - **Clearance**: no tree's, building's, tuft's or stone's plan footprint comes within `clearance_m` (never under
   0.30 m) of the road's edge (the built centre line and its edges, as the roadside's). A tree too close is turned,
   then made smaller (down to 60 %), else left out; a building loses the strip facing the road, else is left out.
