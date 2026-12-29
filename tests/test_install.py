@@ -127,7 +127,8 @@ def test_the_work_folder_is_chosen_in_the_settings(tmp_path, monkeypatch):
     from acr_map_generator.core import paths
 
     monkeypatch.delenv("ACRXS_WORK", raising=False)
-    assert install.work_dir() is None  # no default: the user chooses it
+    monkeypatch.setattr(install.folders, "game_dir", lambda: None)
+    assert install.work_dir() is None  # no default without the game: it must be on its drive
     assert install.read_state() == {}
     with pytest.raises(RuntimeError, match="not chosen"):
         install.specs_dir()
@@ -135,6 +136,45 @@ def test_the_work_folder_is_chosen_in_the_settings(tmp_path, monkeypatch):
     assert install.work_dir() == tmp_path / "env"
     paths.save_settings({"builder_work": str(tmp_path / "chosen")})
     assert install.work_dir() == tmp_path / "chosen"
+
+
+def test_the_work_folder_has_a_default_on_the_games_drive(tmp_path, monkeypatch):
+    from acr_map_generator.core import paths
+
+    game = tmp_path / "game"
+    monkeypatch.setattr(install.folders, "game_dir", lambda: game)
+    default = paths.app_data_dir() / "builder"
+    assert install.work_dir() == default and install.work_problem(default, game) is None
+    assert install.read_state() == {} and install.lost_stages() == [] and install.old_named() == []
+    assert not default.exists()  # looked at only: made by the first job
+    monkeypatch.setattr(install.folders, "same_drive", lambda a, b: False)
+    assert install.work_dir() is None
+    paths.save_settings({"builder_work": str(tmp_path / "chosen")})
+    assert install.work_dir() == tmp_path / "chosen"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="drive letters there")
+def test_the_same_drive_is_the_same_file_system(tmp_path, monkeypatch):
+    assert install.same_drive(tmp_path / "not" / "made", tmp_path)
+    monkeypatch.setattr(install.folders, "_device", lambda p: 1 if p.name == "game" else 2)
+    assert not install.same_drive(tmp_path / "work", tmp_path / "game")
+
+
+def test_the_builder_folder_is_chosen_from_the_current_one(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from acr_map_generator.gui.api import Api
+
+    pytest.importorskip("webview")
+    seen, work, game = [], tmp_path / "work", tmp_path / "game"
+    api = Api()
+    api._window = SimpleNamespace(create_file_dialog=lambda kind, directory: seen.append(directory))
+    monkeypatch.setattr(install, "game_dir", lambda: game)
+    monkeypatch.setattr(install, "work_dir", lambda: work)
+    api.choose_builder_work()
+    work.mkdir()
+    api.choose_builder_work()
+    assert seen == [str(Path(game).resolve().anchor), str(work)]  # not made yet: the game's drive
 
 
 def test_the_game_folder_chosen_in_the_settings_is_used(tmp_path, monkeypatch):
