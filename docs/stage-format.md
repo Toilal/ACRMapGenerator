@@ -770,19 +770,21 @@ a safety plan.
 
 ### `[planting]` (optional)
 
-Trees planted by hand on the app's map (3 · Props, Free props, Trees), beside those `[scenery]` finds. They are built as
+Trees and shrubs planted by hand on the app's map (3 · Props, Free props, Trees and shrubs), beside those `[scenery]` finds. They are built as
 they are, with `[scenery]` off too (where no LiDAR point cloud is open), at any distance from the road and beside a
-building: a tree on the road stands on the road. The rally day's rules keep the spectators out from under them.
+building: one on the road stands on the road. The rally day's rules keep the spectators out from under them.
 
 ```toml
 [planting]
-trees = [  # at: lon, lat; kind: conifer or broadleaf; height: 2 to 40 m
+trees = [  # at: lon, lat; kind: conifer, broadleaf or shrub; height: 2 to 40 m, a shrub's 0.5 to 3 m
   { at = [3.0894636, 44.8920796], kind = "conifer", height = 14.0 },
+  { at = [3.0895120, 44.8921010], kind = "shrub", height = 1.5 },
 ]
 ```
 
-At most 5000. Each is drawn with a tree of `[scenery]`'s `palette` (by the stage's country without one) of about that
-height, solid as the others.
+At most 5000. A tree is drawn with one of `[scenery]`'s `palette` (by the stage's country without one) of about that
+height, solid as the others. A shrub is the game's boxthorn in every country, as high as set: solid (its trunk) from
+1.2 m up, driven through below that.
 
 ### `[replay]` (optional)
 

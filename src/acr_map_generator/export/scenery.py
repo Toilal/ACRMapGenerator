@@ -310,6 +310,10 @@ FIELD_KEEP = 0.7
 FIELD_ROUGH = 0.2  # m: a patch is flat; where the ground under it bends more than this from a plane, single clumps
 FIELD_VERGE = 1.0  # m beyond the roadside band (EDGE_M) the verge's own grass keeps in a ripe field
 SHRUBS = ("Boxthorn01", "Boxthorn02", "Boxthorn03")  # bushes: the game's boxthorn (MESHES), scaled to their height
+# a shrub planted by hand (core/planting.py): one of these, true to the height asked for (Boxthorn02 looks like a small
+# tree when shrunk). From PLANTED_SOLID_H m up it has a trunk collider, as a tree; a lower one is driven through
+PLANTED_SHRUBS = ("Boxthorn01", "Boxthorn03")
+PLANTED_SOLID_H = 1.2
 GRASS_SCALE = (0.8, 1.25)
 SHRUB_SCALE = (0.2, 1.0)
 MIN_FIT = 0.5  # a clump too close to the road is made smaller to clear it, down to this of its smallest scale
@@ -844,9 +848,13 @@ def place(
             if not along[0] <= mm <= along[1]:
                 left["outside the stage"] += 1
                 continue
-            if t["height"] < MIN_TREE_H:
+            if t["height"] < MIN_TREE_H and t["kind"] != "shrub":
                 continue
             rng = _rng(t["x"], t["y"])
+            if t["kind"] == "shrub":  # planted by hand only (core/planting.py)
+                name = PLANTED_SHRUBS[int(rng.integers(len(PLANTED_SHRUBS)))]
+                rows.append((t, name, t["height"] / TREE_MESHES[name].height, float(rng.uniform(0, 2 * np.pi)), False))
+                continue
             name = pick_mesh(kinds, t["kind"], t["height"], t["crown_r"], rng)
             m = TREE_MESHES[name]
             mh, hx, hy = m.height, m.hx, m.hy
@@ -878,7 +886,8 @@ def place(
                 continue
             out_t.append({"x": t["x"], "y": t["y"], "ground": t["ground"], "mesh": name, "scale": round(fit[0], 4),
                           "yaw": round(fit[1], 4), "kind": t["kind"], **({"far": True} if far else {}),
-                          **({"planted": True} if t.get("planted") else {})})  # fmt: skip
+                          **({"planted": True} if t.get("planted") else {}),
+                          **({"collider": False} if t["kind"] == "shrub" and t["height"] < PLANTED_SOLID_H else {})})  # fmt: skip
     if out_t:
         out_t = _cap_trees(out_t, edge, caps(by_ref), left)
     if cfg.buildings and blds:
@@ -1551,7 +1560,8 @@ def build_objects(stage: Stage, ground: Ground, cl: np.ndarray, hw, origin: tupl
         tq = yaw_quats(np.array([t["yaw"] for t in ts])).tolist()
     for i, t in enumerate(ts):
         tpl, tid = tree_template(t["mesh"]), f"tree_{i}"
-        if t.get("far") or t.get("collider") is False:  # past max_distance_m or the colliders' cap: no trunk (decor)
+        # past max_distance_m or the colliders' cap, or a low shrub: no trunk (decor)
+        if t.get("far") or t.get("collider") is False:
             tpl, tid = decor_template(t["mesh"]), f"far_tree_{i}"
             decor_paths[tpl] = (TREE_MESHES[t["mesh"]].path, "tree", t["mesh"], TREE_MESHES[t["mesh"]].height)
         used.add(tpl)

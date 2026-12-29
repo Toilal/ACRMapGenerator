@@ -1773,7 +1773,7 @@ $("scenery-clearance").onchange = (e) => {
 // their footprints
 // a tree's dot by its kind: [fill, edge]; dark and light, told apart without the hue too. The rest (olive, orchard,
 // garden: where a land cover map gives the kind) in one of their own
-const TREE_DOTS = { conifer: [TREES.tree_conifer.color, "#04262d"], broadleaf: [TREES.tree_broadleaf.color, "#4b6b12"], other: ["#d9a441", "#7a5210"] };
+const TREE_DOTS = { conifer: [TREES.tree_conifer.color, "#04262d"], broadleaf: [TREES.tree_broadleaf.color, "#4b6b12"], shrub: [TREES.tree_shrub.color, "#3c3d08"], other: ["#d9a441", "#7a5210"] };
 const treeDot = (kind) => (kind in TREE_DOTS ? kind : "other");
 terrain.drawScenery = function () {
   const g = terrain.sceneryLayer;
@@ -1808,7 +1808,7 @@ terrain.sceneryLegend = function () {
   const nb = v && v.buildings ? v.buildings.length : 0;
   if (!(nt + nb) || terrain.sceneryFor !== state.stage) return null;
   // under the box, how many of each kind, in its dots' colour
-  const n = { conifer: 0, broadleaf: 0, other: 0 };
+  const n = { conifer: 0, broadleaf: 0, shrub: 0, other: 0 };
   for (const x of (v && v.trees) || []) n[treeDot(x[3])]++;
   if (planting.count()) for (const x of planting.trees) n[treeDot(x.kind)]++;
   const kinds = Object.keys(n).filter((k) => n[k]);
@@ -1818,7 +1818,7 @@ terrain.sceneryLegend = function () {
   return el("div", { className: "legend-group" },
     boxRow("scenery", boxSwatch(`background:${both}`), t("map.box.scenery", { trees: nt, buildings: nb }), t("map.box.scenery.title")),
     ...(boxOn("scenery") ? kinds : []).map((k) =>
-      el("div", { className: "legend-kind" }, el("span", { className: "dot", style: `background:${TREE_DOTS[k][0]};border-color:${TREE_DOTS[k][1]}` }), `${name(k)}: ${n[k]}`)));
+      el("div", { className: "legend-kind" }, el("span", { className: k === "shrub" ? "dot diamond" : "dot", style: `background:${TREE_DOTS[k][0]};border-color:${TREE_DOTS[k][1]}` }), `${name(k)}: ${n[k]}`)));
 };
 terrain.applyScenery = function () {
   planting.draw();

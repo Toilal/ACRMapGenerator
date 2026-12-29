@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Where there is a land use map: France, Estonia and Spain. The game has more to draw:
   untick them if it runs slower. A stage built before gets them with its next build.
 - **The app in French** (Settings, Language: Français).
+- **Shrubs planted by hand** (3 · Props, Free props, Trees and shrubs; #604): bushes 0.5 to 3 m high, one with a click or a
+  row with the button held down, one every 1.5 m at first, for a hedge right beside the road. From 1.2 m up they are
+  solid; the car drives through lower ones. On the map they are olive squares standing on a corner. A row, of trees too,
+  now keeps its distance however fast the mouse moves.
 - **Concrete blocks along the road** (3 · Props, Road lines; #601): the white blocks of Spain's mountain passes (malecones),
   1.5 m long with gaps of 0.5 m, worn: the paint peeling, some corners broken off. Placed by hand, solid as a wall.
 
