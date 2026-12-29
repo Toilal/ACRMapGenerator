@@ -433,6 +433,17 @@ def py(code: str) -> list[str]:
     return [sys.executable, "-c", code]
 
 
+def test_cancel_as_a_step_starts_stops_it(tmp_path, monkeypatch):
+    lines = []
+    plan = [("s1", "build", py("import time; time.sleep(60)")), (None, "install", py("print('no')"))]
+    job = install.InstallJob("install", plan, env=dict(os.environ), cwd=tmp_path, log=lines.append)
+    monkeypatch.setattr(install.jobs.tied, "tie", lambda proc: job.cancel())  # started, not yet known to cancel
+    job.start()
+    job.wait(20)
+    assert job.snapshot()["state"] == "cancelled"
+    assert [s["status"] for s in job.snapshot()["steps"]] == ["cancelled", "waiting"]
+
+
 def test_the_job_runs_its_steps_in_order(tmp_path):
     lines, seen = [], []
     job = _job(

@@ -173,7 +173,12 @@ class InstallJob(Job):
         super().cancel()
         with self._lock:
             proc, step = self._proc, self.step
-        if proc and proc.poll() is None and step != "install":  # pwsh, and the dotnet / retoc it started
+        if proc:
+            self._stop(proc, step)
+
+    @staticmethod
+    def _stop(proc: subprocess.Popen, step: str | None) -> None:
+        if proc.poll() is None and step != "install":  # pwsh, and the dotnet / retoc it started
             if needs._run(["taskkill", "/T", "/F", "/PID", str(proc.pid)]) is None:  # no taskkill (CI on Linux)
                 proc.kill()
 
@@ -202,6 +207,8 @@ class InstallJob(Job):
             tied.tie(proc)
         with self._lock:
             self._proc = proc
+        if self._cancel.is_set():  # while it was started: cancel did not have it yet
+            self._stop(proc, self.step)
         self._output = []
         try:
             for raw in iter(proc.stdout.readline, b""):
