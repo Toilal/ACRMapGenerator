@@ -26,7 +26,7 @@ dependencies = [
     "requests>=2.34.2",
     "scipy>=1.18.1",
     "tzdata>=2025.2",  # the sky's legal time at a stage (install.sky_time_zone; Apache-2.0)
-    "zeroconf>=0.140.0",  # remote mode: the PC with the game found on the network (LGPL-2.1-or-later)
+    "zeroconf>=0.154.1",  # remote mode: the PC with the game found on the network (LGPL-2.1-or-later)
 ]
 
 [project.urls]

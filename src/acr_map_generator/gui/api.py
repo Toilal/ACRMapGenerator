@@ -1962,8 +1962,8 @@ class Api:
     def _log(self):
         return self._session.log.append if self._session else print
 
-    def game_running(self) -> bool:
-        """Whether the game is open: the page asks again and again while 8 · Install is shown."""
+    def game_running(self) -> bool | None:
+        """Whether the game is open, None when not known (on another PC): the page asks again and again while 8 · Install is shown."""
         return self._installer().game_running()
 
     def install_status(self) -> dict | None:

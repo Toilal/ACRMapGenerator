@@ -99,7 +99,7 @@ async function pollGame() {
   try {
     const running = await window.pywebview.api.game_running();
     const q = inst.states.requirements.find((x) => x.key === "closed");
-    if (!q || !shownNow() || q.ok === !running) return;
+    if (running == null || !q || !shownNow() || q.ok === !running) return;
     q.ok = !running;
     q.detail = running ? "Assetto Corsa Rally is running" : ""; // install/needs.py
     renderInstallReqs(inst.states.requirements);
@@ -113,6 +113,10 @@ async function pollGame() {
 
 function installReady() {
   return inst.states && inst.states.requirements.every((q) => q.ok);
+}
+// what Install all takes: not in the game as it is now, and nothing in the way
+function installable(s) {
+  return !!s && !s.renamed && !s.taken && (s.state === "none" || s.state === "outdated");
 }
 function installRow(o) {
   return inst.states && inst.states.stages ? inst.states.stages[o.label] : null;
@@ -356,6 +360,7 @@ function rowActions(o, s) {
   const out = [];
   // renamed since Build: the game would list the old name, a stage the project no longer has; Build again first
   if (s.renamed) out.push(el("span", { className: "warn small", textContent: t("install.row.renamed", { name: s.renamed }) }));
+  else if (s.taken) out.push(el("span", { className: "warn small", textContent: t("install.remote.taken", { whose: s.taken }) }));
   else if (s.state === "none" || s.state === "outdated") {
     const word = s.state === "outdated" ? "update" : "install";
     const b = el("button", {
@@ -448,7 +453,7 @@ function updateInstallButtons() {
     const mine = now.includes(b.closest("tr").dataset.label) && inst.job.kind === { install: "install", remove: "uninstall", play: "play" }[act];
     b.textContent = t(`install.row.${b.dataset.word}${mine ? ".running" : ""}`);
   }
-  $("install-all").disabled = busy || !ready || !rows.some((s) => !s.renamed && (s.state === "none" || s.state === "outdated"));
+  $("install-all").disabled = busy || !ready || !rows.some(installable);
   $("uninstall-all").disabled = busy || !rows.some(isIn);
   $("install-check").disabled = busy || !inst.states || !inst.states.requirements.some((q) => q.key === "game" && q.ok);
   $("install-cancel").hidden = !running;
@@ -562,10 +567,7 @@ function startsOk(list) {
 window.addEventListener("pywebviewready", () => {
   setInterval(pollGame, GAME_POLL_MS);
   $("install-all").onclick = () => {
-    const todo = state.outlines.filter((o) => {
-      const s = installRow(o);
-      return s && !s.renamed && (s.state === "none" || s.state === "outdated");
-    });
+    const todo = state.outlines.filter((o) => installable(installRow(o)));
     if (todo.length && startsOk(todo)) startInstallJob("install", todo.map((o) => o.label));
   };
   $("uninstall-all").onclick = () => {

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Self
 
@@ -13,22 +14,30 @@ BUSY = (
 )
 
 
-class WorkLock:
-    """A lock on the work folder, held by an open file: the system lets it go when the process ends, however it does."""
+class FileLock:
+    """A lock between processes, and threads, held by an open file: the system lets it go when the process ends, however
+    it does."""
 
-    def __init__(self, work: Path):
-        self.path = Path(work) / "acr" / "install" / "app.lock"
+    def __init__(self, path: Path, busy: str, wait: float = 0.0):
+        self.path = path
+        self._busy = busy
+        self._wait = wait
         self._fd: int | None = None
 
     def acquire(self) -> None:
-        """Take the lock, or raise RuntimeError (BUSY) when it is held."""
+        """Take the lock; held for longer than `wait` seconds, raise RuntimeError(busy)."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(self.path, os.O_RDWR | os.O_CREAT)
-        try:
-            _lock(fd)
-        except OSError:
-            os.close(fd)
-            raise RuntimeError(BUSY) from None
+        until = time.monotonic() + self._wait
+        while True:
+            try:
+                _lock(fd)
+                break
+            except OSError:
+                if time.monotonic() >= until:
+                    os.close(fd)
+                    raise RuntimeError(self._busy) from None
+                time.sleep(0.02)
         self._fd = fd
 
     def release(self) -> None:
@@ -42,6 +51,11 @@ class WorkLock:
 
     def __exit__(self, *exc) -> None:
         self.release()
+
+
+class WorkLock(FileLock):
+    def __init__(self, work: Path):
+        super().__init__(Path(work) / "acr" / "install" / "app.lock", BUSY)
 
 
 def _lock(fd: int) -> None:

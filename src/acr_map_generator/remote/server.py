@@ -14,6 +14,7 @@ import threading
 import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import BinaryIO
 
 from ..core import paths
 from . import APP, PORT, PROTOCOL, discovery, pairing
@@ -84,6 +85,23 @@ class Server(ThreadingHTTPServer):
             traceback.print_exc()
 
 
+class _Body:
+    """A request's body, of a known length."""
+
+    def __init__(self, source: BinaryIO, size: int):
+        self._source = source
+        self._left = size
+
+    def read(self, n: int) -> bytes:
+        data = self._source.read(min(n, self._left))
+        self._left -= len(data)
+        return data
+
+    def skip(self) -> None:
+        while self._left and self.read(1 << 20):
+            pass
+
+
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"  # a connection kept for the next call
     server: Server
@@ -118,11 +136,19 @@ class _Handler(BaseHTTPRequestHandler):
         if size is None or not SHA.fullmatch(sha):
             return self._refuse(400, "not a file")
 
+        body = _Body(self.rfile, size)
+
         def take() -> dict:
-            self.server.service.take(app, sha, size, self.rfile)
+            try:
+                self.server.service.take(app, sha, size, body)
+            except ConnectionError:
+                raise
+            except Exception:
+                body.skip()  # an answer before its end would be lost: the app is still sending
+                raise
             return {}
 
-        self._do(take, body_read=False)
+        self._do(take)
 
     def _pair(self, args: dict) -> None:
         nonce = args.get("nonce")
@@ -163,7 +189,7 @@ class _Handler(BaseHTTPRequestHandler):
             return None
         return args
 
-    def _do(self, work, body_read: bool = True) -> None:
+    def _do(self, work) -> None:
         try:
             out = work()
         except ConnectionError:
@@ -171,7 +197,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         except Exception as e:  # noqa: BLE001 - said to the app, which shows it
             self.server.log(f"{self.path.split('/')[1]}: {type(e).__name__}: {e}")
-            self._answer({"error": str(e) or type(e).__name__}, 409, close=not body_read)
+            self._answer({"error": str(e) or type(e).__name__}, 409)
             return
         self._answer(out)
 
@@ -214,24 +240,21 @@ def main(port: int = PORT) -> None:
     print(f"Pairing key: {pairing.shown(server.pairer.key)}")
     print("In the app on the other PC: Settings, The game on another PC. Close this window to stop.")
     _say_what_is_missing()
-    try:
-        announcer = discovery.Announcer(server.identity.id, pc_name(), paths.app_version(), port)
-    except Exception as e:  # noqa: BLE001 - a network without multicast: the address can be typed
-        announcer = None
-        print(f"Not announced on the network ({e}): type the address in the other app")
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    announcer, told = None, False
     try:
-        told = False
         while True:
-            time.sleep(REFRESH_S)
             try:
                 if announcer:
                     announcer.refresh()
+                else:
+                    announcer = discovery.Announcer(server.identity.id, pc_name(), paths.app_version(), port)
                 told = False
-            except Exception as e:  # noqa: BLE001 - the network is changing: tried again, and an install goes on
+            except Exception as e:  # noqa: BLE001 - no network yet, or it is changing: tried again, an install goes on
                 if not told:
-                    print(f"Not announced on the network for now ({type(e).__name__}: {e})")
+                    print(f"Not announced on the network for now ({e or type(e).__name__}): its address can be typed")
                 told = True
+            time.sleep(REFRESH_S)
     except KeyboardInterrupt:
         job = server.service.job
         if job and job.running:

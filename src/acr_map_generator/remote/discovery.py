@@ -52,6 +52,7 @@ class Announcer:
         if now != self._at:
             before, self._at = self._at, now
             try:
+                self._zc.update_interfaces()  # its sockets are those of the adapters it knows
                 self._zc.update_service(self._info())
             except BaseException:
                 self._at = before  # to announce again next time

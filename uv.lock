@@ -3,9 +3,9 @@ revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'linux'",
+    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform != 'linux'",
     "python_full_version < '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'linux'",
     "platform_python_implementation == 'PyPy' and sys_platform == 'linux'",
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform != 'linux'",
     "python_full_version < '3.15' and platform_python_implementation != 'PyPy' and sys_platform != 'linux'",
     "platform_python_implementation == 'PyPy' and sys_platform != 'linux'",
 ]
@@ -60,7 +60,7 @@ requires-dist = [
     { name = "scipy", specifier = ">=1.18.1" },
     { name = "send2trash", marker = "extra == 'gui'", specifier = ">=2.2.0" },
     { name = "tzdata", specifier = ">=2025.2" },
-    { name = "zeroconf", specifier = ">=0.140.0" },
+    { name = "zeroconf", specifier = ">=0.154.1" },
 ]
 provides-extras = ["gui"]
 

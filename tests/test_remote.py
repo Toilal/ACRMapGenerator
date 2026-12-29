@@ -343,6 +343,62 @@ def test_the_connection_lost_does_not_stop_the_install(there, project, server, g
     assert sum("answers again" in line for line in log) == 1
 
 
+def test_a_name_taken_there_is_known_before_anything_is_sent(there, project, game_pc, tmp_path, monkeypatch):
+    own = tmp_path / "own" / "x" / "t" / "stage_ir" / "full"
+    own.mkdir(parents=True)
+    (own / "stage.json").write_text("{}")
+    install.specs_dir(game_pc).mkdir(parents=True)
+    (install.specs_dir(game_pc) / f"{ACR.lower()}.json").write_text(json.dumps({"Id": ACR, "IrDir": str(own)}))
+    assert "PC with the game" in there.states(project)["stages"]["T"]["taken"]  # no copy there yet
+    monkeypatch.setattr(client.Link, "send", lambda *a: pytest.fail("sent"))
+    assert "taken by a project" in run(there.install_job(project, ["T"], print))["error"]
+    for bad in (["../x"], "x", [1]):
+        with pytest.raises(RuntimeError, match="not a list of names"):
+            there._link.call("taken", ids=bad)
+
+
+def test_the_game_open_there_is_known_before_anything_is_sent(there, project, monkeypatch):
+    monkeypatch.setattr(needs, "game_running", lambda: True)
+    monkeypatch.setattr(client.Link, "send", lambda *a: pytest.fail("sent"))
+    assert "the game is running" in run(there.install_job(project, ["T"], print))["error"]
+
+
+def test_no_answer_does_not_say_that_the_game_is_closed(there, project, monkeypatch):
+    monkeypatch.setattr(needs, "game_running", lambda: True)
+    there.states(project)
+    assert there.game_running() is True
+    call = client.Link.call
+
+    def cut(*args, **kw):
+        raise client.NoAnswer("the cable")
+
+    monkeypatch.setattr(client.Link, "call", cut)
+    assert there.game_running() is None
+    monkeypatch.setattr(client.Link, "call", call)
+    monkeypatch.setattr(remote_installer, "SILENT_S", 0.0)
+    there._silent = 0.0
+    assert there.game_running() is True  # asked again, without step 8 opened again
+
+
+def test_an_install_in_the_window_there_leaves_the_states(there, project, game_pc, tmp_path):
+    run(there.install_job(project, ["T"], lambda line: None))
+    (tmp_path / "projects" / "x" / "logo.png").write_bytes(b"new")
+    with WorkLock(game_pc):
+        out = there.states(project)
+    assert out["stages"]["T"]["state"] == "installed"
+
+
+def test_a_file_refused_says_why(there, tmp_path, monkeypatch):
+    import hashlib
+
+    big = tmp_path / "big.bin"
+    big.write_bytes(b"x" * 20_000_000)
+    monkeypatch.setattr(copies.Copies, "free", lambda self: 10)
+    with pytest.raises(RuntimeError, match="no room left"):
+        there._link.send(big, hashlib.sha256(big.read_bytes()).hexdigest(), 20_000_000, lambda n: None)
+    assert there._link.call("status") == {}  # and the connection is good for the next call
+
+
 def test_remote_mode_closed_during_an_install_is_said(there, project, server, game_pc):
     (game_pc / "hold").touch()
     job = there.install_job(project, ["T"], lambda line: None).start()
@@ -392,7 +448,7 @@ def test_the_pc_off_leaves_the_stages_shown(there, project, server):
     assert [(q["key"], q["ok"]) for q in out["requirements"]] == [("remote", False)]
     row = out["stages"]["T"]
     assert row["state"] == "unknown" and row["length_km"] == 5.0
-    assert there.game_running() is False
+    assert there.game_running() is None
 
 
 def test_two_versions_do_nothing_together(there, project, monkeypatch):
@@ -419,7 +475,7 @@ def test_the_version_to_update(monkeypatch, here, other, old):
 # --- whose stage it is ---
 
 
-def test_a_stage_of_the_gaming_pc_with_the_same_name_is_not_touched(there, project, game_pc, tmp_path):
+def test_a_stage_of_the_gaming_pc_with_the_same_name_is_not_touched(there, project, game_pc, tmp_path, monkeypatch):
     own = tmp_path / "own" / "x" / "t" / "stage_ir" / "full"
     own.mkdir(parents=True)
     (own / "stage.json").write_text("{}")
@@ -429,6 +485,7 @@ def test_a_stage_of_the_gaming_pc_with_the_same_name_is_not_touched(there, proje
     install.container(ACR, install.mods_dir(tmp_path / "game")).touch()
     install.state_path(game_pc).parent.mkdir(parents=True)
     install.state_path(game_pc).write_text(json.dumps({"ids": [ACR]}))
+    monkeypatch.setattr(there, "_ready", lambda wanted: None)  # refused there too, whatever the app looked at
     for job in (there.install_job(project, ["T"], print), there.uninstall_job(project, ["T"], print)):
         assert "taken by a project of the PC with the game" in run(job)["error"]
     row = there.states(project)["stages"]["T"]
@@ -644,13 +701,15 @@ def test_the_network_changing_does_not_stop_remote_mode(monkeypatch, capsys):
 
     class Announcer:
         def __init__(self, *a):
-            pass
+            turns.append(0)
+            if len(turns) == 1:
+                raise OSError("no adapter")
 
         def refresh(self):
             turns.append(1)
-            if len(turns) == 4:
+            if len(turns) == 5:
                 raise KeyboardInterrupt
-            if len(turns) < 3:
+            if len(turns) == 3:
                 raise OSError("no adapter")
 
         def close(self):
@@ -661,8 +720,8 @@ def test_the_network_changing_does_not_stop_remote_mode(monkeypatch, capsys):
     monkeypatch.setattr(server_mod, "REFRESH_S", 0)
     monkeypatch.setattr(server_mod, "Server", lambda port, ident: made)
     server_mod.main()
-    assert len(turns) == 4
-    assert capsys.readouterr().out.count("no adapter") == 1
+    assert len(turns) == 5
+    assert capsys.readouterr().out.count("no adapter") == 2
 
 
 def test_a_file_being_read_is_replaced_a_moment_later(monkeypatch):
@@ -686,6 +745,39 @@ def test_a_file_being_read_is_replaced_a_moment_later(monkeypatch):
     monkeypatch.setattr(Path, "read_text", unreadable)
     with pytest.raises(PermissionError):  # not "no app is paired"
         identity.paired()
+
+
+def test_the_adapters_are_looked_at_again_when_an_address_changes(monkeypatch):
+    import zeroconf
+
+    did = []
+
+    class Zeroconf:
+        def __init__(self, **k):
+            pass
+
+        def __getattr__(self, name):
+            return lambda *a: did.append(name)
+
+    monkeypatch.setattr(zeroconf, "Zeroconf", Zeroconf)
+    at = ["192.168.1.2"]
+    monkeypatch.setattr(discovery, "addresses", lambda: list(at))
+    a = discovery.Announcer("i" * 32, "PC", "1", 1)
+    a.refresh()
+    at[0] = "192.168.1.3"
+    a.refresh()
+    a.refresh()
+    assert did == ["register_service", "update_interfaces", "update_service"]
+
+
+def test_apps_paired_at_once_are_all_kept():
+    ids = [identity.Identity() for _ in range(2)]  # as two processes: nothing shared but the files
+    threads = [threading.Thread(target=ids[i % 2].pair, args=(f"{i}" * 32, f"PC {i}")) for i in range(8)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert len(identity.paired()) == 8
 
 
 def test_hashes_are_kept_while_others_are_made(tmp_path):

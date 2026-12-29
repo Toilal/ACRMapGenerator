@@ -4,6 +4,7 @@ out of its copies."""
 
 from __future__ import annotations
 
+import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ from ..install.installer import Installer, Project, located
 from ..install.jobs import InstallJob
 from . import copies, files, identity
 
+ACR_ID = re.compile(r"[A-Za-z0-9_]{1,200}")
 DESCRIPTION_MOST = 20_000  # characters of the menu's info box
 
 
@@ -117,6 +119,17 @@ class Service:
         machine = copies.machine_of(ir, work)
         return f"a project of {machine}" if machine else "a project of the PC with the game"
 
+    def taken(self, app: dict, args: dict) -> dict:
+        """Of these ACR ids, those in the game that are not this app's: whose each is."""
+        ids = args.get("ids")
+        if not isinstance(ids, list) or not all(isinstance(i, str) and ACR_ID.fullmatch(i) for i in ids):
+            raise ValueError("ids: not a list of names")
+        work = folders.work_dir()
+        if work is None:
+            return {}
+        folder = copies.root(work) / app["id"]
+        return {i: whose for i in ids if (whose := self._taken(i, folder))}
+
     def _own(self, project: Project, folder: Path) -> None:
         for _, sid in project.stages:
             whose = self._taken(project.acr_id(sid), folder)
@@ -215,6 +228,7 @@ CALLS = {
     "compare": Service.compare,
     "commit": Service.commit,
     "states": Service.states,
+    "taken": Service.taken,
     "install": Service.install,
     "uninstall": Service.uninstall,
     "uninstall_lost": Service.uninstall_lost,

@@ -16,7 +16,7 @@ from .. import menu_pictures
 from .. import native_terrain_texturing as ntt
 from ..core.files import console_text
 from ..job import Cancelled, Job
-from . import folders, kept, lock, needs, prebuilt, stage_spec, status
+from . import folders, kept, lock, needs, prebuilt, stage_spec, status, tied
 
 ANSI = re.compile(chr(27) + r"\[[0-9;?]*[A-Za-z]")  # PowerShell's colours in its output (ESC [ ... m)
 # PowerShell's error for a script stopped by `throw` (its ConciseView): "Exception: <script>:<line>", the line of code,
@@ -194,6 +194,8 @@ class InstallJob(Job):
             stdin=subprocess.DEVNULL,
             creationflags=needs.NO_WINDOW,
         )
+        if self.step != "install":  # let finish, as in cancel
+            tied.tie(proc)
         with self._lock:
             self._proc = proc
         self._output = []

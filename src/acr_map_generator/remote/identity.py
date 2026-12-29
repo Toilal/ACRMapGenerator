@@ -10,14 +10,12 @@ import os
 import secrets
 import socket
 import ssl
-import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
 
 from ..core import paths
-
-_changing = threading.Lock()  # paired.json, read then written
+from ..install.lock import FileLock
 
 
 def folder() -> Path:
@@ -116,7 +114,7 @@ class Identity:
         """Pair an app: its token, given once. The same app paired again has its copies back, and a new token."""
         token = secrets.token_urlsafe(32)
         app = sha256(client)[:12]
-        with _changing:
+        with _changing():
             apps = paired()
             apps[app] = {"name": name, "token": sha256(token)}
             write_private(self.store, json.dumps(apps, indent=1).encode())
@@ -131,13 +129,18 @@ class Identity:
         return None
 
 
+def _changing() -> FileLock:
+    """paired.json read, then written: by remote mode and by the app's window."""
+    return FileLock(folder() / "paired.lock", "the list of paired apps is in use: try again", wait=5)
+
+
 def paired() -> dict[str, dict]:
     """The apps paired with this PC, read each time: the app's window can take one away while remote mode runs."""
     return {k: v for k, v in read_json(folder() / "paired.json").items() if isinstance(v, dict)}
 
 
 def unpair(app: str) -> None:
-    with _changing:
+    with _changing():
         apps = paired()
         if apps.pop(app, None) is not None:
             write_private(folder() / "paired.json", json.dumps(apps, indent=1).encode())

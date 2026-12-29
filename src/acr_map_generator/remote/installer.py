@@ -19,6 +19,7 @@ from . import files
 from .client import CALL_S, LONG_S, Link, Machine, NoAnswer, NotPaired, differs
 
 POLL_S = 1.0
+SILENT_S = 10.0  # the game not asked about after no answer
 AGAIN_S = 3.0  # between two tries while the PC does not answer
 IR_CHANGED = "the Stage IR was built again"
 
@@ -31,6 +32,7 @@ class RemoteInstaller:
         self._hashes = files.Hashes(paths.cache_dir() / "remote" / "hashes.json")
         self._sending = threading.Lock()  # one transfer at a time: a commit makes the whole copy what it was given
         self._good = False  # it answered last time, and is of this version
+        self._silent = 0.0  # until when it is not asked whether the game runs
 
     @property
     def machine(self) -> Machine:
@@ -77,7 +79,9 @@ class RemoteInstaller:
         folder = _saved(project)
         held = self._link.call("held", project=project.id).get("stages") if folder else None
         if held is None:
-            return self._link.call("states", timeout=LONG_S), set()
+            theirs = self._link.call("states", timeout=LONG_S)
+            theirs["stages"] = {k: {"taken": v} for k, v in self._taken(project).items()}
+            return theirs, set()
         read = project.read()
         irs = {}
         for _, sid in project.stages:
@@ -92,6 +96,10 @@ class RemoteInstaller:
             try:
                 if not self._job_there():
                     self._send(folder, small, [], lambda sent, total: None)
+            except NotPaired:
+                raise
+            except RuntimeError:  # an install from its own window: its copy stays as it is for now
+                pass
             finally:
                 self._sending.release()
         theirs = self._link.call(
@@ -102,6 +110,13 @@ class RemoteInstaller:
             description=project.options(read)["description"],
         )
         return theirs, {f"{project.id}_{s}" for rel in old if (s := files.ir_of(rel))}
+
+    def _taken(self, project: Project | None) -> dict[str, str]:
+        """The stages (ids) whose name in the game is another project's there: whose."""
+        ids = {project.acr_id(k): sid for k, sid in project.stages} if project else {}
+        if not ids:
+            return {}
+        return {ids[a]: whose for a, whose in self._link.call("taken", ids=list(ids)).items() if a in ids}
 
     def _job_there(self) -> bool:
         s = self._link.call("status")
@@ -176,6 +191,7 @@ class RemoteInstaller:
         description = project.options(read)["description"]
 
         def begin(job: RemoteJob) -> dict:
+            self._ready(Project(project.location, [(k, project.stage_id(k)) for k in labels]))
             with self._sending:
                 digests = self._digests(folder, irs)
                 total = self._send(folder, digests, list(irs), job.sent)
@@ -189,6 +205,14 @@ class RemoteInstaller:
                 )
 
         return RemoteJob("install", self._link, log, begin, sends=True)
+
+    def _ready(self, wanted: Project) -> None:
+        """Raise what would stop the install there, before the files are sent."""
+        self._same_version()
+        for sid, whose in self._taken(wanted).items():
+            raise RuntimeError(f"{sid}: its name in the game is taken by {whose}: rename one of them")
+        if self._link.call("game_running").get("running"):
+            raise RuntimeError(f"the game is running on {self.machine.name}: close it first")
 
     def uninstall_job(self, project: Project, labels: list[str], log) -> RemoteJob:
         stages = [project.stage_id(k) for k in labels]
@@ -232,15 +256,15 @@ class RemoteInstaller:
         except (NoAnswer, RuntimeError):  # no copy of it there yet
             return {"path": "", "text": None}
 
-    def game_running(self) -> bool:
-        """Asked again and again: not of a PC that did not answer."""
-        if not self._good:
-            return False
+    def game_running(self) -> bool | None:
+        """None when not known. Asked again and again: after no answer, not for a moment."""
+        if not self._good or time.monotonic() < self._silent:
+            return None
         try:
             return bool(self._link.call("game_running").get("running"))
         except (NoAnswer, RuntimeError):
-            self._good = False
-            return False
+            self._silent = time.monotonic() + SILENT_S
+            return None
 
 
 class RemoteJob(Job):
