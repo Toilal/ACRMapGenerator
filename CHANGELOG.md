@@ -16,9 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   one, and kept in the work folder's `.keys`: keep a backup of it (Settings, **Back up the key…**), as only that key can
   update your packs. Never share `.keys` or the backup: whoever has the key can publish packs as you. Your email is in
   the pack only when you tick it. You choose whether ACRMG Hub gives the pack to everyone (as it is at first) or only to
-  those who support ACRMG with a donation: its stages are then encrypted in the file. A pack is for the use of
-  whoever gets it (the new licence **Personal use only**), unless you export it with `--pass-on`. One
-  for supporters gets your project's licence once you open it to everyone on ACRMG Hub; the export window names both. Nothing installs a pack yet: ACRMG Hub, the app for that, is to come
+  those who support ACRMG with a donation: its stages are then encrypted in the file. A pack for
+  everyone has your project's licence. One for supporters is for their own use (the new licence **Personal use only**)
+  until you open it to everyone on ACRMG Hub, then it has your project's too. The export window names them. Nothing installs a pack yet: ACRMG Hub, the app for that, is to come
   ([format](docs/acrmgpack.md)).
 
 - **Log in to ACRMG Hub** (#243): Settings, **ACRMG Hub account**. The login is on the hub's own page in your browser, so

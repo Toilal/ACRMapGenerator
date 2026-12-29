@@ -1725,9 +1725,7 @@ class Api(AppApi):
         return {**stage_pack.plan(self._project_folder()), "job": self.pack_status()}
 
     @_safe
-    def pack_export(
-        self, stage_ids: list, email: bool = False, access: str = "free", pass_on: bool = False
-    ) -> dict | None:
+    def pack_export(self, stage_ids: list, email: bool = False, access: str = "free") -> dict | None:
         """Write the pack with these stages into a folder the user chooses (in the background; see pack_status). None:
         no folder chosen."""
         import webview
@@ -1748,9 +1746,7 @@ class Api(AppApi):
         s = paths.load_settings()
         s["pack_folder"] = str(folder)
         paths.save_settings(s)
-        self._pack = PackJob(
-            project, list(stage_ids), folder, bool(email), str(access), bool(pass_on), log=self._log()
-        ).start()
+        self._pack = PackJob(project, list(stage_ids), folder, bool(email), str(access), log=self._log()).start()
         return self._pack.snapshot()
 
     def pack_status(self) -> dict | None:

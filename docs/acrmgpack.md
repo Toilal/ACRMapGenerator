@@ -126,7 +126,7 @@ UTF-8 JSON, 8 MB at most. An example, shortened:
 | `revision` | the pack's revision ([below](#ids-and-revisions)) |
 | `location` | the location in the game's menu: its `uid`, `id`, `name`, `country` (ISO 3166-1 alpha-2), optional `description`, optional `access`, and `settings` |
 | `authors` | who made it, at least one: `name`, `url` when the project has one, and `email` only when the author ticks it at the export. A list, so that whoever changes the stages later can be added |
-| `licence` | what whoever gets the pack may do with it: [Personal use only](licensing.md#personal-use-only), or the stage design's licence when the author lets others pass the pack on. A pack is not written without one |
+| `licence` | what whoever gets the pack may do with it: the stage design's licence, or [Personal use only](licensing.md#personal-use-only) in a pack for `supporter`. A pack is not written without one |
 | `licence_open` | only in a pack for `supporter`: the stage design's licence, which the pack has once its author opens the location to everyone on ACRMG Hub. As `licence`. Left out when that is Personal use only too |
 | `terms` | the terms of use |
 | `stages` | the stages, in the project's order, at least one |

@@ -65,12 +65,13 @@ pack.draw = function () {
   $("pk-access").disabled = running;
   $("pk-access").hidden = !p.supporter;
   const free = !p.supporter || pack.access() === "free";
-  const own = "Personal use only"; // core/stage.py PERSONAL: a pack's own, but for one that may be passed on
+  const own = "Personal use only"; // a pack's while it is for supporters only (core/stage.py PERSONAL)
+  const licence = (name) => (LICENCE_KEYS[name] ? `${name} (${t(`route.licence.${LICENCE_KEYS[name]}.short`)})` : name);
   $("pk-sealed").hidden = free;
   $("pk-licence").hidden = !p.licence;
   $("pk-licence").textContent = t(free || p.licence === own ? "pack.licence" : "pack.licence.supporter", {
-    licence: free && !p.pass_on ? own : p.licence,
-    now: own,
+    licence: licence(p.licence),
+    now: licence(own),
   });
   $("pk-progress").hidden = !running;
   if (running) {
@@ -109,7 +110,7 @@ pack.export = async function () {
   if (!(await authorKey.ready())) return;
   let j;
   try {
-    j = await api("pack_export", pack.chosen(), $("pk-email").checked && !!pack.plan.email, pack.access(), pack.plan.pass_on);
+    j = await api("pack_export", pack.chosen(), $("pk-email").checked && !!pack.plan.email, pack.access());
   } catch (e) {
     return pack.fail(e);
   }

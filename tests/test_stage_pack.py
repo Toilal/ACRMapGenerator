@@ -166,22 +166,27 @@ def test_whom_it_is_for_is_kept_for_the_next_export(project, tmp_path, site):
         place(access="other")
 
 
-def test_a_pack_is_for_ones_own_use_unless_its_author_says_otherwise(project, tmp_path, site):
-    def licence(**kw):
-        files = _open(stage_pack.export(project, ["x_t"], tmp_path, **kw))
-        name = json.loads(files["pack.json"])["licence"]["name"]
-        assert name.encode() in files["stages/t/CREDITS.md"]
-        return name
+def test_a_pack_for_everyone_has_the_projects_licence(project, tmp_path):
+    for name in stage_mod.LICENCES:
+        stage_mod.set_project_licence(project, name)
+        files = _open(stage_pack.export(project, ["x_t"], tmp_path))
+        head, text = json.loads(files["pack.json"]), files["stages/t/CREDITS.md"].decode()
+        assert head["licence"] == {"name": name, "url": stage_mod.LICENCES[name]} and "licence_open" not in head
+        assert f"Licence: {name}" in text and "open to everyone" not in text
+        assert ("Do not share the game files" in text) or name == PERSONAL  # that one says it in its own words
 
-    design = stage_mod.read_project_meta(project)["licence"]
-    assert design != PERSONAL and licence() == PERSONAL
-    assert licence(pass_on=True) == design and stage_pack.plan(project)["pass_on"] is True
-    assert licence(pass_on=True, access="supporter") == PERSONAL and stage_pack.plan(project)["pass_on"] is False
+
+def test_the_record_of_an_export_that_could_be_passed_on_is_still_read(project, tmp_path):
+    stage_pack.export(project, ["x_t"], tmp_path)
+    f = share.location_share(project)
+    f.write_text(json.dumps({**json.loads(f.read_text("utf-8")), "pass_on": True}), "utf-8")
+    assert stage_pack.plan(project)["revision"] == 1 == stage_pack.export(project, ["x_t"], tmp_path)["revision"]
+    assert "pass_on" not in f.read_text("utf-8")
 
 
 def test_a_pack_for_supporters_names_the_licence_it_has_once_it_is_for_everyone(project, tmp_path, site):
-    def export(access="supporter", **kw):
-        r = stage_pack.export(project, ["x_t"], tmp_path, access=access, **kw)
+    def export():
+        r = stage_pack.export(project, ["x_t"], tmp_path, access="supporter")
         files = _open(r)
         d = json.loads(files["pack.json"])
         return r["revision"], d["licence"]["name"], d.get("licence_open"), files["stages/t/CREDITS.md"].decode()
@@ -194,9 +199,6 @@ def test_a_pack_for_supporters_names_the_licence_it_has_once_it_is_for_everyone(
     stage_mod.set_project_licence(project, "CC BY 4.0")  # a change of that licence alone is a new revision
     n, now, later, _ = export()
     assert (n, now, later["name"]) == (2, PERSONAL, "CC BY 4.0")
-    for kw in ({}, {"pass_on": True}):  # one for everyone has one licence
-        _, _, later, text = export("free", **kw)
-        assert later is None and "open to everyone" not in text
     stage_mod.set_project_licence(project, PERSONAL)
     _, now, later, text = export()
     assert (now, later) == (PERSONAL, None) and "open to everyone" not in text
