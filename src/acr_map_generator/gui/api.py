@@ -155,8 +155,10 @@ class Api:
     def __init__(self, initial_file: str | None = None):
         self._window = None  # set by app.py; underscore: not exposed to the page
         self._session: Session | None = None
+        self._first_drawer = None  # the roads for a stage drawn before there is a project: _drawer()
         self._initial = initial_file
         self._job = None  # the running or last BuildJob
+        self._drawing = ""  # the stage whose line is being drawn on the page, "" for none (drawing_line)
         self._may_close = False  # the page answered the close question: the window closes without asking again
         self._ask_natively = False  # the page did not answer it: the next close asks with the system's box
         self._install = None  # the running or last install.InstallJob (8 · Install)
@@ -288,11 +290,16 @@ class Api:
         return info
 
     @_safe
-    def new_project(self, name: str, country: str) -> dict:
-        """A new, empty project in the projects folder, opened: stages are then drawn with New stage."""
+    def new_project(self, name: str, country: str, drawn: bool = False) -> dict:
+        """A new, empty project in the projects folder, opened: stages are then drawn with New stage. `drawn`: made for
+        a stage drawn already, whose roads it takes over (add_stage then adds it)."""
         from ..core.stage import new_project
 
-        return self.open_file(str(new_project(name, country)))
+        info = self.open_file(str(new_project(name, country)))
+        if drawn and self._first_drawer is not None and self._session is not None:
+            self._session.take_drawer(self._first_drawer)
+        self._first_drawer = None
+        return info
 
     def welcome(self) -> dict | None:
         """The welcome card, once after the app is installed or updated: {version}; None once its version's card was
@@ -835,15 +842,46 @@ class Api:
 
     # --- drawing a new stage ---
 
+    def _drawer(self):
+        """The open project's drawer; with none open (the first stage is drawn before its project is made), one whose
+        roads go to the app's cache."""
+        if self._session is not None:
+            return self._session.drawer()
+        if self._first_drawer is None:
+            from ..process.draw import Drawer
+
+            self._first_drawer = Drawer("first_draw", log=lambda *a: None)
+        return self._first_drawer
+
     @_safe
     def draw_snap(self, lonlat: list) -> dict:
         """The first point of a new line, on the nearest road when there is one."""
-        return self._session.drawer().snap(lonlat)
+        return self._drawer().snap(lonlat)
+
+    @_safe
+    def drawing_line(self, name: str) -> dict:
+        """The page says which stage's line is being drawn, "" once it is in its project or given up: closing asks about
+        it (app.closing_need)."""
+        self._drawing = name
+        return {}
+
+    @_safe
+    def draw_country(self, lonlat: list) -> dict:
+        """The country a drawn line is in, for the project made of it: {country}, "" where it is not known."""
+        import requests
+
+        from . import places
+
+        lon, lat = lonlat
+        try:
+            return {"country": places.country(lat, lon)}
+        except (requests.RequestException, ValueError):
+            return {"country": ""}
 
     @_safe
     def draw_leg(self, a: list, b: list, follow_roads: bool = True) -> dict:
         """The way from a to b ([lon, lat]) along the roads, or straight."""
-        return self._session.drawer().leg(a, b, follow_roads)
+        return self._drawer().leg(a, b, follow_roads)
 
     @_safe
     def draw_roads(self, key: str) -> dict:
@@ -857,7 +895,7 @@ class Api:
     ) -> dict:
         """The legs through a point of a line that was moved, put in or taken out and those beside it, which stay; `ways`:
         those legs as they were (their detours stay)."""
-        return self._session.drawer().through(points, moved, follow_roads, ways)
+        return self._drawer().through(points, moved, follow_roads, ways)
 
     @_safe
     def add_stage(self, name: str, coords: list, place: str = "") -> dict:

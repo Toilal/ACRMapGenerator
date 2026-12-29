@@ -117,6 +117,9 @@ The four, in plain words: [glossary.md](glossary.md#what-acrmg-makes).
 
 ## In the app
 
+- **The first stage, with no project open**: **Draw a stage** in the panel on the left (or N), then click along the road; the
+  line follows the OSM roads. Done asks the project's name (its country is filled in from the line), makes the project
+  and puts the stage into it, as SS1. The steps after Route can be opened once there is a stage.
 - **New project**: a name and a country (typed by its name, picked from a list with the flags and ISO codes).
   Empty: the stages are then drawn on the
   map (**+ New stage** under the tree, a right-click on the location, or N). From a route file (KML, KMZ, GPX, GeoJSON) made

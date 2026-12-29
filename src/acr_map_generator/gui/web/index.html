@@ -74,6 +74,27 @@
 <div id="file-warnings" hidden></div>
 <main>
   <aside id="aside">
+    <section id="start-none" hidden>
+      <div id="start-choose">
+        <h2 data-i18n="map.start.none.title">Make your first stage</h2>
+        <p class="muted" data-i18n="map.start.none.help">Find the road on the map, then draw the stage along it. The project it goes into is named afterwards.</p>
+        <p id="start-zoom" class="start-zoom" data-i18n="map.start.zoom" hidden>Go to the place first: type its name in the box on the map, or zoom in until the roads show.</p>
+        <div class="actions">
+          <button id="start-first" type="button" class="primary" data-i18n="map.start.draw">Draw a stage</button>
+          <button id="start-file" type="button" title="A route file (KML, KMZ, GPX or GeoJSON): its lines become the stages. The file itself is left as it is: the project keeps its own copy" data-i18n-title="map.np.file.title" data-i18n="map.np.file">From a route file…</button>
+          <button id="start-open" type="button" data-i18n="map.start.open">Open a project</button>
+        </div>
+      </div>
+      <div id="start-drawing" hidden>
+        <h2 data-i18n="map.start.drawing.title">Drawing your first stage</h2>
+        <p id="start-length" class="start-length"></p>
+        <p class="muted" data-i18n="map.start.drawing.help">Click along the road, from the start to the finish: the line follows the roads. Drag a point to move it. Done names the project and keeps the stage.</p>
+        <div class="actions">
+          <button id="start-done" type="button" class="primary" data-i18n="map.start.done">Done</button>
+          <button id="start-cancel" type="button" data-i18n="map.cancel">Cancel</button>
+        </div>
+      </div>
+    </section>
     <section id="tree-box" hidden>
       <h3 data-i18n="map.tree.heading">Stages</h3>
       <div class="row colour-row">
@@ -371,13 +392,6 @@
   <div id="map-wrap">
     <div id="map"></div>
     <div id="download-notice" hidden></div>
-    <div id="start-none" hidden>
-      <div class="start-card">
-        <h2 data-i18n="map.start.none.title">Make your first stage</h2>
-        <p class="muted" data-i18n="map.start.none.help">A project is one location and its stages.</p>
-        <div class="actions"><button id="start-new" type="button" class="primary" data-i18n="map.start.new">New project</button><button id="start-open" type="button" data-i18n="map.start.open">Open a project</button></div>
-      </div>
-    </div>
     <div id="start-empty" class="start-card" hidden>
       <h2 id="start-empty-title"></h2>
       <p class="muted" data-i18n="map.start.empty.help">Move the map to where the stage goes, then:</p>
@@ -578,7 +592,7 @@
     <h2 id="np-title">New project</h2>
     <p id="np-from" class="small" hidden></p>
     <p class="muted small" data-i18n="map.np.help">One project is one location: the menu entry its stages are listed under. It is made in the projects folder (Settings).</p>
-    <p class="small"><button type="button" id="np-file" title="A route file (KML, KMZ, GPX or GeoJSON): its lines become the stages. The file itself is left as it is: the project keeps its own copy" data-i18n-title="map.np.file.title" data-i18n="map.np.file">From a route file…</button> <span class="muted" data-i18n="map.np.orEmpty">or an empty one, to draw its stages</span></p>
+    <p id="np-source" class="small"><button type="button" id="np-file" title="A route file (KML, KMZ, GPX or GeoJSON): its lines become the stages. The file itself is left as it is: the project keeps its own copy" data-i18n-title="map.np.file.title" data-i18n="map.np.file">From a route file…</button> <span class="muted" data-i18n="map.np.orEmpty">or an empty one, to draw its stages</span></p>
     <label><span data-i18n="map.np.name">Name</span> <input id="np-name" required placeholder="e.g. Ardèche" data-i18n-placeholder="map.np.name.placeholder" autocomplete="off"></label>
     <label><span data-i18n="map.np.country">Country</span> <span class="country-pick"><input id="np-country-q" autocomplete="off" spellcheck="false" placeholder="Type its name or code" title="Type the country's name (or its ISO code, e.g. FR) and pick it from the list" data-i18n-placeholder="map.np.country.placeholder" data-i18n-title="map.np.country.title"><span id="np-country-tag" class="country-tag"></span><ul id="np-country-list" class="pick-list" hidden></ul></span></label>
     <input type="hidden" id="np-country" value="FR">
