@@ -739,7 +739,7 @@ for (const [id, choice] of Object.entries(FIELD_CARDS)) {
 }
 
 // --- Props' split buttons (view.js PROP_SETS): the button places the kind used last (kept from session to session),
-// ▾ opens the set's picker, by the mouse over it: its kinds (the recent ones at their right), each with its picture on
+// ▾ opens the set's picker, by the mouse over it: its kinds (the recent ones at their left, nearest the button), each with its picture on
 // the mouse over. It closes as the mouse leaves; a click on ▾ keeps it open ---
 const PROP_LAST = "acrmg.props.last.";
 const PROP_RECENT = "acrmg.props.recent.";
@@ -869,7 +869,7 @@ terrain.openPicker = function (set, at) {
   fill();
   if (recent.length && set.kinds.length >= PROP_SEARCH_FROM) {
     const last = put(el("div", { className: "prop-list" }), recent.map(item));
-    parts.push(el("div", { className: "prop-cols" }, el("div", {}, sub("terrain.picker.all"), list), el("div", {}, sub("terrain.picker.recent"), last)));
+    parts.push(el("div", { className: "prop-cols" }, el("div", {}, sub("terrain.picker.recent"), last), el("div", {}, sub("terrain.picker.all"), list)));
   } else parts.push(list);
   p.replaceChildren(...parts);
   p.hidden = false;

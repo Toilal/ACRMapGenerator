@@ -246,7 +246,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .prop-picker[hidden] { display: none; }
 .prop-head { width: 0; min-width: 100%; display: flex; flex-direction: column; gap: 2px; } /* as wide as the lists */
 .prop-sub { font: 600 9px/1 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #999); }
-/* one column up to PROP_ROWS kinds (terrain.js), the rest in the next; the recent ones at their right */
+/* one column up to PROP_ROWS kinds (terrain.js), the rest in the next; the recent ones at their left */
 .prop-cols { display: flex; align-items: flex-start; gap: 6px; }
 .prop-cols > div { display: flex; flex-direction: column; gap: 6px; }
 .prop-list { display: grid; grid-auto-flow: column; grid-auto-columns: 214px; gap: 2px; }
