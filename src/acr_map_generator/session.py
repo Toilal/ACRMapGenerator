@@ -1580,7 +1580,7 @@ class Session:
     def set_scenery(self, key: str, change: dict) -> dict:
         """Set some of a stage's [scenery] choices (enabled, trees, buildings, ground_cover, max_distance_m,
         clearance_m, palette, cover_band_m, grass_density, fill_green_fields, fill_ripe_fields,
-        fields_to_road),
+        fields_to_road, fields_smaller_by_road),
         checked as the build checks them (e.g. a clearance under 0.30 m is refused). A stage with a stage file gets
         them in its Terrain draft (the stage file on Save); one without keeps them until write(). The stage's scenery() after."""
         st = self.stage(key)

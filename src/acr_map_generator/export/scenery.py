@@ -1283,6 +1283,14 @@ def _off_buildings(p: np.ndarray, blds: list[dict], room: np.ndarray) -> np.ndar
     return out
 
 
+def _away(edge: EdgeDistance, p: np.ndarray, by: np.ndarray) -> np.ndarray:
+    """The plan points, each moved by m (none under 0) straight away from the road."""
+    e = 0.05
+    out = np.column_stack([edge(p + step) - edge(p - step) for step in ((e, 0.0), (0.0, e))])
+    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+    return p + out * np.maximum(by, 0.0)[:, None]
+
+
 def fields_filled(stage: Stage) -> list[str]:
     """The kinds of FIELDS turned on."""
     cfg = stage.config.scenery
@@ -1343,9 +1351,15 @@ def place_fields(
             p, d, need, at, side = p[ok], d[ok], need[ok], at[ok], side[ok]
             lo, hi = FIELD_SCALE if mesh == patch else COVER_SCALE.get(mesh, GRASS_SCALE)
             s = lo + _unit(p[:, 0], p[:, 1], salt + 2) * (hi - lo)
-            if mesh == single and cfg.fields_to_road:  # smaller the nearer the road, to clear it whichever way turned
-                fit = (d - need) / np.hypot(m.hx, m.hy)
-                s = np.where(d < EDGE_M, np.clip(fit, MIN_FIT * lo, s), s)
+            if mesh == single and cfg.fields_to_road:  # to clear the road whichever way turned:
+                size = np.hypot(m.hx, m.hy)
+                if cfg.fields_smaller_by_road:  # smaller the nearer it
+                    s = np.where(d < EDGE_M, np.clip((d - need) / size, MIN_FIT * lo, s), s)
+                else:  # their own size, moved away from it
+                    p = _away(edge, p, np.where(d < EDGE_M, need + size * s - d, 0.0))
+                    d, at, side = edge(p, with_along=True, with_side=True)
+                    ok = np.isin(classes(p), names)
+                    p, d, need, at, side, s = p[ok], d[ok], need[ok], at[ok], side[ok], s[ok]
             yaw = _unit(p[:, 0], p[:, 1], salt + 3) * 2 * np.pi
             z = height(p[:, 0], p[:, 1])
             ok = np.isfinite(z)

@@ -803,9 +803,15 @@ def test_far_trees_and_ground_cover_never_share_a_decor_template():
     assert not trees & cover
 
 
-def _fields(classes, height=lambda x, y: np.zeros(np.shape(x)), room=10**6, to_road=False, **kw):
+def _fields(classes, height=lambda x, y: np.zeros(np.shape(x)), room=10**6, to_road=False, smaller=True, **kw):
     cl, hw = _road()
-    st = _stage(max_distance_m=60, fill_green_fields=True, fill_ripe_fields=True, fields_to_road=to_road)
+    st = _stage(
+        max_distance_m=60,
+        fill_green_fields=True,
+        fill_ripe_fields=True,
+        fields_to_road=to_road,
+        fields_smaller_by_road=smaller,
+    )
     edge = ex.EdgeDistance(cl, hw)
     out = ex.place_fields(st, classes, edge, (0.0, 400.0), height, room, **kw)
     return out, np.array([(g["x"], g["y"]) for g in out["grass"]]).reshape(-1, 2), edge
@@ -862,6 +868,27 @@ def test_fields_up_to_the_road():
         at = np.vstack([b for b, g in zip(boxes, gap) if g < ex.EDGE_M])
         assert (cKDTree(at).query(q)[0] < 1.5).mean() > 0.9
     assert (edge(p0) > ex.EDGE_M).all()
+
+
+def test_fields_as_tall_beside_the_road_as_in_the_field():
+    small, tall = (_fields(_halves, to_road=True, smaller=v)[0]["grass"] for v in (True, False))
+    edge = ex.EdgeDistance(*_road())
+
+    def beside(grass, mesh):  # (scale, its box's distance to the road) of the clumps in the verge
+        c, out = ex.GROUND_COVER[mesh], []
+        for g in grass:
+            at = np.array([g["x"], g["y"]])
+            if g["mesh"] == mesh and edge(at[None])[0] < ex.EDGE_M:
+                out.append(
+                    (g["scale"], edge(ex._box_ring(at, c.hx * g["scale"], c.hy * g["scale"], g["yaw"], 0.25)).min())
+                )
+        return np.array(out)
+
+    for mesh in ("GrassTall_01", "Drygrass04"):
+        lo = ex.COVER_SCALE.get(mesh, ex.GRASS_SCALE)[0]
+        a, b = beside(small, mesh), beside(tall, mesh)
+        assert a[:, 0].min() < lo <= b[:, 0].min() + 1e-4 and np.median(a[:, 0]) < np.median(b[:, 0])
+        assert min(a[:, 1].min(), b[:, 1].min()) >= ex.SCENERY_CLEARANCE_M and len(b) > 0.5 * len(a)
 
 
 def test_a_field_on_uneven_ground_gets_single_clumps_and_a_slope_patches():

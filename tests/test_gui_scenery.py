@@ -32,6 +32,7 @@ def test_scenery_choices_before_and_after_the_stage_file(tmp_path, monkeypatch):
         "fill_green_fields": True,
         "fill_ripe_fields": True,
         "fields_to_road": False,
+        "fields_smaller_by_road": True,
     }
     assert sc["distances"] == list(SCENERY_DISTANCES) and sc["clearance_min"] == SCENERY_CLEARANCE_M
     assert sc["file"] is False
@@ -63,6 +64,7 @@ def test_scenery_choices_before_and_after_the_stage_file(tmp_path, monkeypatch):
         "fill_green_fields": True,
         "fill_ripe_fields": True,
         "fields_to_road": False,
+        "fields_smaller_by_road": True,
     }
     assert set(sc["support"]) >= {"ok", "trees", "buildings", "pointcloud", "pointcloud_title", "notes"}
     with pytest.raises(StageError, match="clearance"):
