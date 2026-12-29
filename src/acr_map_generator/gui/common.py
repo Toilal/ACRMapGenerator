@@ -194,8 +194,14 @@ class AppApi:
         from .. import install
 
         work, game = install.work_dir(), install.game_dir()
-        # in the current one: from the folder above, Select Folder at once would choose that (#338)
-        start = work if work and work.is_dir() else Path(Path(game).resolve().anchor) if game else Path.home()
+        # in the current one, made if need be: from a folder above, Select Folder at once would choose that (#338)
+        start = Path(Path(game).resolve().anchor) if game else Path.home()
+        if work:
+            try:
+                work.mkdir(parents=True, exist_ok=True)
+                start = work
+            except OSError:  # its drive is not there
+                pass
         chosen = self._window.create_file_dialog(webview.FileDialog.FOLDER, directory=str(start))
         if not chosen:
             return None
@@ -217,6 +223,8 @@ class AppApi:
             problem = install.work_problem(work, install.game_dir())
             if problem:
                 raise ValueError(problem)
+            if work == Path(work.anchor):
+                raise ValueError(f"{work} is a whole drive: choose a folder on it, or make one")
             install.bring_along(install.work_dir(), work, install.game_dir())  # first: a failure changes nothing
             s["builder_work"] = str(work)
         else:

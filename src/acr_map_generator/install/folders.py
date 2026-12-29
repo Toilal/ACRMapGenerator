@@ -34,11 +34,16 @@ def default_work_dir() -> Path:
 
 def work_dir() -> Path | None:
     """The builder's work folder: the one chosen in Settings, else ACRXS_WORK, else the default when it is on the
-    game's drive, as the builder needs. None when it is not, or while the game is not found: the user chooses one."""
+    game's drive, as the builder needs. None when it is not, or while the game is not found: the user chooses one. A
+    default that the builder has worked in stays, wherever the game is now: what it installed is still told, and
+    work_problem says what is wrong."""
     chosen = paths.load_settings().get("builder_work") or os.environ.get("ACRXS_WORK")
     if chosen:
         return Path(chosen)
-    game, default = game_dir(), default_work_dir()
+    default = default_work_dir()
+    if (default / "acr").is_dir():
+        return default
+    game = game_dir()
     return default if game is not None and same_drive(default, game) else None
 
 

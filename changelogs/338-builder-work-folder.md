@@ -2,8 +2,9 @@
 
 - **The builder work folder has a default** (#338): `builder` in the app's data folder
   (`%LOCALAPPDATA%\ACRMapGenerator` on Windows, `~/.local/share/ACRMapGenerator` on Linux), when that is on the game's
-  drive. With the game on another drive, it is still yours to choose. A folder chosen before stays. Change… opens in the
-  current folder, no longer in the one above it.
+  drive. With the game on another drive, it is still yours to choose. A folder chosen before stays, and so does the
+  default once used, when the game moves to another drive. Change… opens in the current folder, no longer in the one
+  above it, and a whole drive is refused.
 
 ### Fixed
 
