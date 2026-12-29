@@ -217,7 +217,7 @@ const Tools = L.Control.extend({
     for (const [id, caption, side] of [["tools-props-side", "map.tools.propsSide", true], ["tools-props", "map.tools.propsFree", false]]) {
       group(id, caption);
       for (const set of PROP_SETS.filter((s) => s.kinds.length && !!s.side === side)) {
-        const b = mk(`tool-set-${set.id}`, set.kinds[0], "", "", (e) => (e.target.closest(".caret") ? terrain.openPicker(set, b) : terrain.startAdd(b.dataset.add)));
+        const b = mk(`tool-set-${set.id}`, set.kinds[0], "", "", (e) => (e.target.closest(".caret") ? terrain.clickPicker(set, b) : terrain.startAdd(b.dataset.add)));
         b.dataset.set = set.id;
         b.classList.add("split");
       }
@@ -318,7 +318,8 @@ function updateModeBanner() {
 }
 let peek = null; // [layer, the group or map it was taken from] hidden while Space is held
 // keys go where the mouse is: over the map (or the 3D view over it), what was clicked before (a field, a list, a
-// button) lets go of the focus, so the map's keys work; elsewhere a field keeps its keys (typing a name)
+// button) lets go of the focus, so the map's keys work; elsewhere, and in the picker over the map (its search), a
+// field keeps its keys (typing a name)
 let overMap = false;
 $("map-wrap").addEventListener("mouseenter", () => (overMap = true));
 $("map-wrap").addEventListener("mouseleave", () => (overMap = false));
@@ -326,7 +327,7 @@ document.addEventListener(
   "keydown",
   () => {
     const f = document.activeElement;
-    if (overMap && f && f !== document.body && !$("map-wrap").contains(f) && !f.closest("dialog")) f.blur();
+    if (overMap && f && f !== document.body && !$("map-wrap").contains(f) && !f.closest("dialog, .prop-picker")) f.blur();
   },
   true // before every other key handler
 );
