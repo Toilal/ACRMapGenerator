@@ -233,6 +233,8 @@ def built_view(stage_id: str, start_lonlat: tuple[float, float] | None = None) -
                 "lon": np.round(lon, 7).tolist(),
                 "lat": np.round(lat, 7).tolist(),
                 "m": np.round(s, 1).tolist(),
+                # S, where the page counts its distances from (along.js)
+                "start_m": start["at"]["m"] if start else 0.0,
                 "z": np.round(cl[:, 2], 1).tolist(),
                 "width": np.round(2 * hw, 2).tolist(),
                 "grade": np.round(grade, 4).tolist(),
@@ -426,6 +428,7 @@ def ir_view(stage_id: str, variant: str | None = None, drive: str | None = None)
                 }
                 for s in j.get("surface_segments", [])
             ],
+            "start_m": start_d,  # steep and structures are along the gates: from the first one
             "steep": steep,
             "structures": [
                 {**s, "coords": along(s["from_m"], s["to_m"])}

@@ -284,7 +284,7 @@ function renderResult(v) {
     row(t("build.result.offOsm"), t("build.result.offOsm.value", { mean: s.offset_mean_abs_m, p95: s.offset_p95_abs_m })),
   ];
   if (v.structures.length) {
-    rows.push(row(t("build.result.bridges"), v.structures.map((x) => `${(x.from_m / 1000).toFixed(2)}–${(x.to_m / 1000).toFixed(2)} km`).join(", ")));
+    rows.push(row(t("build.result.bridges"), v.structures.map((x) => `${along.ends(v.line, x.from_m, x.to_m, along.num).join("–")} km`).join(", ")));
   }
   if (v.timing && v.timing.error) rows.push(el("div", { className: "error", textContent: v.timing.error }));
   $("build-result").replaceChildren(...rows);
@@ -333,6 +333,7 @@ function renderStart(v) {
   }
   if (buildDrive()) return box.replaceChildren(...variantStart(s.rules));
   const r = s.rules;
+  const at = (m) => along.text(v.line, m);
   const ok = s.check.straight && s.check.level && s.check.wide;
   const kids = [
     el("div", { className: "muted" }, t("build.start.rule", { km: r.search_m / 1000, plain: r.plain_m, width: r.min_width_m })),
@@ -345,7 +346,7 @@ function renderStart(v) {
   };
   if (s.off_road) kids.push(el("div", { className: "error", textContent: t("build.start.offRoad", { why: s.off_road }) }));
   if (s.pending) kids.push(el("div", { className: "notice", textContent: t("build.start.pending") }));
-  kids.push(where(req, t(s.requested_given ? "build.start.placemarkAt" : "build.start.noPlacemark", { at: km(req.m / 1000) })));
+  kids.push(where(req, t(s.requested_given ? "build.start.placemarkAt" : "build.start.noPlacemark", { at: at(req.m) })));
   kids.push(el("ul", { className: "checks" }, ...checkText(s.check, r)));
   // the start the build uses narrower than the rule: the game may not start the stage (#90; Wales' stages average 4.5 m)
   const used = s.at_check || s.check;
@@ -353,7 +354,7 @@ function renderStart(v) {
     kids.push(el("div", { className: "error", textContent: t("build.start.narrow", { width: used.width_m.toFixed(2), min: r.min_width_m }) }));
   }
   if (s.moved_m > 0) {
-    kids.push(where(s.at, t("build.start.moved", { at: km(s.at.m / 1000), moved: fmtM(s.moved_m) })));
+    kids.push(where(s.at, t("build.start.moved", { at: at(s.at.m), moved: fmtM(s.moved_m) })));
     kids.push(startHere(s.at, t("build.start.putHere")));
   } else if (ok) {
     kids.push(el("div", { className: "ok", textContent: t("build.start.ok") }));
@@ -363,7 +364,7 @@ function renderStart(v) {
   const alt = s.plain_alternative;
   if (alt && !ok && alt.m !== s.at.m) {
     const fits = alt.check.straight && alt.check.level && alt.check.wide;
-    kids.push(where(alt, t(fits ? "build.start.firstWide" : "build.start.firstPlain", { at: km(alt.m / 1000), width: alt.check.width_m.toFixed(1) })));
+    kids.push(where(alt, t(fits ? "build.start.firstWide" : "build.start.firstPlain", { at: at(alt.m), width: alt.check.width_m.toFixed(1) })));
     kids.push(startHere(alt, t("build.start.putThere")));
   }
   box.replaceChildren(...kids);
@@ -392,6 +393,7 @@ function startHere(p, text) {
   return el("div", {}, b);
 }
 async function moveStart(o, p) {
+  const at = along.text(build.view.line, p.m); // as the graph has it now: read again below, S is there
   const before = o.marks.map((m) => ({ name: m.name, lat: m.lat, lon: m.lon }));
   const ms = before.map((m) => ({ ...m }));
   const i = o.marks.findIndex((m) => m.timing === "start");
@@ -408,7 +410,7 @@ async function moveStart(o, p) {
     state.preview = null;
     await refreshStates();
     if (state.stage === o) await loadBuilt(o, false); // judged again from the new place at once
-    setStatus(t("build.start.movedStatus", { stage: shown(o), at: km(p.m / 1000) }));
+    setStatus(t("build.start.movedStatus", { stage: shown(o), at }));
   } catch (e) {
     reportError(e.message);
   }
@@ -442,6 +444,7 @@ function drawRouteMarks(o, surfacesOnly, line = null) {
 // a surface tag moved to p (or removed: p null). A tag that is also start / finish... keeps that where it was: only
 // the surface moves (or goes)
 async function changeSurfaceMark(o, i, p) {
+  const at = p && along.text(build.view.line, p.m);
   const before = o.marks.map((m) => ({ name: m.name, lat: m.lat, lon: m.lon }));
   const ms = before.map((m) => ({ ...m }));
   const m = o.marks[i];
@@ -458,7 +461,7 @@ async function changeSurfaceMark(o, i, p) {
     state.preview = null;
     await refreshStates();
     if (state.stage === o) await loadBuilt(o, false);
-    setStatus(p ? t("build.mark.moved", { stage: shown(o), surface: m.surface, at: km(p.m / 1000) }) : t("build.mark.removed", { stage: shown(o), surface: m.surface }));
+    setStatus(p ? t("build.mark.moved", { stage: shown(o), surface: m.surface, at }) : t("build.mark.removed", { stage: shown(o), surface: m.surface }));
   } catch (e) {
     reportError(e.message);
   }
@@ -605,8 +608,7 @@ function drawCentre(v) {
   hover.bindTooltip("", { sticky: true });
   hover.on("mousemove", (e) => {
     const i = nearest(pts, e.latlng);
-    // a variant's metres along the way it is driven
-    hover.setTooltipContent(part ? pointText(L_, i, part.back ? part.b - L_.m[i] : L_.m[i] - part.a) : pointText(L_, i));
+    hover.setTooltipContent(pointText(L_, i));
     profileCursor(i);
   });
   hover.on("mouseout", () => profileCursor(null));
@@ -614,7 +616,6 @@ function drawCentre(v) {
   drawRouteMarks(o, true, { pts, L: L_ });
   if (part) {
     // its start, splits and finish as it has them (1 · Route moves them), on the line
-    const driven = (m) => (part.back ? part.b - m : m - part.a);
     const on = (m) => {
       const i = lineIndex(L_, m);
       return { lat: L_.lat[i], lon: L_.lon[i] };
@@ -622,22 +623,23 @@ function drawCentre(v) {
     for (const [m, cls, label] of part.marks) {
       const kind = cls === "split" ? "split" : cls;
       const name = kind === "split" ? timingName("split", Number(label)) : timingName(kind);
-      mapBadge({ timing: kind, ...on(m) }, kind === "split" ? Number(label) : null, { title: `${name} · ${km(driven(m) / 1000)}<br><span class="muted">${t("build.variant.start.where")}</span>` }).addTo(build.layer);
+      mapBadge({ timing: kind, ...on(m) }, kind === "split" ? Number(label) : null, { title: `${name} · ${along.text(L_, m)}<br><span class="muted">${t("build.variant.start.where")}</span>` }).addTo(build.layer);
     }
-    if (part.stop != null) mapBadge({ timing: "stop", ...on(part.stop) }, null, { title: `${timingName("stop")} · ${km(driven(part.stop) / 1000)}` }).addTo(build.layer);
+    if (part.stop != null) mapBadge({ timing: "stop", ...on(part.stop) }, null, { title: `${timingName("stop")} · ${along.text(L_, part.stop)}` }).addTo(build.layer);
     drawBuildLegend();
     drawProfile(v);
     return;
   }
   // timing on the centre line
   const tm = v.timing || {};
-  const at = (what, p) => `${what} · ${km(p.m / 1000)}`;
-  (tm.splits || []).forEach((p, k) => mapBadge({ timing: "split", ...p }, k + 1, { title: at(timingName("split", k + 1), p) }).addTo(build.layer));
+  const at = (m) => along.text(L_, m);
+  const titled = (what, p) => `${what} · ${at(p.m)}`;
+  (tm.splits || []).forEach((p, k) => mapBadge({ timing: "split", ...p }, k + 1, { title: titled(timingName("split", k + 1), p) }).addTo(build.layer));
   if (tm.finish) {
-    const title = at(timingName("finish"), tm.finish) + (tm.finish_given ? "" : ` ${t("build.map.finishNone")}`);
+    const title = titled(timingName("finish"), tm.finish) + (tm.finish_given ? "" : ` ${t("build.map.finishNone")}`);
     mapBadge({ timing: "finish", ...tm.finish }, null, { title }).addTo(build.layer);
   }
-  if (tm.stop) mapBadge({ timing: "stop", ...tm.stop }, null, { title: at(timingName("stop"), tm.stop) }).addTo(build.layer);
+  if (tm.stop) mapBadge({ timing: "stop", ...tm.stop }, null, { title: titled(timingName("stop"), tm.stop) }).addTo(build.layer);
   const s = v.start || {};
   if (s.requested) {
     const moved = s.moved_m > 0;
@@ -645,7 +647,7 @@ function drawCentre(v) {
       opacity: moved ? 0.55 : 1,
       draggable: true,
       title:
-        (moved ? t("build.map.startMoved", { at: km(s.requested.m / 1000) }) : at(timingName("start"), s.requested)) +
+        (moved ? t("build.map.startMoved", { at: at(s.requested.m) }) : titled(timingName("start"), s.requested)) +
         `<br><span class="muted">${t("build.map.drag")}</span>`,
     }).addTo(build.layer);
     sb.on("dragend", () => {
@@ -654,7 +656,7 @@ function drawCentre(v) {
     });
     if (moved) L.circleMarker([s.requested.lat, s.requested.lon], { radius: 17, color: "#d32f2f", weight: 3, fill: false, dashArray: "4 4", interactive: false }).addTo(build.layer);
     if (s.at && s.moved_m > 0) {
-      mapBadge({ timing: "start", ...s.at }, null, { title: t("build.map.startsHere", { at: km(s.at.m / 1000) }) }).addTo(build.layer);
+      mapBadge({ timing: "start", ...s.at }, null, { title: t("build.map.startsHere", { at: at(s.at.m) }) }).addTo(build.layer);
       const seg = pts.filter((_, i) => L_.m[i] >= s.requested.m && L_.m[i] <= s.at.m);
       if (seg.length > 1) L.polyline(seg, { color: "#2e9d47", weight: 3, dashArray: "2 6", interactive: false }).addTo(build.layer);
     }
@@ -667,7 +669,7 @@ function drawCentre(v) {
       L.marker([alt.lat, alt.lon], {
         icon: L.divIcon({ className: "", html: `<div class="badge round" style="background:#f57c00">S?</div>`, iconSize: [24, 24], iconAnchor: [12, 12] }),
       })
-        .bindTooltip(t("build.map.firstPlain", { at: km(alt.m / 1000), width: alt.check.width_m.toFixed(1) }), { direction: "top", className: "mark-label" })
+        .bindTooltip(t("build.map.firstPlain", { at: at(alt.m), width: alt.check.width_m.toFixed(1) }), { direction: "top", className: "mark-label" })
         .addTo(build.layer);
     }
   }
@@ -690,9 +692,9 @@ function nearest(pts, latlng) {
   return best;
 }
 // at: m to show (a variant's, along the way it is driven), the line's own by default
-function pointText(line, i, at = line.m[i]) {
+function pointText(line, i) {
   return (
-    t("build.map.point", { at: km(at / 1000), width: line.width[i].toFixed(1), grade: pct(line.grade[i]), z: line.z[i].toFixed(0) }) +
+    t("build.map.point", { at: along.text(line, line.m[i]), width: line.width[i].toFixed(1), grade: pct(line.grade[i]), z: line.z[i].toFixed(0) }) +
     (lineNow(build.view) ? ` ${t("build.map.lastBuild")}` : "")
   );
 }
@@ -716,15 +718,15 @@ function drawProfile(v, layer = build.layer) {
   map.invalidateSize();
   const W = Math.max(200, box.clientWidth),
     H = box.clientHeight || 130;
-  const pad = { l: 44, r: 12, t: 10, b: 20 };
+  const pad = { l: 44, r: 14, t: 28, b: 20 }; // above: the timing points' badges
   const L_ = v.line;
   const len = L_.m[L_.m.length - 1];
   // the variant picked (Route, Props): only its road, the way it is driven, with its timing (#529, #530)
-  const part = typeof variants !== "undefined" ? variants.profilePart(L_) : null;
+  const part = variants.profilePart(L_);
   const a = part ? part.a : 0,
     b = part ? part.b : len,
     span = Math.max(1, b - a);
-  const along = (m) => (part && part.back ? b - m : m - a); // m along the line -> m along the way driven
+  const from0 = (m) => (part && part.back ? b - m : m - a); // m along the line -> m from the graph's left end
   const at = (driven) => (part && part.back ? b - driven : a + driven);
   const idx = [];
   for (let i = 0; i < L_.m.length; i++) if (L_.m[i] >= a && L_.m[i] <= b) idx.push(i);
@@ -733,7 +735,7 @@ function drawProfile(v, layer = build.layer) {
   const zmin = Math.min(...zs),
     zmax = Math.max(...zs);
   const zr = Math.max(10, zmax - zmin);
-  const x = (m) => pad.l + ((W - pad.l - pad.r) * along(m)) / span;
+  const x = (m) => pad.l + ((W - pad.l - pad.r) * from0(m)) / span;
   const y = (z) => H - pad.b - ((H - pad.t - pad.b) * (z - zmin)) / zr;
   const step = Math.max(1, Math.floor(idx.length / (W - pad.l - pad.r)));
   let d = "";
@@ -753,12 +755,15 @@ function drawProfile(v, layer = build.layer) {
   add("path", { d: area, class: "p-area" });
   add("path", { d, class: "p-line" });
   for (const z of [zmin, zmax]) add("text", { x: pad.l - 6, y: y(z) + 4, class: "p-axis", "text-anchor": "end" }, `${z.toFixed(0)} m`);
-  for (let k = 0; k <= span / 1000; k++) add("text", { x: x(at(k * 1000)), y: H - 5, class: "p-axis", "text-anchor": "middle" }, `${k} km`);
+  // 0 km at the start line; the run-up is left of it
+  const start = part ? 0 : L_.start_m || 0;
+  for (let k = 0; k <= (span - start) / 1000; k++) add("text", { x: x(at(start + k * 1000)), y: H - 5, class: "p-axis", "text-anchor": "middle" }, `${k} km`);
   const tm = v.timing || {},
     s = v.start || {};
+  const badges = []; // [m, start, split or finish, a split's number]
   const mark = (m, cls, label) => {
     add("line", { x1: x(m), x2: x(m), y1: pad.t, y2: H - pad.b, class: `p-mark ${cls}` });
-    add("text", { x: x(m) + 3, y: pad.t + 9, class: `p-label ${cls}` }, label);
+    badges.push([m, cls.split(" ")[0], label]);
   };
   if (part) part.marks.forEach(([m, cls, label]) => mark(m, cls, label));
   else {
@@ -782,7 +787,7 @@ function drawProfile(v, layer = build.layer) {
     cur.setAttribute("x1", px);
     cur.setAttribute("x2", px);
     cur.setAttribute("visibility", "visible");
-    tip.textContent = part ? pointText(L_, i, along(L_.m[i])) : pointText(L_, i);
+    tip.textContent = pointText(L_, i);
     tip.setAttribute("x", Math.min(px + 6, W - 330));
     tip.setAttribute("visibility", "visible");
   };
@@ -802,7 +807,12 @@ function drawProfile(v, layer = build.layer) {
     let i = L_.m.findIndex((v2) => v2 >= m);
     if (i >= 0) map.panTo([L_.lat[i], L_.lon[i]]);
   };
-  box.replaceChildren(svg);
+  // the timing points as on the map
+  const heads = badges.map(([m, cls, label]) => {
+    const b2 = badgeSpec({ timing: cls }, label);
+    return el("div", { className: `badge ${b2.cls}`, textContent: b2.text, style: `left:${x(m).toFixed(1)}px` });
+  });
+  box.replaceChildren(svg, ...heads);
 }
 function profileCursor(i) {
   const { v, layer } = build.profile || {};
@@ -1085,7 +1095,7 @@ function renderIr(ir) {
     const bridged = ir.structures.some((b) => b.from_m < x.to && b.to_m > x.from);
     const d = el("div", {
       className: "where error",
-      textContent: t(bridged ? "build.ir.steepBridged" : "build.ir.steep", { grade: (x.max_grade * 100).toFixed(0), from: km(x.from / 1000), to: km(x.to / 1000) }),
+      textContent: t(bridged ? "build.ir.steepBridged" : "build.ir.steep", { grade: (x.max_grade * 100).toFixed(0), from: along.text(ir, x.from), to: along.text(ir, x.to) }),
     });
     d.onclick = () => x.coords.length && map.fitBounds(L.latLngBounds(x.coords.map(ll)).pad(0.3));
     rows.push(d);
@@ -1284,7 +1294,7 @@ function checkItems(v, use) {
           const li = el(
             "li",
             { className: "where check-suggest", title: t("build.checks.show") },
-            el("span", { className: "km", textContent: `${(g.from_m / 1000).toFixed(2)}` }),
+            el("span", { className: "km", textContent: along.num(v.line, g.from_m) }),
             el("span", { className: "tag", textContent: "LiDAR" }),
             el("span", { textContent: t("build.checks.beside", { max: g.max_m, len: Math.round(g.to_m - g.from_m) }) })
           );
@@ -1312,7 +1322,7 @@ function checkItems(v, use) {
           const li = el(
             "li",
             { className: `where check-${c.kind}`, title: t("build.checks.show") },
-            el("span", { className: "km", textContent: `${(c.from_m / 1000).toFixed(2)}` }),
+            el("span", { className: "km", textContent: along.num(v.line, c.from_m) }),
             el("span", { className: "tag", textContent: label[c.kind] }),
             el("span", { textContent: c.text })
           );
@@ -1705,10 +1715,10 @@ async function drawCanopy(v) {
       if (on && a < 0) a = i;
       if (!on && a >= 0) {
         if (i - a > 1) {
-          const [from, to] = variants.drivenPart(v.line, v.line.m[a], v.line.m[i - 1]);
+          const [from, to] = along.ends(v.line, v.line.m[a], v.line.m[i - 1]);
           L.polyline(pts.slice(a, i), { color: "#0b3d17", weight: 9, opacity: 0.85, interactive: false }).addTo(ln);
           L.polyline(pts.slice(a, i), { color: "#9be15d", weight: 3, dashArray: "2 6", opacity: 1 })
-            .bindTooltip(t("build.canopy.under", { from: km(from / 1000), to: km(to / 1000) }), { sticky: true })
+            .bindTooltip(t("build.canopy.under", { from, to }), { sticky: true })
             .addTo(ln);
           underKm += (v.line.m[i - 1] - v.line.m[a]) / 1000;
         }
@@ -1806,7 +1816,7 @@ function drawJunctions(v, g) {
     const name = r.name ? ` "${r.name}"` : "";
     const stop = t(`build.junction.stop.${r.stop}`, { len: r.length_m, defaultValue: `${r.length_m} m` });
     const tip =
-      t("build.junction.tip", { at: km((v.line ? variants.driven(v.line, r.m) : r.m) / 1000), side: t(`build.junction.side.${r.side}`, { defaultValue: r.side }), what: `${r.highway}${name}${r.acr_surface ? ` · ${r.acr_surface}` : ""}`, stop }) +
+      t("build.junction.tip", { at: v.line ? along.text(v.line, r.m) : km(r.m / 1000), side: t(`build.junction.side.${r.side}`, { defaultValue: r.side }), what: `${r.highway}${name}${r.acr_surface ? ` · ${r.acr_surface}` : ""}`, stop }) +
       (r.enabled ? "" : ` · ${t("build.junction.off")}`);
     L.polyline(pts, { color: "#1d2228", weight: r.enabled ? 6 : 4, opacity: 0.6, interactive: false }).addTo(jg);
     L.polyline(pts, { color: r.enabled ? JUNCTION_COLOR : "#c8c8c8", weight: r.enabled ? 3.5 : 2, dashArray: r.enabled ? null : "3 4", opacity: 1 })

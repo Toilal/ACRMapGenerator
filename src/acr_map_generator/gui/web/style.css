@@ -682,7 +682,8 @@ body.replay-tv :is(#v3-legend, #v3-mode-orbit, #v3-mode-drive) { display: none; 
 #profile .p-line { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 #profile .p-axis { fill: var(--muted); font-size: 10px; }
 #profile .p-mark { stroke-width: 1; stroke-dasharray: 3 3; }
-#profile .p-label { font-size: 10px; font-weight: 700; }
+/* the timing points, as on the map, over their lines */
+#profile .badge { position: absolute; top: 2px; width: 22px; height: 22px; box-sizing: border-box; transform: translateX(-50%); pointer-events: none; }
 #profile .start { stroke: #2e9d47; fill: #2e9d47; }
 #profile .start.bad { stroke: #d32f2f; fill: #d32f2f; }
 #profile .split { stroke: #e08a00; fill: #e08a00; }
@@ -965,7 +966,7 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 #terrain-surf-list { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; }
 #terrain-surf-list li { display: flex; gap: 6px; padding: 2px 4px; align-items: center; cursor: pointer; }
 #terrain-surf-list li:hover { background: var(--sel); }
-#terrain-surf-list li .km { flex: none; white-space: nowrap; font-size: 11px; }
+#terrain-surf-list li .km { flex: none; width: 74px; white-space: nowrap; font-size: 11px; }
 #terrain-surf-list li select { flex: 1 1 0; min-width: 0; font: inherit; font-size: 12px; }
 #terrain-surf-list li.head { cursor: default; color: var(--muted, #999); font-size: 11px; padding-bottom: 0; }
 #terrain-surf-list li.head:hover { background: none; }

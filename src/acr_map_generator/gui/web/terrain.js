@@ -402,6 +402,7 @@ terrain.renderSurfaces = function () {
   };
   $("terrain-surf-source").textContent = p.errors.length ? p.errors.map((e) => e.text).join(" · ") : from[p.surfaces.source] || p.surfaces.source;
   const st = terrain.stretches();
+  const at = (k) => along.routeText(p, k);
   // the columns' heads: the surface is the physics (how the stretch drives), the look only how it is drawn
   // the × column's place, kept where there is no ×, so every row's menus are as wide
   const gap = () => el("button", { className: "icon", textContent: "×", disabled: true, style: "visibility:hidden" });
@@ -421,14 +422,14 @@ terrain.renderSurfaces = function () {
       pick.onclick = (e) => e.stopPropagation();
       const lookOf = (surface) => (terrain.lookPick(surface, s.look).value || null); // kept when the new surface takes it
       pick.onchange = () =>
-        terrain.setStretches(st.map((x, j) => (j === i ? { ...x, surface: pick.value, look: lookOf(pick.value) } : x)), `${km(s.km)}: ${pick.value}`);
+        terrain.setStretches(st.map((x, j) => (j === i ? { ...x, surface: pick.value, look: lookOf(pick.value) } : x)), `${at(s.km)}: ${pick.value}`);
       const lookSel = terrain.lookPick(s.surface, s.look);
       lookSel.onclick = (e) => e.stopPropagation();
       lookSel.onchange = () =>
-        terrain.setStretches(st.map((x, j) => (j === i ? { ...x, look: lookSel.value || null } : x)), `${km(s.km)}: ${lookSel.value || t("terrain.surf.ownLook")}`);
+        terrain.setStretches(st.map((x, j) => (j === i ? { ...x, look: lookSel.value || null } : x)), `${at(s.km)}: ${lookSel.value || t("terrain.surf.ownLook")}`);
       const items = [
         el("span", { className: "swatch", style: `background:${surfaceColor(s.surface)}` }),
-        el("span", { className: "km", textContent: `${s.km.toFixed(2)}–${s.to_km.toFixed(2)} km` }),
+        el("span", { className: "km", textContent: `${along.routeEnds(p, s.km, s.to_km, along.num).join("–")} km` }),
         pick,
         lookSel,
       ];
@@ -436,7 +437,7 @@ terrain.renderSurfaces = function () {
         const del = el("button", { className: "icon", textContent: "×", title: t("terrain.surf.remove.title") });
         del.onclick = (e) => {
           e.stopPropagation();
-          terrain.setStretches(st.filter((_, j) => j !== i), t("terrain.surf.removed", { at: km(s.km) }));
+          terrain.setStretches(st.filter((_, j) => j !== i), t("terrain.surf.removed", { at: at(s.km) }));
         };
         items.push(del);
       } else {
@@ -553,7 +554,7 @@ terrain.cutClick = function (e) {
   const st = terrain.stretches();
   const here = st.find((s) => k >= s.km && k < s.to_km) || st[st.length - 1];
   const surface = terrain.categoryOf(here.surface) === "Tarmac" ? "GravelHard" : "TarmacSmooth";
-  terrain.setStretches([...st, { km: k, surface }], t("terrain.surf.cut.added", { surface, at: km(k) }));
+  terrain.setStretches([...st, { km: k, surface }], t("terrain.surf.cut.added", { surface, at: along.routeText(p, k) }));
 };
 terrain.cancelCut = function (quiet = false) {
   if (!terrain.cutting) return;
@@ -569,9 +570,10 @@ terrain.drawSurfaces = function () {
   const p = terrain.preview;
   if (!p || !boxOn("surfaces")) return; // hidden: the legend's box
   const st = terrain.stretches();
+  const at = (k) => along.routeText(p, k);
   for (const s of st) {
     L.polyline(terrain.routeBetween(s.km, s.to_km), { color: surfaceColor(s.surface), weight: 9, opacity: 0.55 })
-      .bindTooltip(`${terrain.stretchName(s)} · ${km(s.km)} – ${km(s.to_km)} (${Math.round((s.to_km - s.km) * 1000)} m)`, { sticky: true })
+      .bindTooltip(`${terrain.stretchName(s)} · ${along.routeEnds(p, s.km, s.to_km).join(" – ")} (${Math.round((s.to_km - s.km) * 1000)} m)`, { sticky: true })
       .addTo(terrain.layer);
   }
   st.forEach((s, i) => {
@@ -579,7 +581,7 @@ terrain.drawSurfaces = function () {
     const mk = L.marker(ll(terrain.pointAtKm(s.km)), {
       draggable: true,
       icon: L.divIcon({ className: "surface-cut", html: `<span style="background:${surfaceColor(s.surface)}"></span>`, iconSize: [14, 14] }),
-      title: t("terrain.surf.handle.title", { from: terrain.stretchName(st[i - 1]), to: terrain.stretchName(s), at: km(s.km) }),
+      title: t("terrain.surf.handle.title", { from: terrain.stretchName(st[i - 1]), to: terrain.stretchName(s), at: at(s.km) }),
       zIndexOffset: 500,
     }).addTo(terrain.layer);
     mk.on("dragend", () => {
@@ -590,11 +592,11 @@ terrain.drawSurfaces = function () {
         setStatus(t("terrain.surf.handle.far"));
         return terrain.draw();
       }
-      terrain.setStretches(st.map((x, j) => (j === i ? { ...x, km: k } : x)), t("terrain.surf.moved", { surface: s.surface, at: km(k) }));
+      terrain.setStretches(st.map((x, j) => (j === i ? { ...x, km: k } : x)), t("terrain.surf.moved", { surface: s.surface, at: at(k) }));
     });
     mk.on("contextmenu", (e) => {
       L.DomEvent.preventDefault(e.originalEvent);
-      terrain.setStretches(st.filter((_, j) => j !== i), t("terrain.surf.removed", { at: km(s.km) }));
+      terrain.setStretches(st.filter((_, j) => j !== i), t("terrain.surf.removed", { at: at(s.km) }));
     });
   });
 };
@@ -903,7 +905,7 @@ terrain.renderList = function () {
         className: terrain.picked === r.i || terrain.hl === r.i ? "sel" : "",
       },
       el("span", { className: "swatch", style: `background:${terrain.colour(r)};border-color:${kind.casing}` }),
-      el("span", { className: "km", textContent: km(r.from_m / 1000) }),
+      el("span", { className: "km", textContent: along.text(v.line, r.from_m) }),
       el("span", { textContent: `${kind.name}, ${terrain.sideName(r.side)} · ${Math.round(r.to_m - r.from_m)} m${terrain.ditchText(r)}` }),
       del
     );
@@ -1061,7 +1063,7 @@ terrain.draw = function () {
     const picked = terrain.picked === r.i;
     const pl = L.polyline(pts, { color: terrain.colour(r), weight: picked ? 6 : 4, ...style, ...terrain.dash(r) })
       .bindTooltip(
-        `${kind.name}, ${terrain.sideName(r.side)} · ${km(r.from_m / 1000)} – ${km(r.to_m / 1000)} (${Math.round(r.to_m - r.from_m)} m)${terrain.ditchText(r)}<br><span class="muted">${t(r.kind === "ditch" ? "terrain.run.tip.ditch" : terrain.gap.of(r) ? "terrain.run.tip.gap" : "terrain.run.tip")}</span>`,
+        `${kind.name}, ${terrain.sideName(r.side)} · ${along.ends(v.line, r.from_m, r.to_m).join(" – ")} (${Math.round(r.to_m - r.from_m)} m)${terrain.ditchText(r)}<br><span class="muted">${t(r.kind === "ditch" ? "terrain.run.tip.ditch" : terrain.gap.of(r) ? "terrain.run.tip.gap" : "terrain.run.tip")}</span>`,
         { sticky: true }
       )
       .addTo(terrain.layer);
@@ -1386,7 +1388,7 @@ terrain.renderDitch = function () {
   }
   box.hidden = false;
   const about = v.ditch ? v.ditch.depth_m : 0.12;
-  $("terrain-ditch-title").textContent = `${ROADSIDE.ditch.name}, ${terrain.sideName(r.side)} · ${km(r.from_m / 1000)} · ${Math.round(r.to_m - r.from_m)} m`;
+  $("terrain-ditch-title").textContent = `${ROADSIDE.ditch.name}, ${terrain.sideName(r.side)} · ${along.text(terrain.view.line, r.from_m)} · ${Math.round(r.to_m - r.from_m)} m`;
   const auto = r.depth_m == null;
   $("terrain-ditch-auto").checked = auto;
   const depth = $("terrain-ditch-depth");
@@ -1476,7 +1478,7 @@ terrain.gap = {
       all.hidden = true;
       return;
     }
-    where.textContent = `${terrain.sideName(r.side)} · ${km(r.from_m / 1000)} · ${Math.round(r.to_m - r.from_m)} m`;
+    where.textContent = `${terrain.sideName(r.side)} · ${along.text(terrain.view.line, r.from_m)} · ${Math.round(r.to_m - r.from_m)} m`;
     const n = terrain.view.runs.filter((x) => x.kind === r.kind).length;
     all.textContent = t("terrain.gap.all", { count: n });
     all.hidden = n < 2;

@@ -497,7 +497,7 @@ notes.draw = function () {
   const showSurf = boxOn("surfaces");
   notes.surfLayer = L.layerGroup();
   for (const r of v.surfaces || []) {
-    mapBadge({ lat: r.at[1], lon: r.at[0], surface: r.surface }, null, { title: `${t("pacenotes.surface.fromHere", { surface: r.surface })} (${km(r.from_m / 1000)})` }).addTo(notes.surfLayer);
+    mapBadge({ lat: r.at[1], lon: r.at[0], surface: r.surface }, null, { title: `${t("pacenotes.surface.fromHere", { surface: r.surface })} (${along.text(v, r.from_m)})` }).addTo(notes.surfLayer);
   }
   if (showSurf) notes.surfLayer.addTo(notes.layer);
   // the list, call by call in driving order
@@ -1199,7 +1199,7 @@ notes.timeline = function () {
     cur.setAttribute("x1", x(m));
     cur.setAttribute("x2", x(m));
     cur.setAttribute("visibility", "visible");
-    tip.textContent = `${((m - v.start_m) / 1000).toFixed(2)} km · ${v.line_z[i].toFixed(0)} m · ${g >= 0 ? "+" : ""}${g.toFixed(1)} %`;
+    tip.textContent = `${along.text(v, m)} · ${v.line_z[i].toFixed(0)} m · ${g >= 0 ? "+" : ""}${g.toFixed(1)} %`;
     tip.setAttribute("x", Math.min(x(m) + 6, W - 200));
     tip.setAttribute("visibility", "visible");
   };
@@ -1283,7 +1283,7 @@ notes.playDraw = function () {
   if (!notes.layer.hasLayer(P.marker)) P.marker.addTo(notes.layer); // a call changed: the calls were drawn again without it
   if (P.on) notes.playFollow(at);
   if (notes.timelineCar) notes.timelineCar(P.m);
-  $("np-km").textContent = `${((P.m - v.start_m) / 1000).toFixed(2)} km${P.on ? ` · ${Math.round(P.v * 3.6)} km/h` : ""}`;
+  $("np-km").textContent = `${along.text(v, P.m)}${P.on ? ` · ${Math.round(P.v * 3.6)} km/h` : ""}`;
   notes.playCards();
   notes.listAt(P.m);
 };

@@ -725,7 +725,7 @@ ${sel.title}`;
 }
 function markTitle(m, k) {
   const what = [m.timing, m.surface, m.look].filter(Boolean).join(" + ");
-  return `${m.name}${what && what !== m.name ? ` (${what})` : ""}${k != null ? ` · ${km(k)}` : ""}`;
+  return `${m.name}${what && what !== m.name ? ` (${what})` : ""}${k != null ? ` · ${k}` : ""}`;
 }
 function mapBadge(m, n, { osm = false, title = null, opacity = 1, draggable = false } = {}) {
   const b = badgeSpec(m, n);

@@ -34,6 +34,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Distances count from the start line**: 0 km on the elevation graph is the start, no longer the first point of the line,
+  and so is every distance along the stage: with the mouse over the road, in the lists of surfaces, roadside and checks, on
+  the map's marks and in the 3D view. The run-up before the start is less than 0. With a variant picked, from its own start.
+- **The elevation graph marks the start, the splits and the finish with the map's own signs**, over the graph.
 - **Square corners all over the app**: buttons, lists, cards, dialogs, the map's own controls and the 3D view's. Only the
   steps 1 to 8 at the top stay rounded; the map's round marks are round as before.
 - **The map shows which trees are conifers**: dark blue-green dots, broadleaves light green, olives, orchards and garden

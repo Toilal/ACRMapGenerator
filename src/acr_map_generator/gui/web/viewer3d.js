@@ -1322,8 +1322,9 @@ function hud() {
   if (window.viewer3d.onMove) window.viewer3d.onMove(v3.drive.s - (v3.notes.shift || 0)); // the timeline follows
   document.getElementById("v3-pos").value = Math.round(v3.drive.s);
   const kmh = v3.drive.playing ? ` · ${Math.round(v3.drive.v * 3.6)} km/h` : "";
-  const total = v3.line.s[v3.line.s.length - 1] / 1000;
-  document.getElementById("v3-km").textContent = `${(v3.drive.s / 1000).toFixed(2)} / ${total.toFixed(2)} km${kmh}`;
+  // from the start line, of the timed length (a scene without them: of its road)
+  const road = { start_m: v3.startS };
+  document.getElementById("v3-km").textContent = `${along.num(road, v3.drive.s)} / ${along.text(road, v3.finishS ?? v3.line.s[v3.line.s.length - 1])}${kmh}`;
   // the labels of the corners ahead along the road (25 .. LABEL_AHEAD m): close by one would fill the view, the ones
   // further on or passed are clutter
   if (v3.notes.group && v3.drive.on)
