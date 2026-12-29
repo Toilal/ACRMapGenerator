@@ -117,6 +117,7 @@
   "settings.remote.state.down": "{{name}} : ne répond pas",
   "settings.remote.state.unpaired": "{{name}} : n'est plus appairé",
   "settings.remote.state.version": "{{name}} : autre version de l'application",
+  "settings.remote.state.preparing": "{{name}} : préparation…",
   "settings.remote.state.wait": "{{name}} : connexion…",
   "settings.remote.state.title": "Le PC avec le jeu, {{name}} ({{where}}). Cliquez pour ouvrir les Réglages",
   "settings.remote.apps": "Applications qui peuvent installer sur ce PC :",

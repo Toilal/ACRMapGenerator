@@ -19,7 +19,7 @@ remote.drawState = () => {
   const b = $("rm-state");
   b.hidden = !name;
   if (!name) return;
-  b.className = now === "ok" || now === "wait" ? now : "";
+  b.className = now === "preparing" ? "wait" : now === "ok" || now === "wait" ? now : "";
   b.textContent = t(`settings.remote.state.${now}`, { name });
   b.title = t("settings.remote.state.title", { name, where });
 };
@@ -33,7 +33,8 @@ remote.watch = async () => {
     got = remote.state.name ? { ...remote.state, state: "down" } : {};
   }
   if (turn !== remote.turn) return;
-  const back = got.state === "ok" && remote.state.name === got.name && !["ok", "wait"].includes(remote.state.state);
+  const was = remote.state.state;
+  const back = remote.state.name === got.name && got.state !== was && (got.state === "preparing" || (got.state === "ok" && was !== "wait"));
   remote.state = got;
   remote.drawState();
   if (back && state.stepNo === STEP.install) inst.refresh(); // what it said was missing is there again

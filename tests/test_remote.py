@@ -585,6 +585,134 @@ def test_a_copy_goes_once_its_stages_are_out_of_the_game(there, project, game_pc
         copies.delete(game_pc, "..", "x")
 
 
+# --- getting ready ---
+
+PAKS = ("global.utoc", "pakchunk0-Windows.utoc", "other_P.utoc")
+
+
+@pytest.fixture
+def bare(game_pc, monkeypatch):
+    """The PC with the game, its mappings and its base files not made yet. The jobs' commands make them."""
+    game, legacy = install.folders.game_dir(), game_pc / needs.LEGACY_MARK
+    for name in PAKS:
+        (game / "acr/Content/Paks" / name).write_bytes(b"1")
+    usmap = game_pc / "mappings" / "1.usmap"
+    did = []
+
+    def requirements():
+        return [
+            {"key": "usmap", "ok": usmap.is_file(), "title": "Mappings", "detail": "none", "fix": "mappings"},
+            {"key": "legacy", "ok": legacy.is_file(), "title": "Host level", "detail": "", "fix": "extract"},
+            {"key": "closed", "ok": not needs.game_running(), "title": "The game closed", "detail": ""},
+        ]
+
+    def steps(what, game, work, env):
+        def mappings():
+            did.append("mappings")
+            usmap.parent.mkdir(exist_ok=True)
+            usmap.write_text("")
+
+        def extract():
+            while (work / "hold").exists():
+                time.sleep(0.02)
+            did.append("extract")
+            legacy.parent.mkdir(parents=True, exist_ok=True)
+            legacy.write_text("")
+            stamp(work, game)
+
+        return [(None, what, {"mappings": mappings, "extract": extract}[what])]
+
+    monkeypatch.setattr(needs, "requirements", requirements)
+    monkeypatch.setattr(jobs, "_fix_steps", steps)
+    return SimpleNamespace(work=game_pc, game=game, did=did)
+
+
+def stamp(work, game):
+    of = [f"{f.stem} {f.stat().st_size}" for f in (game / "acr/Content/Paks").glob("*.utoc") if f.name != PAKS[2]]
+    (work / needs.LEGACY_STAMP).write_text(json.dumps({"vanilla": True, "containers": of}))
+
+
+def looked(server, again=False):
+    p = server_mod.Preparation(server.service, again)
+    p.look()
+    if server.service.job:
+        server.service.job.wait(10)
+    return p
+
+
+def test_remote_mode_makes_what_is_missing_once(bare, server):
+    assert looked(server).settled
+    assert bare.did == ["mappings", "extract"]
+    looked(server)
+    assert bare.did == ["mappings", "extract"]
+    looked(server, again=True)
+    assert bare.did == ["mappings", "extract"] * 2
+
+
+def test_a_game_update_has_its_base_files_made_again(bare, server):
+    looked(server)
+    (bare.game / "acr/Content/Paks" / PAKS[2]).write_bytes(b"another mod")
+    assert needs.to_prepare(needs.requirements()) == []
+    (bare.game / "acr/Content/Paks" / PAKS[1]).write_bytes(b"longer")
+    assert needs.to_prepare(needs.requirements()) == ["extract"]
+    looked(server)
+    assert needs.to_prepare(needs.requirements()) == []
+    (bare.work / needs.LEGACY_STAMP).unlink()  # an extraction stopped before its end
+    assert needs.to_prepare(needs.requirements()) == ["extract"]
+
+
+def test_it_waits_for_the_game_to_be_closed(bare, server, monkeypatch, capsys):
+    monkeypatch.setattr(needs, "game_running", lambda: True)
+    p = server_mod.Preparation(server.service)
+    p.look()
+    p.look()
+    assert not p.settled and not bare.did and capsys.readouterr().out.count("close the game") == 1
+    monkeypatch.setattr(needs, "game_running", lambda: False)
+    p.look()
+    server.service.job.wait(10)
+    assert p.settled and bare.did == ["mappings", "extract"]
+
+
+def test_what_it_cannot_make_is_said_with_how_to_give_it(server, monkeypatch, capsys):
+    rows = [
+        {"key": "pwsh", "ok": False, "title": "PowerShell 7", "detail": "not found", "command": "winget it"},
+        {"key": "work", "ok": False, "title": "Work folder", "detail": "none", "settings": True},
+        {"key": "usmap", "ok": False, "title": "Mappings", "detail": "none", "fix": "mappings"},
+    ]
+    monkeypatch.setattr(needs, "requirements", lambda: rows)
+    assert server_mod.Preparation(server.service).look() is None
+    out = capsys.readouterr().out
+    assert "winget it" in out and "--work" in out and server.service.job is None
+
+
+def test_the_app_sees_that_it_gets_ready(bare, there, server, project):
+    (bare.work / "hold").write_text("")
+    p = server_mod.Preparation(server.service)
+    p.look()
+    try:
+        row = next(q for q in there.states(project)["requirements"] if not q["ok"])
+        assert row["key"] == "preparing" and row["say"]["key"] == "install.req.preparing.wait"
+        assert client.state(there._link) == "preparing"
+        job = there.install_job(project, ["T"], lambda line: None).start()
+        job.wait(10)
+        assert job.state == "failed" and "getting ready" in job.snapshot()["error"]
+    finally:
+        (bare.work / "hold").unlink()
+    server.service.job.wait(10)
+    assert client.state(there._link) == "ok"
+    assert all(q["ok"] for q in there.states(project)["requirements"])
+
+
+def test_an_install_makes_what_is_missing_first(bare, there, project):
+    assert all(q["ok"] for q in there.states(project)["requirements"])  # nothing to do there by hand
+    job = there.install_job(project, ["T"], lambda line: None).start()
+    job.wait(20)
+    assert job.state == "done", job.snapshot()["error"]
+    assert bare.did == ["mappings", "extract"]
+    names = [s["step"] for s in job.snapshot()["steps"]]
+    assert names.index("mappings") < names.index("extract") < names.index("build")
+
+
 # --- pairing ---
 
 
@@ -678,11 +806,11 @@ def test_regenerating_the_key_goes_with_remote_mode(monkeypatch, capsys):
         cli.main()
     assert "goes with --remote" in capsys.readouterr().err
     seen = []
-    monkeypatch.setattr(server_mod, "main", lambda port, new_key: seen.append(new_key))
-    for extra in ([], ["--regenerate-pairing-key"]):
+    monkeypatch.setattr(server_mod, "main", lambda port, new_key, refresh: seen.append((new_key, refresh)))
+    for extra in ([], ["--regenerate-pairing-key"], ["--refresh-game-data"]):
         monkeypatch.setattr(sys, "argv", ["acr-map-generator", "--remote", *extra])
         cli.main()
-    assert seen == [False, True]
+    assert seen == [(False, False), (True, False), (False, True)]
 
 
 def test_the_key_is_twice_four_letters_and_slow_to_try():

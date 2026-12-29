@@ -276,11 +276,13 @@ class Link:
 
 
 def state(link: Link) -> str:
-    """How the PC with the game is now: "ok", "down" (no answer), "unpaired" or "version" (not this one)."""
+    """How the PC with the game is now: "ok", "preparing" (it makes what an install needs), "down" (no answer),
+    "unpaired" or "version" (not this one)."""
     try:
         if differs(link.hello()):
             return "version"
-        link.call("here", timeout=CONNECT_S)
+        if link.call("here", timeout=CONNECT_S).get("preparing"):
+            return "preparing"
     except NotPaired:
         return "unpaired"
     except NoAnswer:

@@ -591,6 +591,18 @@ def test_a_fix_waits_for_the_rows_it_needs_first(builder, monkeypatch, fix, miss
     assert install.needs.blocked(reqs, fix) is None
 
 
+def test_extracting_starts_over_with_the_mappings_of_now(tmp_path, monkeypatch):
+    stamp, usmap = tmp_path / install.needs.LEGACY_STAMP, tmp_path / "2.usmap"
+    stamp.parent.mkdir(parents=True)
+    stamp.write_text("{}")
+    monkeypatch.setattr(install.needs, "usmap", lambda game, work: (usmap, True))
+    env = {"ACR_USMAP": "1.usmap"}
+    ((_, _, extract),) = install.jobs._fix_steps("extract", tmp_path, tmp_path, env)
+    assert stamp.is_file()  # until it starts
+    assert "-ExtractOnly" in extract()
+    assert env["ACR_USMAP"] == str(usmap) and not stamp.exists()
+
+
 def test_the_rows_with_a_fix_name_what_they_wait_for(builder, monkeypatch):
     monkeypatch.setattr(install.needs, "game_running", lambda: False)
     monkeypatch.setattr(install.needs, "dotnet_sdk", lambda: None)

@@ -97,9 +97,9 @@ class Installer:
             out["edge_posts"] = options["edge_posts"]
         return out
 
-    def install_job(self, project: Project, labels: list[str], log: Log) -> jobs.InstallJob:
+    def install_job(self, project: Project, labels: list[str], log: Log, prepare: bool = False) -> jobs.InstallJob:
         read = project.read()
-        return jobs.install_job(to_install(project, labels, read), project.options(read), log=log)
+        return jobs.install_job(to_install(project, labels, read), project.options(read), log=log, prepare=prepare)
 
     def uninstall_job(self, project: Project, labels: list[str], log: Log) -> jobs.InstallJob:
         return jobs.uninstall_job([project.acr_id(k) for k in labels], log=log)

@@ -376,12 +376,17 @@ def remove_ids(work: Path, ids: set[str], log: Callable[[str], None]) -> None:
         kept.remove(a, work)
 
 
-def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callable[[str], None]) -> InstallJob:
+def install_job(
+    stages: list[tuple[str, Path, str]], options: dict, log: Callable[[str], None], prepare: bool = False
+) -> InstallJob:
     """Spec and container of each stage (stage id, its Stage IR, its ACR id), then the install of every spec there is.
     The spec is written to pending_dir and goes to specs_dir once its container is built (keep_spec). Raises when
     something it needs is missing, and while stages built before the AcrMg prefix are there (status.old_named): the
-    install would put them in the game again."""
-    missing = needs.ready(needs.requirements())
+    install would put them in the game again. prepare: the mappings and the host level are made first when they are
+    missing or of another game version (needs.to_prepare)."""
+    reqs = needs.requirements()
+    fixes = needs.to_prepare(reqs) if prepare else []
+    missing = needs.ready(_but_fixed(reqs, fixes))
     if missing:
         raise RuntimeError(missing)
     game, work, found = _setup()
@@ -396,7 +401,8 @@ def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callabl
         raise RuntimeError(gone)
     with lock.WorkLock(work):
         kept.keep_missing(work, {acr.lower() for _, _, acr in stages}, log)
-    steps: list = []
+    env = environment(game, work, found)
+    steps: list = [s for what in fixes for s in _fix_steps(what, game, work, env)]
     for i, (sid, ir, acr) in enumerate(stages):
         st, error = stage_spec.read_stage(sid)  # once: what the spec takes of the stage file
         if st is None:
@@ -432,7 +438,7 @@ def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callabl
         return pwsh_call("scripts/install-ir-stages.ps1", "-Prefix", folders.PREFIX, stages=specs)
 
     steps.append((None, "install", install_all))
-    return InstallJob("install", steps, env=environment(game, work, found), cwd=folders.BUILDER, log=log)
+    return InstallJob("install", steps, env=env, cwd=folders.BUILDER, log=log)
 
 
 def uninstall_job(acr_ids: list[str], log: Callable[[str], None]) -> InstallJob:
@@ -477,14 +483,35 @@ def check_job(log: Callable[[str], None]) -> InstallJob:
 
 
 def fix_job(what: str, log: Callable[[str], None]) -> InstallJob:
-    """A missing piece the app can make: "mappings" (acr-mappings dump: starts the game, reads its types, closes it;
-    then validate, which reads the game's own files with them) or "extract" (mods/stage/build.ps1 -ExtractOnly: the
-    host level and texture templates from the game's paks). Refused while a row it needs first is missing
-    (needs.FIX_AFTER)."""
+    """A missing piece the app can make: "mappings" or "extract" (_fix_steps). Refused while a row it needs first is
+    missing (needs.FIX_AFTER)."""
     game, work, found = _setup()
     first = needs.blocked(needs.requirements(), what)
     if first is not None:
         raise RuntimeError(f"{first['title']} is needed first: {first['detail']}")
+    env = environment(game, work, found)
+    return InstallJob(what, _fix_steps(what, game, work, env), env=env, cwd=folders.BUILDER, log=log)
+
+
+def prepare_job(fixes: list[str], log: Callable[[str], None]) -> InstallJob:
+    """These fixes (needs.to_prepare) one after the other, with no window to ask for them (remote mode)."""
+    game, work, found = _setup()
+    missing = needs.ready(_but_fixed(needs.requirements(), fixes))
+    if missing:
+        raise RuntimeError(missing)
+    env = environment(game, work, found)
+    steps = [s for what in fixes for s in _fix_steps(what, game, work, env)]
+    return InstallJob("prepare", steps, env=env, cwd=folders.BUILDER, log=log)
+
+
+def _but_fixed(reqs: list[dict], fixes: list[str]) -> list[dict]:
+    return [r for r in reqs if needs.FIXED_BY.get(r["key"]) not in fixes]
+
+
+def _fix_steps(what: str, game: Path, work: Path, env: dict) -> list:
+    """The steps of "mappings" (acr-mappings dump: starts the game, reads its types, closes it; then validate, which
+    reads the game's own files with them) or "extract" (mods/stage/build.ps1 -ExtractOnly: the host level and texture
+    templates from the game's paks). env: the job's, which gets the mappings once they are read."""
     if what == "mappings":
         tool = prebuilt.mappings_tool(work)
         if needs.game_running():
@@ -503,15 +530,22 @@ def fix_job(what: str, log: Callable[[str], None]) -> InstallJob:
                 ["dotnet", "publish", str(project), "-c", "Release", "-o", str(additive), "--nologo", "-v", "q"],
             ),
         ]
-        steps = [
+        return [
             *([] if finished else build),
             # any game build: the one acr-mappings was verified on is older than the game soon after each update, and
             # validate tells whether the mappings are good. --force: those that failed it are not taken from the cache.
             (None, "mappings", [str(tool), "dump", *where, "--allow-build-mismatch", "--force"]),
             (None, "validate", [str(tool), "validate", *where, "--tool", str(additive / "acr-additive.exe")]),
         ]
-    elif what == "extract":
-        steps = [(None, "extract", pwsh("mods/stage/build.ps1", "-ExtractOnly"))]
-    else:
-        raise ValueError(f"nothing to do for {what!r}")
-    return InstallJob(what, steps, env=environment(game, work, found), cwd=folders.BUILDER, log=log)
+    if what == "extract":
+
+        def extract() -> list[str]:
+            found, _ = needs.usmap(game, work)
+            if found:
+                env["ACR_USMAP"] = str(found)
+            # without its stamp the script extracts all of it again; with it, only the files that are not there
+            (work / needs.LEGACY_STAMP).unlink(missing_ok=True)
+            return pwsh("mods/stage/build.ps1", "-ExtractOnly")
+
+        return [(None, "extract", extract)]
+    raise ValueError(f"nothing to do for {what!r}")

@@ -8,11 +8,15 @@ Steps 1 to 7 do not need the PC with the game; step 8 needs it on, in remote mod
 On the PC with the game:
 
 1. Install the app, the **same version** as on the PC you draw on.
-2. Open its window and get 8 · Install ready, as for installing there: the game's folder and the builder's work folder
-   (Settings), PowerShell 7, the mappings. Then close it.
+2. Install PowerShell 7: `winget install --id Microsoft.PowerShell --source winget`.
 3. Start remote mode: **ACR Map Generator (remote mode)** in the Start menu, or `acr-map-generator --remote`. It is a
    console with this PC's address, a pairing key and what it does. Windows may ask to let it through the firewall: allow
    it on private networks.
+
+Its window is not needed there. As it starts, remote mode makes what an install needs of the game's files and is missing:
+it reads the game's mappings (**the game opens, then closes by itself**) and extracts its base files. With the game open,
+it waits until it is closed. What it cannot make it says: a game's folder that is not found in the Steam libraries is
+given with `--game <folder>`, and the builder's work folder, on the game's drive, with `--work <folder>`. Both are kept.
 
 On the PC you draw on, in **Settings, The game on another PC**: Find the PC, choose it, type or paste the key, Pair. If it is not
 in the list, type the address that the console shows.
@@ -36,7 +40,9 @@ paired or has another version of the app. Closing the console stops remote mode,
 - A stage of the PC with the game, or of another paired app, that has the same name in the game is never replaced.
 - **Test play** opens the game on the other PC, at the stage. The cars and the variants are those of the game there; what
   you choose is kept on the PC you draw on. Steam must be installed there, and someone signed in to Windows.
-- Reading the mappings is done on the PC with the game, in the app's window.
+- After an update of the game, its mappings are of another version and its base files changed: remote mode sees it as it
+  starts and before each install, and makes them again. To have them made again anyway: `acr-map-generator --remote
+  --refresh-game-data`.
 
 To install on this PC again, uncheck **Install on ...** in Settings. The pairing stays.
 

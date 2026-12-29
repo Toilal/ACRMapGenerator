@@ -11,7 +11,7 @@ acr-map-generator list                       all stages
 acr-map-generator stage-ir <id> [--fit-host | --from-m A --to-m B] [--id ID]   one-off IR export
 acr-map-generator preview <id>               hillshade PNG with roads, route and centreline
 acr-map-generator sources [kind]             data providers
-acr-map-generator --remote [--port N] [--regenerate-pairing-key]
+acr-map-generator --remote [--port N] [--regenerate-pairing-key] [--refresh-game-data] [--game DIR] [--work DIR]
                                              remote mode: installs the stages of an app on another PC (remote/)
 """
 
@@ -208,6 +208,20 @@ def main() -> None:
         action="store_true",
         help="with --remote: a new pairing key in place of the one kept; the apps already paired stay paired",
     )
+    ap.add_argument(
+        "--refresh-game-data",
+        action="store_true",
+        help="with --remote: read the game's mappings and extract its base files again, even when they look up to date",
+    )
+    ap.add_argument(
+        "--game", dest="game_dir", metavar="DIR", help="with --remote: the game's folder, kept for the next times"
+    )
+    ap.add_argument(
+        "--work",
+        dest="work_dir",
+        metavar="DIR",
+        help="with --remote: the builder's work folder, on the game's drive, kept as well",
+    )
     sub = ap.add_subparsers(dest="command")
     steps = [s.name for s in pipeline.STEPS]
 
@@ -313,9 +327,26 @@ def main() -> None:
 
         if args.command:
             ap.error("--remote goes alone")
-        return server.main(args.port or remote.PORT, new_key=args.regenerate_pairing_key)
-    if args.regenerate_pairing_key:
-        ap.error("--regenerate-pairing-key goes with --remote")
+        from .install import folders
+
+        try:
+            if args.game_dir:
+                folders.set_game_dir(args.game_dir)
+            if args.work_dir:
+                folders.set_work_dir(args.work_dir)
+        except ValueError as e:
+            ap.error(str(e))
+        return server.main(
+            args.port or remote.PORT, new_key=args.regenerate_pairing_key, refresh=args.refresh_game_data
+        )
+    for option, given in (
+        ("--regenerate-pairing-key", args.regenerate_pairing_key),
+        ("--refresh-game-data", args.refresh_game_data),
+        ("--game", args.game_dir),
+        ("--work", args.work_dir),
+    ):
+        if given:
+            ap.error(f"{option} goes with --remote")
     if not args.command:
         ap.error("a command is needed, or --remote")
     migrate_old_work()

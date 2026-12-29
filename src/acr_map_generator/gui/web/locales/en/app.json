@@ -117,6 +117,7 @@
   "settings.remote.state.down": "{{name}}: no answer",
   "settings.remote.state.unpaired": "{{name}}: not paired any more",
   "settings.remote.state.version": "{{name}}: another version of the app",
+  "settings.remote.state.preparing": "{{name}}: getting ready…",
   "settings.remote.state.wait": "{{name}}: connecting…",
   "settings.remote.state.title": "The PC with the game, {{name}} ({{where}}). Click for Settings",
   "settings.remote.apps": "Apps that can install on this PC:",

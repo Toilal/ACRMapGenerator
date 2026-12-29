@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import BinaryIO
 
 from ..core import paths
+from ..install import needs
 from . import APP, PORT, PROTOCOL, discovery, pairing
 from .files import SHA
 from .identity import Identity, clean_name, paired, pc_name
@@ -221,18 +222,52 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def _say_what_is_missing() -> None:
-    from ..install import needs
-
-    missing = [r for r in needs.requirements() if not r["ok"] and r["key"] != "closed"]
-    if missing:
-        print("To install, this PC still needs (open the app's window here, 8 · Install):")
-        for r in missing:
-            print(f"  {r['title']}: {r['detail']}")
+BY_HAND = {  # what remote mode cannot make: how to give it
+    "game": "start remote mode with --game <its folder>",
+    "work": "start remote mode with --work <a folder on the game's drive>",
+}
 
 
-def main(port: int = PORT, new_key: bool = False) -> None:
-    """Remote mode until it is closed, or Ctrl+C. new_key: another pairing key than the one of the last time."""
+class Preparation:
+    """What an install needs of this PC, seen to as remote mode starts: what it can make is made, the rest is said."""
+
+    def __init__(self, service: Service, again: bool = False):
+        self._service = service
+        self._again = again
+        self._told = False
+        self.settled = False
+
+    def look(self) -> None:
+        """Called again and again until it is settled: it waits for the game to be closed."""
+        job = self._service.job
+        if self.settled or (job and job.running):
+            return
+        reqs = needs.requirements()
+        missing = [r for r in reqs if not r["ok"] and r["key"] != "closed" and r["key"] not in needs.FIXED_BY]
+        if missing:
+            print("To install, this PC still needs:")
+            for r in missing:
+                print(f"  {r['title']}: {r['detail']}")
+                how = BY_HAND.get(r["key"]) or r.get("command")
+                if how:
+                    print(f"    {how}")
+            print("Then start remote mode again.")
+        elif needs.to_prepare(reqs, self._again):
+            if needs.game_running():
+                if not self._told:
+                    print("To get ready, it has to read the game's files: close the game, and it starts")
+                self._told = True
+                return
+            try:
+                self._service.prepare(self._again)
+            except (OSError, RuntimeError) as e:
+                print(f"Not ready to install: {e}")
+        self.settled = True
+
+
+def main(port: int = PORT, new_key: bool = False, refresh: bool = False) -> None:
+    """Remote mode until it is closed, or Ctrl+C. new_key: another pairing key than the one of the last time. refresh:
+    the game's mappings and base files made again."""
     from ..install import play
 
     if hasattr(sys.stdout, "reconfigure"):
@@ -253,11 +288,12 @@ def main(port: int = PORT, new_key: bool = False) -> None:
         print(f"Paired already, with no need of the key: {', '.join(names)}")
     print("In the app on the other PC: Settings, The game on another PC. Close this window to stop.")
     play.clean_left()
-    _say_what_is_missing()
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    preparation = Preparation(server.service, refresh)
     announcer, told = None, False
     try:
         while True:
+            preparation.look()
             try:
                 if announcer:
                     announcer.refresh()

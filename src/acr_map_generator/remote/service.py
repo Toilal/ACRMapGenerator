@@ -12,12 +12,14 @@ from pathlib import Path
 from typing import BinaryIO
 
 from ..core import stage as stage_mod
-from ..install import folders, status
+from ..install import folders, jobs, needs, status
 from ..install.installer import Installer, Project, located
 from ..install.jobs import InstallJob
 from . import copies, files, identity
 
 ACR_ID = re.compile(r"[A-Za-z0-9_]{1,200}")
+HERE = {"id": "", "name": "this PC"}  # in the place of an app, for what remote mode does by itself
+PREPARING = "the PC with the game is getting ready (its console says how far): try again once it is done"
 DESCRIPTION_MOST = 20_000  # characters of the menu's info box
 
 
@@ -40,6 +42,37 @@ class Service:
     @property
     def job(self):
         return self._job
+
+    # --- getting ready: the game's mappings and its base files ---
+
+    @property
+    def preparing(self) -> bool:
+        with self._lock:
+            return self._of is HERE and bool(self._job and self._job.running)
+
+    def prepare(self, again: bool = False) -> bool:
+        """Make in the background what an install needs of the game's files and is missing, or of another version of
+        the game; False when there is nothing to make. again: all of it, whatever is there."""
+        with self._lock:
+            if self._job and self._job.running:
+                raise RuntimeError("an install is running: wait until it is done")
+            fixes = needs.to_prepare(needs.requirements(), again)
+            if not fixes:
+                return False
+            job = jobs.prepare_job(fixes, self._print)
+            if "mappings" in fixes:
+                self._print("Reading the game's mappings: the game opens, then closes by itself. Leave it alone")
+            job.start()
+            self._job, self._of = job, HERE
+        threading.Thread(target=self._prepared, args=(job,), daemon=True).start()
+        return True
+
+    def _prepared(self, job: InstallJob) -> None:
+        job.wait()
+        if job.state == "done":
+            self._print("Ready to install")
+        elif job.state == "failed":
+            self._print("Not ready: the next install tries again, and so does --refresh-game-data")
 
     def call(self, name: str, app: dict, args: dict):
         if name not in CALLS:
@@ -100,7 +133,7 @@ class Service:
         """Installer.states of the project's copy; without one, of the PC only. A stage of the same ACR id installed from
         elsewhere is not this project's: not installed, taken: whose it is."""
         if not args.get("project"):
-            return self._installer.states(None)
+            return self._ready_rows(self._installer.states(None))
         folder, project = self._project(app, args, none=True)
         with stage_mod.projects_in(folder), self._lock:
             out = self._installer.states(project)
@@ -108,7 +141,21 @@ class Service:
             whose = self._taken(row["acr_id"], folder)
             if whose:
                 row.update(state="none", taken=whose)
-        return out
+        return self._ready_rows(out)
+
+    def _ready_rows(self, out: dict) -> dict:
+        """The requirements with what is made here without being asked: it holds no install up."""
+        rows = []
+        for r in out["requirements"]:
+            if r["key"] in needs.FIXED_BY and not r["ok"]:
+                fix = needs.FIXED_BY[r["key"]]
+                r = {**r, "ok": True, "detail": "made at the next install", "say": {"key": f"install.req.later.{fix}"}}
+            elif r["key"] == "closed" and self.preparing:
+                r = {**r, "ok": False, "title": "Getting ready", "key": "preparing", "again": True}
+                r["detail"] = "it reads the game's files, and may open the game: wait until it is done"
+                r["say"] = {"key": "install.req.preparing.wait"}
+            rows.append(r)
+        return {**out, "requirements": rows}
 
     def _taken(self, acr: str, folder: Path) -> str | None:
         """Whose stage has this ACR id in the game, None when it is free or from this folder of copies."""
@@ -142,7 +189,7 @@ class Service:
             wanted = _ids(args, "stages")
             with stage_mod.projects_in(folder):
                 self._own(Project(project.location, [(s, s) for s in wanted]), folder)
-                return self._installer.install_job(project, wanted, log), folder
+                return self._installer.install_job(project, wanted, log, prepare=True), folder
 
         return self._start(app, args, job)
 
@@ -192,6 +239,8 @@ class Service:
             last = self._last.get(app["id"])
             if last and last.id == ident:
                 return self.status(app, {})  # asked again: the answer was lost
+            if self.preparing:
+                raise RuntimeError(PREPARING)
             if self._job and self._job.running:
                 raise RuntimeError(f"an install of {self._of['name']} is running: wait until it is done")
             lines: list[str] = []
@@ -241,8 +290,8 @@ class Service:
         return {"running": self._installer.game_running()}
 
     def here(self, app: dict, args: dict) -> dict:
-        """Nothing but an answer: remote mode runs, and the app is paired."""
-        return {}
+        """Nothing but an answer: remote mode runs, and the app is paired. preparing: why it does not install yet."""
+        return {"preparing": PREPARING} if self.preparing else {}
 
     def unpair(self, app: dict, args: dict) -> dict:
         """The app forgets this PC. Its copies and its stages in the game stay."""

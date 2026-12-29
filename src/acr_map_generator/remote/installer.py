@@ -214,6 +214,9 @@ class RemoteInstaller:
         self._same_version()
         for sid, whose in self._taken(wanted).items():
             raise RuntimeError(f"{sid}: its name in the game is taken by {whose}: rename one of them")
+        preparing = self._link.call("here").get("preparing")
+        if preparing:
+            raise RuntimeError(preparing)
         if self._link.call("game_running").get("running"):
             raise RuntimeError(f"the game is running on {self.machine.name}: close it first")
 
@@ -402,7 +405,7 @@ def _saved(project: Project | None) -> Path | None:
 
 def _elsewhere(row: dict) -> dict:
     """A requirement of the PC with the game: what the app can do about it is done there."""
-    out = {k: row.get(k) for k in ("key", "title", "detail", "command") if row.get(k)}
+    out = {k: row.get(k) for k in ("key", "title", "detail", "command", "say", "again") if row.get(k)}
     return {
         "title": "",
         "detail": "",
