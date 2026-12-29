@@ -638,7 +638,9 @@ near trees alone used to fill the one cap of 30,000, and the far trees were left
   crown and kind (pine, olive, orchard, broadleaf, garden: the land cover's where a land cover provider covers the
   stage, ICGC's Cobertes del Sòl in Catalonia; else by its shape). Drawn with the game's own tree meshes of the
   palette (mediterranean: Aleppo pine, olive, fig, cypress, smoke tree, boxthorn; temperate: the French, Welsh and
-  Italian stages' broadleaves and conifers; boreal: the Swedish stages' spruces, pines and birches), the one of its
+  Italian stages' broadleaves and conifers; boreal: spruces, pines and
+  birches; the spruces and pines are Monte Carlo's, whose materials take the snow of the game's weather, and the
+  spruces with snow painted on them, Sweden's, only where `[route] surface` is snow or ice), the one of its
   kind nearest in height, scaled to it, turned at random; a trunk collider within `max_distance_m`. How many: the
   caps above (placed by reference, `[objects] game_mesh_by_reference`, the builder's default: about 200 bytes each;
   the game draws each tree with its own LODs, as its impostor from about 33-57 m).
