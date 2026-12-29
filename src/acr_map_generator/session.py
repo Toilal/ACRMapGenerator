@@ -1298,6 +1298,13 @@ class Session:
 
         return view(self._roadside_stage(key), drive or None)
 
+    def rally_scene(self, key: str, drive: str | None = None) -> dict:
+        """The stage's rally day as rally_view has it, for the 3D view: on the ground of the last build
+        (builds.rally_scene)."""
+        from .builds import rally_scene
+
+        return rally_scene(self._roadside_stage(key), drive or None)
+
     def set_rally(self, key: str, change: dict, drive: str | None = None) -> dict:
         """Set some of the stage's [rally] keys (core.rally.SETTINGS, and objects: the whole list as edited on the map,
         None: nothing placed) into its Terrain draft; the view after. drive: a variant's own items (objects only: the
@@ -1356,16 +1363,28 @@ class Session:
         Terrain step's edits (the stage file on Save); as variants()."""
         from .builds.pacenotes import variant_edit_names
         from .builds.replay import copied
+        from .core.rally import COPIED_KINDS
         from .core.replay import ReplayConfig
-        from .core.variants import set_replay, set_text
+        from .core.variants import set_rally, set_replay, set_text
 
         st = self._roadside_stage(key)
         reserved = variant_edit_names(self.stage(key).stage_id)  # not given to a new variant
         had = {v.name for v in st.config.variants} | {v["name"] for v in variants if v.get("name")}
         self._edit_stage_file(st.name, lambda text: set_text(text, variants, reserved))
         # a new one: the full stage's cameras beside its road, its own from now on (#537)
-        for v in self._roadside_stage(key).config.variants:
-            if v.name not in had and v.replay is None:
+        cfg = self._roadside_stage(key).config
+        own = {v.name: v.rally for v in cfg.variants}
+        for given, v in zip(variants, cfg.variants, strict=True):
+            if v.name in had:
+                continue
+            # and the corner cut poles, those of the variant it is the other direction of or the full stage's: all of
+            # them, as its start and finish are still to be moved (the build leaves out those not beside its road)
+            of = own.get(given.get("turned_of"))
+            objs = (cfg.rally.objects if of is None else of) or []
+            poles = [o.model_dump(exclude_none=True) for o in objs if o.kind in COPIED_KINDS]
+            if poles and v.rally is None:
+                self._edit_stage_file(st.name, lambda text, n=v.name, p=poles: set_rally(text, n, p))
+            if v.replay is None:
                 try:
                     hand = copied(self._roadside_stage(key), v.name)
                 except (StageError, OSError, ValueError) as e:  # its road not measured yet, or not placed: none
@@ -1441,7 +1460,8 @@ class Session:
         max_distance_m (`distances`), far_trees_m's slider (`far_trees`: min, max, step), cover_band_m (`cover_bands`), grass_density (`grass_densities`) and palette
         (`palettes`; `auto_palette`: the one auto picks for the stage's country, `auto_palette_known`: False when the
         country has none and auto falls back to export.scenery.DEFAULT_PALETTE), the least clearance_m
-        (`clearance_min`, the rule); `file`: it has one."""
+        (`clearance_min`, the rule), whether a land use source covers it, whose fields can be filled (`fields`; None: no
+        stage file read yet); `file`: it has one."""
         st = self.stage(key)
         has = stage_exists(st.stage_id)
         config = stage_mod.read_scenery(stage_mod.terrain_text(st.stage_id) if has else "")
@@ -1467,10 +1487,19 @@ class Session:
             "palettes": list(stage_mod.SCENERY_PALETTES),
             "auto_palette": auto,
             "auto_palette_known": known,
+            "fields": self._has_land_use(stage) if stage is not None else None,
             "clearance_min": stage_mod.SCENERY_CLEARANCE_M,
             "file": has,
             "data": self._scenery_data(st.stage_id, stage) if has else None,
         }
+
+    @staticmethod
+    def _has_land_use(stage) -> bool:
+        """Whether a land use source covers the stage (its servers are not asked)."""
+        from .core import registry
+
+        named = stage.area.sources.get("landuse")
+        return any(p.covers(stage.area) for p in registry.providers("landuse") if not named or p.info.id == named)
 
     @staticmethod
     def _scenery_data(stage_id: str, stage=None) -> dict:
@@ -1550,7 +1579,8 @@ class Session:
 
     def set_scenery(self, key: str, change: dict) -> dict:
         """Set some of a stage's [scenery] choices (enabled, trees, buildings, ground_cover, max_distance_m,
-        clearance_m, palette, cover_band_m, grass_density),
+        clearance_m, palette, cover_band_m, grass_density, fill_green_fields, fill_ripe_fields,
+        fields_to_road, fields_smaller_by_road),
         checked as the build checks them (e.g. a clearance under 0.30 m is refused). A stage with a stage file gets
         them in its Terrain draft (the stage file on Save); one without keeps them until write(). The stage's scenery() after."""
         st = self.stage(key)
@@ -1574,7 +1604,13 @@ class Session:
             return none
         if not stage_exists(st.stage_id):
             return none
-        return scenery_view(stage_mod.load_stage(st.stage_id))
+        from .export.scenery import load
+
+        stage = stage_mod.load_stage(st.stage_id)
+        view = scenery_view(stage)
+        for shown, t in zip(view["trees"], load(stage)[0]):  # the kinds the stage is built with (low_as_forest)
+            shown[3] = t["kind"]
+        return view
 
     def write(self, key: str, *, dry_run: bool = False, log=_quiet, **opts) -> ImportResult:
         """Write the stage file, <location>/<stage>/<stage>.toml, from the analysis (and the check views)."""

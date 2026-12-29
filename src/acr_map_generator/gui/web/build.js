@@ -484,8 +484,12 @@ function set3d(on) {
       window.viewer3d.setNotes(null);
       window.viewer3d.blockDrive("");
     }
-    if (window.viewer3d) window.viewer3d.show(state.stage ? state.stage.label : state.outlines.map((o) => o.label), state.stage ? variants.name() : null);
-    refreshStates(); // is it as the stage is now (note3d)
+    // Terrain and Props: the rally items as they are now (rally.show3d)
+    const now = onTerrainStep() && !!state.stage;
+    if (window.viewer3d) window.viewer3d.show(state.stage ? state.stage.label : state.outlines.map((o) => o.label), state.stage ? variants.name() : null, now);
+    // is it as the stage is now (note3d): after the rally items, which would wait for it (seconds, the first time)
+    if (now) rally.show3d().finally(refreshStates);
+    else refreshStates();
   } else if (window.viewer3d) window.viewer3d.hide();
   if (!on) map.invalidateSize();
   // back to Terrain's or Props' map: the elevation graph the 3D view hid, again (stageProfile drops it when the step
@@ -504,7 +508,10 @@ function note3d() {
     if (unsaved.includes(o.stage_id)) return true;
     return state.stepNo === STEP.notes ? ir3dNeed(o.label) : buildNeed(o.label) !== "current";
   };
-  $("v3-note").hidden = !(state.stage ? [state.stage] : state.outlines).some(behind);
+  const note = $("v3-note");
+  note.dataset.i18n = onTerrainStep() && state.stage ? "map.v3.older.rally" : "map.v3.older";
+  note.textContent = t(note.dataset.i18n);
+  note.hidden = !(state.stage ? [state.stage] : state.outlines).some(behind);
 }
 
 function drawBuilt(v) {

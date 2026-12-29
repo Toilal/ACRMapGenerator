@@ -38,6 +38,13 @@ internal static partial class StageSelfTest
         check(barbed is null, "barbed wire: the game's tapes written again from their values are their bytes" + (barbed is null ? "" : $": {barbed}"));
     }
 
+    /// A mesh in a texture of its own (VisualObjects.OwnTexture.cs).
+    static void OwnTextureTest(Action<bool, string> check)
+    {
+        var bad = VisualObjects.OwnTextureSelfTest();
+        check(bad is null, "acr_texture: a mesh drawn with its own UVs in its texture's section" + (bad is null ? "" : $": {bad}"));
+    }
+
     /// The ground levelled for the service park (ServicePark.FlattenGround): where two of its sections meet, on the slope
     /// round the pad too, both have the same normal, so the light does not break between their textures.
     static void PadLightTest(Action<bool, string> check)

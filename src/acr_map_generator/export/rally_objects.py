@@ -24,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..core.rally import DRIVE_KINDS, GROUPS, LINES, MODELS, livery_of
+from ..core.rally import COPIED_KINDS, DRIVE_KINDS, GROUPS, LINES, MODELS, livery_of
 from .ir_objects import box, collider, game_mesh, quad_mesh, quat, template, unique_ids, yaw_quat
 from .rally import TENT_LEG, TENT_SCALE, SideRoads, Track, Where, drive_place, in_buildings, place
 from .roadside import (
@@ -937,7 +937,7 @@ def stage_objects(
     notes, each drive's own objects: drive_objects). ground: the land for the rules; mesh (mesh_ground.MeshGround): the
     one built, which everything stands on. drives: the variants placed (export/variants.py): with them, the objects of
     the kinds each drive has of its own (core.rally.DRIVE_KINDS) are each drive's (drive_objects), not in the block."""
-    from ..core.stage import CATEGORY
+    from ..core.stage import on_snow
 
     cfg = stage.config.rally
     track = Track(road.cl, (road.hl, road.hr), road.cf, ground)
@@ -958,7 +958,7 @@ def stage_objects(
     if drives:
         objs = [o for o in objs if o["kind"] not in DRIVE_KINDS]
     objs = [*objs, *tape_lines(stage, road.cl, (road.hl, road.hr), road.s, sec.s0, sec.s1)]
-    winter = CATEGORY.get(stage.config.route.surface) == "Snow"  # the spectators' clothes
+    winter = on_snow(stage)  # the spectators' clothes
     livery = livery_of(stage.config.location.country)
 
     def stand(xy):
@@ -994,7 +994,9 @@ def drive_lists(stage, full: list[dict], track: Track, sec, drives, ground) -> t
             if not keep.all():
                 notes.append(f"{v.name}: {int((~keep).sum())} of its own objects left out: not beside its road")
                 objs = [o for o, k in zip(objs, keep) if k]
-        elif v.rally is None and full:
+        # the poles it got when it was made are not placed for it
+        copied = v.rally is None or (v.rally and all(o.kind in COPIED_KINDS for o in v.rally))
+        if copied and any(o["kind"] not in COPIED_KINDS for o in full):
             notes.append(
                 f"{v.name}: none of its own signs, points or vehicles placed yet (3 · Props: choose it, By rules)"
             )

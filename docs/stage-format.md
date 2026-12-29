@@ -357,7 +357,9 @@ Each drive has its own rally day items of five groups: the control signs with th
 points, the vehicles, the course marking and the chicanes. They are seen only when that drive is driven. The full stage's are in
 `[rally] objects`, a variant's in its `rally`; 3 · Props places them with that drive chosen (By rules, along it and
 facing its drivers, or by hand), and the build uses each list as it is: it places none of them by the rules. A new
-variant has none until they are placed. Its items stay where they are when its points are moved or it is turned round:
+variant gets a copy of the corner cut poles, the full stage's or those of the variant it is the other direction of, its
+own from then on: a change of the one's does not change the other's. It has nothing else until it is placed. Its items
+stay where they are when its points are moved or it is turned round:
 the build leaves out those not beside its road and says when its start or finish signs stand more than 30 m from its
 start or finish (By rules places them again). No rule places a chicane: Copy, on the Chicanes row with a variant chosen,
 puts the full stage's beside the variant's road in place of its own, a reversed one's turned round and pointing left for
@@ -468,7 +470,7 @@ of each road that leaves the route; paths and bridleways found but off).
 
 Ditches, guardrails, stone parapets, retaining walls and rockfaces along the road, and a gravel strip at its edge,
 placed by rules from the terrain model: plausible, not a survey of what is really there; wire and wooden fences, barbed wire nets, crowd barriers,
-the rally day's tape, barbed wire fences and safety netting, placed by hand only (runs, no rule). Only the stage IR uses it.
+the rally day's tape, barbed wire fences and safety netting, and concrete blocks, placed by hand only (runs, no rule). Only the stage IR uses it.
 
 The app's Terrain step (2) sets it per stage: one tick box each for guardrails, ditches, walls, parapets and
 rockfaces (`enabled` is on while any is on or runs are placed; the other keys stay; a kind the file does not name
@@ -528,6 +530,7 @@ Sampled every 2 m on both sides, 0.5 to 8 m beyond the edge:
 | tape_line | placed by hand only (Props, Side props, Road lines): for the rally day, with or without `[rally]` | the rally day's red and white tape, or all `color = "red"` / `"green"`, as `[rally]`'s `tape`: 1 m high, a pole every 4 m, 1.8 m beyond the edge; the car breaks it. Inside a bend with no room for it, it cuts across |
 | barbed_wire | placed by hand only (Props, Side props, Road lines), with or without `[rally]`; `poles = "branch"` (crooked branches, the default when not set) or `"post"` (wooden posts) | the game's barbed wire fence (`BC_LargeTapeActorBarbedWireFence`, three barbed wires 0.8 m high, its own material), 1.8 m beyond the edge, strung as the game's stages have it: on the game's crooked branches (Munster's, of three sizes, about 1.2 to 1.6 m) a pole every 6.2 m at most, or its wooden posts (Sisteron's, 1.13 m) every 4.3 m at most; each pole turned its own way and leaning a little (up to 8 degrees a branch, 5 a post), tied at its top. The car knocks the poles over and the wire with them. Placed as the tape: the builder ties the game's own wire when it places the game's meshes by reference; otherwise one grey wire, not breakable |
 | safety_net | placed by hand only (Props, Side props, Road lines), with or without `[rally]` | the game's orange safety netting (`BC_LargeTapeActor`, 0.8 m high, its own material) 1.8 m beyond the edge, strung as the game's stages have it: on the tape's wooden stake (`SM_WoodenNarrowBeamShort`) every 6 m at most, each stake turned its own way and leaning a little (up to 3 degrees), the netting tied 1 m above the ground and hanging to 0.2 m. The car knocks the stakes over and the netting with them. Placed as the tape: the builder ties the game's own netting when it places the game's meshes by reference; otherwise an orange band of netting, not breakable |
+| concrete_block | placed by hand only (Props, Side props, Road lines): no rule places it, and the rules keep the other kinds off it | worn white concrete blocks (malecones, as on Spain's mountain passes) 1.5 m long, 0.55 m high and 0.4 m thick, about 0.5 m apart, their face 0.5 m beyond the edge on the same level shoulder as a parapet, following the road's grade, each a few centimetres out of place; four variants with the paint peeling and corners broken off, one in about seventeen almost bare; they go on 0.8 m below the ground; box colliders (`PM_WallConcrete`). Shapes and texture are made in code (`export/concrete_blocks.py`). `offset_m` does nothing for it |
 
 A fence, crowd barrier, tape, barbed wire or safety netting stands further out (or nearer) with its run's own `offset_m`, 0.5 to 10 m (a tape 0 to 3 m) from the road's edge
 to its middle (the app: click it, From the road). The rally day's signs stand between the road and one more than 1.8 m
@@ -609,6 +612,10 @@ enabled = true
 # cover_band_m = 12        # grass within this of the road's edge (2-50; the app: 6, 12, 25, 50)
 # grass_density = "normal" # sparse (about 1 clump per 5 m² of grass), normal (1 per 2.2 m²), dense (1 per m²);
                            # low plants among them on 0.1, 0.25, 0.4 of the grass
+# fill_green_fields = true # green crops and meadows filled with tall green grass, out to max_distance_m (100 m at most)
+# fill_ripe_fields = true # ripe cereal fields filled with tall dry grass, as far
+# fields_to_road = true    # that grass right up to the road too (clearance_m from its edge), not only past 2.5 m
+# fields_smaller_by_road = true # its clumps smaller the nearer the road; false: as tall there as in the field
 ```
 
 **How far the trees go, and how many.** Two settings say where trees go; caps in the code say how many at most.
@@ -634,9 +641,13 @@ near trees alone used to fill the one cap of 30,000, and the far trees were left
 
 - **Trees**: one per crown (a local maximum of the height above the ground at least 3 m high), with its height,
   crown and kind (pine, olive, orchard, broadleaf, garden: the land cover's where a land cover provider covers the
-  stage, ICGC's Cobertes del Sòl in Catalonia; else by its shape). Drawn with the game's own tree meshes of the
+  stage, ICGC's Cobertes del Sòl in Catalonia; else by its shape, which tells a conifer from 8 m up only: in the
+  boreal palette a lower tree is a conifer about as often as the tall trees within 25 m of it are, less a fifth, and
+  elsewhere a broadleaf). Drawn with the game's own tree meshes of the
   palette (mediterranean: Aleppo pine, olive, fig, cypress, smoke tree, boxthorn; temperate: the French, Welsh and
-  Italian stages' broadleaves and conifers; boreal: the Swedish stages' spruces, pines and birches), the one of its
+  Italian stages' broadleaves and conifers; boreal: spruces, pines and
+  birches; the spruces and pines are Monte Carlo's, whose materials take the snow of the game's weather, and the
+  spruces with snow painted on them, Sweden's, only where `[route] surface` is snow or ice), the one of its
   kind nearest in height, scaled to it, turned at random; a trunk collider within `max_distance_m`. How many: the
   caps above (placed by reference, `[objects] game_mesh_by_reference`, the builder's default: about 200 bytes each;
   the game draws each tree with its own LODs, as its impostor from about 33-57 m).
@@ -664,6 +675,17 @@ near trees alone used to fill the one cap of 30,000, and the far trees were left
   `max_distance_m` with the game's boxthorn, both without a collider (decor) and at most 9,000 and 120; loose stones
   on rock, at most 1,500 (by reference: 400,000 grass clumps, thinned evenly past that, which the builder fades out 100-150 m from the camera ([objects] cover_cull_m), 3,000 bushes, 5,000 stones). The terrain's triangles on rock become surface code `GroundRock` (`PM_SurfaceRock`, drawn with a rock
   texture).
+- **Fields** (`fill_green_fields`, `fill_ripe_fields`, both on; with `ground_cover`): where a land use source covers
+  the stage (France, Estonia, Spain), its green crops and meadows are filled with tall green grass and its ripe cereal
+  (arable land that is yellow in the aerial photo) with tall dry grass, out to `max_distance_m`, 100 m at most. Drawn
+  with two of the game's meshes of about 30 tufts each, 4.4 m and 2.2 m apart, each tilted to its ground; single
+  clumps where a patch does not fit (a field's margin, uneven ground). None of it on side roads, in
+  yards, in ditches lined with concrete or gravel or at buildings, nor, without `fields_to_road`, in the first 2.5 m from the road, where the roadside's own small
+  plants grow; with `fields_to_road` (on) the fields' grass goes in among them, up to `clearance_m` from the road's edge,
+  its single clumps smaller the nearer the road (`fields_smaller_by_road`, on; off: as tall as in the field, each moved
+  just far enough out to clear the road). In a ripe field the green clumps more than 3.5 m from the road are left out. They count among the
+  400,000 grass clumps, after the others, thinned evenly past that. Only when the builder places the game's meshes by
+  reference. On the one PC tried, a 7.5 km stage with 94,000 of them ran hardly any slower.
 - **Clearance**: no tree's, building's, tuft's or stone's plan footprint comes within `clearance_m` (never under
   0.30 m) of the road's edge (the built centre line and its edges, as the roadside's). A tree too close is turned,
   then made smaller (down to 60 %), else left out; a building loses the strip facing the road, else is left out.
@@ -748,19 +770,21 @@ a safety plan.
 
 ### `[planting]` (optional)
 
-Trees planted by hand on the app's map (3 · Props, Free props, Trees), beside those `[scenery]` finds. They are built as
+Trees and shrubs planted by hand on the app's map (3 · Props, Free props, Trees and shrubs), beside those `[scenery]` finds. They are built as
 they are, with `[scenery]` off too (where no LiDAR point cloud is open), at any distance from the road and beside a
-building: a tree on the road stands on the road. The rally day's rules keep the spectators out from under them.
+building: one on the road stands on the road. The rally day's rules keep the spectators out from under them.
 
 ```toml
 [planting]
-trees = [  # at: lon, lat; kind: conifer or broadleaf; height: 2 to 40 m
+trees = [  # at: lon, lat; kind: conifer, broadleaf or shrub; height: 2 to 40 m, a shrub's 0.5 to 3 m
   { at = [3.0894636, 44.8920796], kind = "conifer", height = 14.0 },
+  { at = [3.0895120, 44.8921010], kind = "shrub", height = 1.5 },
 ]
 ```
 
-At most 5000. Each is drawn with a tree of `[scenery]`'s `palette` (by the stage's country without one) of about that
-height, solid as the others.
+At most 5000. A tree is drawn with one of `[scenery]`'s `palette` (by the stage's country without one) of about that
+height, solid as the others. A shrub is the game's boxthorn in every country, as high as set: solid (its trunk) from
+1.2 m up, driven through below that.
 
 ### `[replay]` (optional)
 

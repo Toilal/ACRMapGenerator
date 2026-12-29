@@ -27,6 +27,8 @@ const v3 = {
   scene3d: null,
   line: null, // { pts: Vector3[], s: number[] } the centre line with distances
   drive: { on: false, playing: false, s: 0, speed: "auto", v: 0 }, // speed: km/h, or "auto" (the bends'); v: m/s now
+  now: false, // the rally items: the stage's as they are now (3 · Props), not the last build's (setRally)
+  rally: null, // those, while they show: ir_scene's `roadside` of them alone
   many: false, // several stages shown together (the location): no drive
   ir: null, // the shown stage's {start, finish} (distances on the line), stage id and drive: runOn starts from them
   endS: null, // where the drive stops, when not at the end of the line (a variant's stop, runOn)
@@ -99,7 +101,9 @@ function status(key, opts) {
 
 // --- loading stages: one (orbit or drive) or several together (the location) ---
 // drive: one stage's [[variants]] one (by name), its road on the full stage's level (6 · Build, #530)
-async function show(keys, drive = null) {
+// now: one stage's rally items as they are now, which setRally brings: the last build's are not shown meanwhile
+const viewId = (keys, drive) => keys.join("\n") + (drive ? `\n@${drive}` : "");
+async function show(keys, drive = null, now = false) {
   keys = [].concat(keys);
   if (keys.length !== 1) drive = null;
   if (!v3.renderer) init();
@@ -107,8 +111,12 @@ async function show(keys, drive = null) {
   wake();
   v3.box.hidden = false;
   resize();
-  const id = keys.join("\n") + (drive ? `\n@${drive}` : "");
-  if (v3.key === id && v3.root) return showPlayer(); // another step may show it now
+  const id = viewId(keys, drive);
+  v3.now = now;
+  if (v3.key === id && v3.root) {
+    applyRally();
+    return showPlayer(); // another step may show it now
+  }
   v3.key = id;
   clear();
   const run = ++v3.loading;
@@ -151,6 +159,7 @@ async function show(keys, drive = null) {
     addScenery(sc, g);
     return g;
   });
+  drawRally(); // come before the stage was there
   placeCamera(scs, groups);
   applyEdges();
   v3.many = scs.length !== 1;
@@ -266,6 +275,7 @@ function clear() {
     });
   }
   v3.root = null;
+  v3.rally = null;
   v3.ir = null; // its timing (runOn)
   v3.endS = null;
   v3.car = null; // with the scene
@@ -600,6 +610,8 @@ const ROADSIDE_COLOURS = {
   guardrail_metal: 0xb4b9be,
   retaining_wall_stone: 0x9e9384,
   parapet_stone: 0xcbb68f,
+  concrete_block: 0xdad8d0, // white paint, worn
+  concrete_block_bare: 0x98948b,
   rockface_rock: 0x6f6658,
   fence_wire: 0x24432f,
   fence_wood: 0x7a5a3c,
@@ -632,20 +644,24 @@ const ROADSIDE_COLOURS = {
 };
 const RALLY_TEMPLATE = "acrmg_rally_"; // export/rally_objects.py PREFIX
 async function addRoadside(rs, parent, loader) {
+  const [group, day] = await roadsidePieces(rs, loader);
+  group.name = "roadside";
+  parent.add(group, day);
+  applyRoadside();
+  applyRally();
+}
+// the pieces of a Stage IR's roadside, and in a group of their own the rally day's (acrmg_rally_*): the legend's rally
+// items box; both empty when their file does not load
+async function roadsidePieces(rs, loader) {
+  const group = new THREE.Group(),
+    day = new THREE.Group();
+  day.name = "rally";
   let gl;
   try {
     gl = await loader.loadAsync(rs.file);
   } catch (_) {
-    return;
+    return [group, day];
   }
-  // the rally day's pieces (acrmg_rally_*) in their own group: the legend's rally items box
-  const group = new THREE.Group(),
-    day = new THREE.Group();
-  group.name = "roadside";
-  group.visible = roadsideShown();
-  day.name = "rally";
-  day.visible = rallyShown();
-  parent.add(group, day);
   const m = new THREE.Matrix4(),
     q = new THREE.Quaternion(),
     p = new THREE.Vector3(),
@@ -671,9 +687,41 @@ async function addRoadside(rs, parent, loader) {
       (rally ? day : group).add(mesh);
     }
   }
-  if (day.children.length) document.getElementById("v3-rally").hidden = false;
-  wake();
+  return [group, day];
 }
+
+// the rally items as the stage has them now, in place of the last build's (3 · Props, rally.show3d): rs as addRoadside's,
+// of them alone; null: the last build's (they could not be placed). Only for the stage and variant shown
+function setRally(key, drive, rs) {
+  if (v3.key !== viewId([key], drive)) return;
+  v3.now = !!rs;
+  v3.rally = rs;
+  if (rs) drawRally();
+  else applyRally();
+}
+async function drawRally() {
+  const rs = v3.rally,
+    root = v3.root;
+  if (!rs || !root) return; // show draws them once the stage is there
+  const day = rs.file ? (await roadsidePieces(rs, new GLTFLoader()))[1] : new THREE.Group();
+  day.name = "rally";
+  day.userData.now = true;
+  if (v3.rally !== rs || v3.root !== root) return dropPieces(day); // changed again meanwhile
+  const stage = root.children[0]; // one stage's (show)
+  for (const old of stage.children.filter((o) => o.userData.now)) {
+    stage.remove(old);
+    dropPieces(old);
+  }
+  stage.add(day);
+  applyRally();
+}
+// their pictures stay: one for every sign of a kind (rally_shapes3d.js)
+const dropPieces = (day) =>
+  day.children.forEach((o) => {
+    o.geometry.dispose();
+    o.material.dispose();
+    o.dispose();
+  });
 
 // the trees and buildings the Stage IR places, as simple shapes (builds.ir_scenery): a conifer a cone, a broadleaf a
 // round crown, each on a trunk, at the tree's measured size; a building a box as the IR places it. One instanced mesh per shape and piece
@@ -2226,7 +2274,7 @@ function applyRoadside() {
   if (v3.root) v3.root.traverse((o) => o.name === "roadside" && (o.visible = roadsideShown()));
 }
 
-// the rally items toggle: the map's box
+// the rally items toggle: the map's box; those of the last build or the stage's as they are now (v3.now)
 function rallyShown() {
   return boxShown("mapRally");
 }
@@ -2234,7 +2282,15 @@ function applyRally() {
   wake();
   const box = document.querySelector("#v3-rally input");
   if (box) box.checked = rallyShown();
-  if (v3.root) v3.root.traverse((o) => o.name === "rally" && (o.visible = rallyShown()));
+  let any = false;
+  if (v3.root)
+    v3.root.traverse((o) => {
+      if (o.name !== "rally") return;
+      const on = !!o.userData.now === v3.now;
+      o.visible = on && rallyShown();
+      any ||= on && o.children.length > 0;
+    });
+  document.getElementById("v3-rally").hidden = !any;
 }
 
 // the trees and buildings toggle: the map's box
@@ -2372,6 +2428,7 @@ function step(d) {
 
 window.viewer3d = {
   show,
+  setRally,
   hide,
   tv,
   drive: (on) => setDrive(on),

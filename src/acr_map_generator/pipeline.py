@@ -652,6 +652,7 @@ STEPS: list[Step] = [
                 "core/pacenote_words.py",
                 "process/surface.py",
                 "export/roadside.py",
+                "export/concrete_blocks.py",
                 "core/planting.py",
                 "core/rally.py",
                 "export/rally.py",

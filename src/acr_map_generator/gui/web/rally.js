@@ -12,6 +12,7 @@
 // points, vehicles and course marking are shown and changed (its [[variants]] rally), with its road and its start,
 // finish and stop; what every drive shares is seen, changed with the full stage picked; the full stage's and the other
 // variants' own, and what is outside its road, are faded (#530).
+// In 3D (rally.show3d) they are seen as they are now too, on the last build's ground; they are changed on the map.
 // terrain.js calls load, render, draw, startAdd, cancelAdd.
 "use strict";
 
@@ -59,6 +60,7 @@ rally.load = async function (o) {
 variants.onChange(({ picked }) => {
   const o = state.stage;
   if (!o || rally.label !== o.label || !onTerrainStep()) return;
+  if (picked && terrain.on3d) set3d(true); // its road in 3D too
   if (picked && !rally.quiet) {
     terrain.cancelAdd(true);
     rally.closeCard();
@@ -67,13 +69,32 @@ variants.onChange(({ picked }) => {
   }
   if (rally.here()) rally.redrawAll();
 });
+// the 3D view (Terrain's and Props'): the rally items as they are now, saved or not, on the last build's ground. Asked
+// again after each change, once it is in the draft; only the last one asked for is drawn
+rally.show3d = async function () {
+  const o = state.stage;
+  if (!o || !onTerrainStep() || $("view3d").hidden) return;
+  const drive = rally.drive;
+  const run = (rally.run3d = (rally.run3d || 0) + 1);
+  const late = () => run !== rally.run3d || state.stage !== o || !onTerrainStep();
+  await null; // the change that asks is queued after it (rally.change)
+  await rally.queue;
+  if (late()) return;
+  let d = null;
+  try {
+    d = await api("rally_scene", o.label, drive || null);
+  } catch (e) {
+    if (!late()) reportError(e.message);
+  }
+  if (!late()) window.viewer3d.setRally(o.label, drive, d && d.exists ? d : null);
+};
 rally.show = function (o) {
   if (state.stage !== o || !onTerrainStep()) return;
   rally.render();
   const moved = (rally.timingOf || "") !== rally.drive; // another drive's start, finish and stop: the map again
   if (moved) rally.redrawAll(); // (which draws the rally items)
   else rally.draw();
-  terrain.legend(); // its rally items box, with how many
+  boxes.legend(); // its rally items box, with how many, and the 3D view's
 };
 // the map in Props for the drive picked: its road, the runs and trees faded outside it, its start, finish and stop
 rally.redrawAll = function () {

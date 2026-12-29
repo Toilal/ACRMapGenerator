@@ -18,7 +18,7 @@ from .. import menu_pictures
 from .. import native_terrain_texturing as ntt
 from ..core.files import console_text
 from ..job import Cancelled, Job
-from . import folders, lock, needs, prebuilt, stage_spec, status
+from . import folders, kept, lock, needs, prebuilt, stage_spec, status
 
 # a job's steps: (stage or None for them all, the step's name, what it does: InstallJob)
 Steps = Sequence[tuple[str | None, str, "list[str] | Callable"]]
@@ -126,15 +126,19 @@ def name_locations(specs: list[Path], work: Path, log: Callable[[str], None]) ->
         if not dev and loc.get("PlateName"):
             want["Name"] = want.pop("PlateName")
         if want != loc:
-            status.write_spec(f, {**spec, "Location": want})
+            kept.renamed(f, {**spec, "Location": want}, work)
             log(f"  {f.name}: in the menu as {want['Name']}")
 
 
 def lost_ir(work: Path, keep: set[str]) -> str | None:
     """Why the install step would fail, None when it would not: it builds the menu tables from every spec installed
-    with its container, and one whose Stage IR is gone (lost_stages) stops it. `keep`: the ACR ids (lowercase) whose
+    with its container, and one whose Stage IR is gone (lost_stages) and was not kept (kept.py) stops it. `keep`: the ACR ids (lowercase) whose
     spec is written again before then. Checked before the builds, which take minutes."""
-    lost = status.lost_stages(work, keep)
+    lost = [
+        s
+        for s in status.lost_stages(work, keep)
+        if not kept.kept_ir(folders.specs_dir(work) / f"{s['id'].lower()}.json", work)
+    ]
     if not lost:
         return None
     return (
@@ -338,6 +342,7 @@ def keep_spec(spec: Path, work: Path, log: Callable[[str], None]) -> Callable[[]
         record = folders.content_dir(work) / f"{spec.stem}.pending.json"
         if record.is_file():
             os.replace(record, folders.content_dir(work) / f"{spec.stem}.json")
+        kept.done(spec.stem, work)
 
     return keep
 
@@ -356,13 +361,11 @@ def write_credits(sid: str, acr: str, work: Path) -> Callable[[], None]:
     return write
 
 
-def _recorded(
-    ir: Path, acr: str, work: Path, command: list[str], origin: dict | None = None
-) -> Callable[[], list[str]]:
-    """The build step: the Stage IR's content recorded as it starts (status.ir_record), then the build's command line."""
+def _recorded(it: Item, spec: Path, work: Path, command: list[str]) -> Callable[[], list[str]]:
+    """The build step: what it is built from recorded as it starts (_record), then the build's command line."""
 
     def start() -> list[str]:
-        status.ir_record(ir, acr, work, origin)
+        _record(it, spec, work)
         return command
 
     return start
@@ -384,6 +387,7 @@ def remove_ids(work: Path, ids: set[str], log: Callable[[str], None]) -> None:
             if f.is_file():
                 f.unlink()
                 log(f"  removed {f}")
+        kept.remove(a, work)
 
 
 @dataclass
@@ -441,8 +445,10 @@ def spec_command_args(
     return args
 
 
-def _record(it: Item, work: Path) -> None:
+def _record(it: Item, spec: Path, work: Path) -> None:
+    """The Stage IR's content recorded (status.ir_record) and what the menu tables take of it kept (kept.keep)."""
     status.ir_record(it.ir, it.acr, work, it.origin)
+    kept.keep(spec, it.ir, kept.pending(it.acr, work))
 
 
 def install_job(stages: list[tuple[str, Path, str]], options: dict, log: Callable[[str], None]) -> InstallJob:
@@ -475,13 +481,14 @@ def install_items(
     gone = lost_ir(work, {acr.lower() for _, _, acr in stages})
     if gone:
         raise RuntimeError(gone)
+    kept.keep_missing(work, {acr.lower() for _, _, acr in stages}, log)
     steps: list = list(first)
     pending = folders.pending_dir(work)
     for i, it in enumerate(items(work)):
         spec = pending / f"{it.acr.lower()}.json"
         steps.append((it.name, "spec", lambda it=it: pwsh("scripts/gen-ir-spec.ps1", *it.args(pending))))
         if not it.build:
-            steps.append((it.name, "record", functools.partial(_record, it, work)))
+            steps.append((it.name, "record", functools.partial(_record, it, spec, work)))
             steps.append((it.name, "keep spec", keep_spec(spec, work, log)))
             steps.append((it.name, "credits", it.credits))
             continue
@@ -489,13 +496,14 @@ def install_items(
         if i:
             build.append("-SkipToolBuild")  # acr-ref and acr-additive: built by the first stage's
         command = pwsh("mods/additive/build.ps1", *build)
-        steps.append((it.name, "build", _recorded(it.ir, it.acr, work, command, it.origin)))
+        steps.append((it.name, "build", _recorded(it, spec, work, command)))
         steps.append((it.name, "keep spec", keep_spec(spec, work, log)))
         steps.append((it.name, "credits", it.credits))
 
     def install_all() -> list[str]:  # when the builds are done: a stage installed for the first time has its spec now
         specs = status.installed_with(work, log)
         name_locations(specs, work, log)
+        specs = kept.menu_specs(work, specs)
         return pwsh_call("scripts/install-ir-stages.ps1", "-Prefix", folders.PREFIX, stages=specs)
 
     steps.append((None, "install", install_all))
@@ -517,11 +525,12 @@ def uninstall_job(acr_ids: list[str], log: Callable[[str], None], last: Steps = 
     def remove() -> None:
         remove_ids(work, drop, log)
 
+    kept.keep_missing(work, drop, log)
     rest = [f for f in status.installed_with(work, log) if f.stem.lower() not in drop]
 
     def install_rest() -> list[str]:
         name_locations(rest, work, log)
-        return pwsh_call("scripts/install-ir-stages.ps1", "-Prefix", folders.PREFIX, stages=rest)
+        return pwsh_call("scripts/install-ir-stages.ps1", "-Prefix", folders.PREFIX, stages=kept.menu_specs(work, rest))
 
     steps = [
         (

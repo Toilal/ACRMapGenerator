@@ -126,7 +126,8 @@ function renderInstallReqs(reqs) {
 }
 
 // Stages still in the game whose Stage IR is gone (deleted from their project, or the project deleted or moved:
-// install.lost_stages). They have no row to remove them from, and every install and uninstall stops on them
+// install.lost_stages). They have no row to remove them from; one the app kept
+// nothing of (installed by an older version) stops every install and uninstall
 function renderLostStages(lost) {
   const box = $("inst-lost");
   box.hidden = !lost.length;
