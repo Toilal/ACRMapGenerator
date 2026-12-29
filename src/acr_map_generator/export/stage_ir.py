@@ -554,7 +554,7 @@ def _objects(
     if stage.config.scenery.enabled or stage.config.planting.trees:
         from .mesh_ground import MeshGround
         from .scenery import build_objects as scenery_objects
-        from .scenery import fields_filled, merge
+        from .scenery import merge
 
         paved = np.array([SURFACES[v].category == "Tarmac" for v in stage.surface_at(road.s, cl[:, :2], road.s)])
         codes = {**DEFAULT_SURFACES, **stage.config.export.stage_ir.surfaces}
@@ -579,8 +579,6 @@ def _objects(
                 print(f"  grass by zone: {sc_placed['grass_zones']}")
             if "fields" in sc_placed:
                 print(f"  fields filled: {sc_placed['fields']}")
-            elif fields_filled(stage):
-                print("  WARNING: the fields are not filled: no land use map here, or the builder copies the meshes")
         if sc_obj is not None:
             objects = merge(objects, sc_obj)
             glb = {**(proto if rs_plan is not None and proto else {}), **sc_proto}

@@ -565,8 +565,8 @@ class SceneryConfig(_Strict):
     grass_density: Literal["sparse", "normal", "dense"] = "normal"
     # the fields filled out to max_distance_m with the game's wide patches of tall grass, where the land use map has them
     # (process/ground_classes.py): the green ones (crops, meadows), the ripe ones (cereal, by the aerial photo)
-    fill_green_fields: bool = False
-    fill_ripe_fields: bool = False
+    fill_green_fields: bool = True
+    fill_ripe_fields: bool = True
 
     @property
     def far_m(self) -> float:

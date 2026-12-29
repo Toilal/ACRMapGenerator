@@ -1636,8 +1636,8 @@ terrain.renderScenery = function () {
   dens.value = c.grass_density;
   band.disabled = dens.disabled = !c.enabled || c.ground_cover === false;
   for (const [box, kind] of [[green, "green"], [ripe, "ripe"]]) {
-    box.checked = !!c[`fill_${kind}_fields`];
-    box.disabled = band.disabled || (s.fields === false && !box.checked); // turned on before: it can still be turned off
+    box.checked = !!c[`fill_${kind}_fields`] && s.fields !== false; // on by default, with nothing to fill without a map
+    box.disabled = band.disabled || s.fields === false;
     box.parentElement.title = t(s.fields === false ? "terrain.scenery.fields.none" : `terrain.scenery.${kind}.title`);
   }
   terrain.renderSceneryData();

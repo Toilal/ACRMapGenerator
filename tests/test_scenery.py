@@ -137,6 +137,7 @@ def test_a_long_building_split_into_equal_pieces_that_tile_it():
 
 
 def _stage(**cfg):
+    cfg = {"fill_green_fields": False, "fill_ripe_fields": False, **cfg}  # they need a land use map
     return SimpleNamespace(
         config=SimpleNamespace(
             scenery=SceneryConfig(enabled=True, **cfg),
