@@ -29,6 +29,7 @@
     <button id="log-toggle" type="button" title="The log, under the map: what the app and its builds did (Ctrl+`)" data-i18n-title="bar.log.title" data-i18n="bar.log">Log</button>
     <button id="settings" title="Settings: the projects folder, the game's folder, the builder's work folder, the project's LiDAR download, exporting the project as a zip" data-i18n-title="bar.settings.title" data-i18n="bar.settings">Settings</button>
     <button id="about" title="About this app" data-i18n-title="bar.about.title" data-i18n="bar.about">About</button>
+    <button id="support-open" type="button" popovertarget="support"><span class="heart">♥</span> <span data-i18n="about.support">Support</span></button>
   </div>
 </div>
 <div id="topbar">
@@ -513,6 +514,14 @@
     </div>
   </div>
 </main>
+<div id="support" popover>
+  <span class="heart">♥</span>
+  <div>
+    <b data-i18n="welcome.support">ACRMG is free and open source</b>
+    <p><span data-i18n="welcome.support.work">It is the work of its developer's time, passion and effort.</span> <span data-i18n="welcome.support.ask">If it has helped you, please consider supporting it.</span></p>
+    <div class="row"><button id="support-kofi" type="button" class="primary">Ko-fi</button><button id="support-sponsors" type="button">GitHub Sponsors</button></div>
+  </div>
+</div>
 <dialog id="about-dialog">
   <div class="about">
     <div class="about-head">

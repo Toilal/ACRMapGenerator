@@ -378,6 +378,14 @@ body.resizing-height { cursor: row-resize; user-select: none; }
 .app-id a, .about a { color: var(--accent); text-decoration: none; }
 .app-id a:hover, .about a:hover { text-decoration: underline; }
 .app-id .app-update { background: var(--accent); color: #fff; padding: 1px 6px; font-weight: 600; }
+/* support, from the top bar: a small box under its button */
+.heart { color: #e25b6a; }
+#support { position: fixed; inset: auto; margin: 0; width: min(380px, 92vw); padding: 14px 16px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); box-shadow: 0 10px 40px #0006; font-size: 13px; line-height: 1.45; word-break: keep-all; }
+#support:popover-open { display: flex; gap: 12px; }
+#support > .heart { font-size: 20px; line-height: 1; }
+#support p { margin: 4px 0 8px; }
+#support .row { margin-bottom: 0; }
 .step-card a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .step-card a:hover { color: var(--accent); }
 #about-dialog { border: 1px solid var(--line); padding: 0; background: var(--panel); color: var(--text);
