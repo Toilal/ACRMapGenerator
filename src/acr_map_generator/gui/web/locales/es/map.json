@@ -178,6 +178,7 @@
   "map.cover.meadow": "prado",
   "map.cover.forest": "bosque",
   "map.cover.forest_conifer": "bosque de coníferas",
+  "map.cover.forest_broadleaf": "bosque de frondosas",
   "map.cover.scrub": "matorral",
   "map.cover.yard": "patios",
   "map.cover.wetland": "humedal",

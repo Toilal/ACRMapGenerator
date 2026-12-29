@@ -1,5 +1,5 @@
 """The land cover map of the Stage IR (render/land_cover/, schema land_cover/1): what the ground beside the road is, a class
-per cell (core/land_cover.CLASSES), from the ground_classes step (process/ground_classes.py). With [native_ground]
+per cell (core/land_cover.CLASSES, but FLOOR's), from the ground_classes step (process/ground_classes.py). With [native_ground]
 land_cover the builder draws each class in its own game texture (builder/docs/stage-ir.md, "land_cover").
 
 One grid over the collision mesh, in the IR's frame as the ground bake: x = easting - origin, z = origin - northing,
@@ -23,6 +23,7 @@ from ..core import manifest, registry
 from ..core.area import Area
 
 SCHEMA = "land_cover/1"
+FLOOR = {"forest_broadleaf": "forest"}  # a class -> the one whose ground it is drawn with
 ROAD_M = 2.0  # m from the drawn road (side roads too) without a class
 MIN_M2 = 30.0  # an area smaller than this goes to its surroundings
 SAMPLE_M = 0.5  # m between the points that stand for a road triangle: the distance to it is out by under 2 cm
@@ -160,6 +161,9 @@ def write_land_cover(area: Area, out: Path, ox: float, oy: float, pos: np.ndarra
     south, north = int(np.floor((oy - hi[2]) / cell)), int(np.ceil((oy - lo[2]) / cell))
     min_x, min_z = west * cell - ox, oy - north * cell
     grid = _read(index, meta, west, north, (north - south, east - west))
+    # the game has one floor for the woods that are not of conifers
+    names = [n for n in meta["classes"] if n not in FLOOR]
+    grid = np.array([names.index(FLOOR.get(n, n)) for n in meta["classes"]], np.uint8)[grid]
     beside = _near(_road_points(pos, road) - (min_x, min_z), grid.shape, cell, ROAD_M)
     grid[beside] = 0
     grid = _drop_small(grid, MIN_M2 / cell**2)
@@ -179,11 +183,11 @@ def write_land_cover(area: Area, out: Path, ox: float, oy: float, pos: np.ndarra
         "cell_m": cell,
         "min_x": min_x,
         "min_z": min_z,
-        "classes": meta["classes"],
+        "classes": names,
         "source": {"provider": layer["provider"], "title": layer["title"], "attribution": layer["attribution"]},
     }
     (folder / "manifest.json").write_text(json.dumps(m, indent=1, ensure_ascii=False), encoding="utf-8")
-    cells = np.bincount(grid.ravel(), minlength=len(meta["classes"]))
-    by = {name: round(int(n) * cell * cell) for name, n in zip(meta["classes"], cells) if name and n}
+    cells = np.bincount(grid.ravel(), minlength=len(names))
+    by = {name: round(int(n) * cell * cell) for name, n in zip(names, cells) if name and n}
     print(f"  land cover: {', '.join(f'{k} {v / 10000:.1f} ha' for k, v in by.items())} ({len(data) / 1024:.0f} KB)")
     return {"manifest": "render/land_cover/manifest.json", "source": layer["provider"], "area_m2": by}

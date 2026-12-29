@@ -710,6 +710,7 @@ COVER_COLOURS = {
     "meadow": "#b9f27c",
     "forest": "#0f6b3a",
     "forest_conifer": "#0a3f46",
+    "forest_broadleaf": "#3a8f1f",
     "scrub": "#a58a2a",
     "yard": "#ff7fc4",
     "wetland": "#38b6d8",

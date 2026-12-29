@@ -40,10 +40,10 @@ from .wfs import WfsLandUse
 # BD TOPO zone_de_vegetation, `nature` (all there are in December 2026; some overseas only)
 VEGETATION = {
     "Bois": "forest",  # a grove
-    "Forêt fermée de feuillus": "forest",
+    "Forêt fermée de feuillus": "forest_broadleaf",
     "Forêt fermée mixte": "forest",
     "Forêt fermée de conifères": "forest_conifer",
-    "Peupleraie": "forest",
+    "Peupleraie": "forest_broadleaf",  # poplars
     "Forêt ouverte": "scrub",  # single trees (10-40 % of the ground) over grass and bushes
     "Lande ligneuse": "scrub",
     "Lande herbacée": "meadow",
@@ -148,7 +148,8 @@ CROPS = {
     **_crops("AGR CBT PFR PRU PVT PWT VRG NOS NOX OLI TRU", "meadow"),
     **_crops("VRC", VINEYARD),
     **_crops("SPL SIN", "scrub"),  # rough grazing, mostly bushes; the same not used this year
-    **_crops("CAE CEE CTG SBO TCR", "forest"),  # grazed chestnut and oak woods, chestnuts, planted wood
+    **_crops("CAE CEE CTG TCR", "forest_broadleaf"),  # grazed chestnut and oak woods, chestnuts, coppice
+    **_crops("SBO", "forest"),  # planted wood
     **_crops("SAG", "wetland"),  # reeds
     **_crops("SNU", "soil"),  # runs of pigs and poultry
     # not farmed this year (yards, heaps, works), greenhouses, salt pans; plantations overseas
