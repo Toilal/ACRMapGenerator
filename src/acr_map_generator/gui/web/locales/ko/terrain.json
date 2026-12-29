@@ -308,6 +308,7 @@
   "terrain.scenery.stats": "{{trees}} · {{buildings}} (마지막 빌드): 지도의 범례에서 보입니다",
   "terrain.scenery.notPlaced": "아직 배치 안 됨: 빌드(7)가 배치하면 지도의 범례에서 보입니다",
   "terrain.scenery.tree": "나무",
+  "terrain.scenery.tree.other": "올리브, 과수, 정원수",
   "terrain.ground.style": "그리는 방식",
   "terrain.ground.aerial": "항공사진",
   "terrain.ground.styles": "게임의 텍스처",

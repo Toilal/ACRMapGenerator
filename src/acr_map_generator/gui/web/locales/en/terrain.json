@@ -312,6 +312,7 @@
   "terrain.scenery.stats": "{{trees}} · {{buildings}} (the last build): the map's legend shows them",
   "terrain.scenery.notPlaced": "Not placed yet: Build (7) places them, then the map's legend shows them",
   "terrain.scenery.tree": "Tree",
+  "terrain.scenery.tree.other": "Olives, orchards, garden trees",
   "terrain.ground.style": "Drawn with",
   "terrain.ground.aerial": "Aerial photo",
   "terrain.ground.styles": "The game's own textures",
