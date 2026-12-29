@@ -141,7 +141,8 @@ window.addEventListener("pywebviewready", async () => {
     e.preventDefault();
     window.pywebview.api.open_url(url);
   };
-  $("app-name").textContent = `${app.name || "ACR Map Generator"}${app.version ? ` v${app.version}` : ""}`;
+  const version = app.version ? ` v${app.version}` : "";
+  $("app-name").textContent = `ACRMapGenerator${version}`; // one word, as in the window's title
   $("app-github").onclick = openUrl(repo);
   // a newer release (core/update.py), asked once as the app starts; nothing when the check is off or offline
   api("check_update")
@@ -176,7 +177,7 @@ window.addEventListener("pywebviewready", async () => {
       a.hidden = false;
     })
     .catch(() => {});
-  $("about-title").textContent = $("app-name").textContent;
+  $("about-title").textContent = `${app.name || "ACR Map Generator"}${version}`;
   $("about-summary").textContent = app.summary || "";
   $("about-author").textContent = app.author || "";
   $("about-repo").textContent = repo.replace(/^https?:\/\//, "");
