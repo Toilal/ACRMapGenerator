@@ -257,6 +257,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .tool-card .bar { fill: none; stroke: #6b7076; stroke-width: 1; } .tool-card .bw { fill: none; stroke: #5f6368; stroke-width: .7; }
 .tool-card .sn { fill: none; stroke: #e85c10; stroke-width: .6; } .tool-card .sn-edge { fill: none; stroke: #e85c10; stroke-width: 1.2; }
 .tool-card .sea { fill: #2d6fa3; } .tool-card .rock { fill: #8a8178; } .tool-card .b { fill: #9b948c; stroke: #5d5750; }
+.tool-card .verge, .tool-card .green, .tool-card .ripe { fill: none; stroke-width: .9; stroke-linecap: round; }
+.tool-card .verge { stroke: #4d6b2c; } .tool-card .green { stroke: #3f7d2e; } .tool-card .ripe { stroke: #c9a24b; }
 #terrain-list-box summary { cursor: pointer; padding: 4px 0; font-weight: 600; }
 .leaflet-container.measuring, .leaflet-container.measuring .leaflet-interactive { cursor: crosshair; }
 .measure-label { background: #111; color: #fff; border: none; border-radius: 4px; padding: 2px 6px; font-size: 12px;
@@ -945,6 +947,8 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 /* Terrain: the road material and the roadside (guardrails, ditches, walls) placed along the stage */
 #terrain-box .field select { font: inherit; font-size: 13px; }
 #terrain-box .row.tight { flex-wrap: wrap; margin: 6px 0; }
+#scenery-road-size { margin: 0 0 6px 20px; font-size: 13px; }
+#scenery-road-size label { display: block; }
 #terrain-box button { white-space: nowrap; } /* a short Korean word ("기본값") is not broken a letter a line beside long text */
 #terrain-ditch .row [data-i18n] { flex: none; white-space: nowrap; } /* "깊이" on one line beside its slider */
 #terrain-add button.on { background: var(--accent); color: var(--accent-text); }
