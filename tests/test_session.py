@@ -870,6 +870,7 @@ def test_roadside_runs_edited_from_the_app(tmp_path, monkeypatch):
         "tape_line": 0,
         "barbed_wire": 0,
         "safety_net": 0,
+        "concrete_block": 0,
     }
     assert s.looks()["SS1 Test"]["placed"] == placed  # Build's panel says so
     raw = _saved(res)

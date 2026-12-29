@@ -25,6 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Where there is a land use map: France, Estonia and Spain. The game has more to draw:
   untick them if it runs slower. A stage built before gets them with its next build.
 - **The app in French** (Settings, Language: Français).
+- **Concrete blocks along the road** (3 · Props, Road lines; #601): the white blocks of Spain's mountain passes (malecones),
+  1.5 m long with gaps of 0.5 m, worn: the paint peeling, some corners broken off. Placed by hand, solid as a wall.
 
 ### Changed
 

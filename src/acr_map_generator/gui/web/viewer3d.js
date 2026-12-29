@@ -610,6 +610,8 @@ const ROADSIDE_COLOURS = {
   guardrail_metal: 0xb4b9be,
   retaining_wall_stone: 0x9e9384,
   parapet_stone: 0xcbb68f,
+  concrete_block: 0xdad8d0, // white paint, worn
+  concrete_block_bare: 0x98948b,
   rockface_rock: 0x6f6658,
   fence_wire: 0x24432f,
   fence_wood: 0x7a5a3c,
