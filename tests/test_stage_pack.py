@@ -179,6 +179,10 @@ def test_a_pack_is_for_ones_own_use_unless_its_author_says_otherwise(project, tm
     assert licence(pass_on=True, access="supporter") == PERSONAL and stage_pack.plan(project)["pass_on"] is False
 
 
+def test_the_sites_key_is_the_one_the_server_has():
+    assert sealing.key_id(sealing.SITE_KEY) == "ea19ce8db40a5566"  # another one: no pack sealed for it would open
+
+
 def test_no_pack_for_supporters_before_the_site_has_a_key(project, tmp_path, monkeypatch):
     monkeypatch.delenv(sealing.VARIABLE, raising=False)
     monkeypatch.setattr(sealing, "SITE_KEY", "")

@@ -16,7 +16,8 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.hpke import AEAD, KDF, KEM, Suite
 
-SITE_KEY = ""  # the site's public key (X25519, base64); empty until the site is open: no pack can be sealed before
+# the site's public key (X25519, base64); its private half is on the server alone. Without one no pack can be sealed
+SITE_KEY = "49S8xGGDS17Fh8nad4PpR5t7KpcG28NtYiPliHKmpAs="
 VARIABLE = "ACRMG_SEAL_KEY"  # another one, to try a server
 KEY, NONCE, TAG = 32, 12, 16  # bytes
 _SUITE = Suite(KEM.X25519, KDF.HKDF_SHA256, AEAD.AES_256_GCM)
