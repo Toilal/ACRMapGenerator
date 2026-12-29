@@ -10,8 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - **Support** at the right of the top bar: a small box with Ko-fi and GitHub Sponsors, as in About.
-- **The map says what to do first** (#590): with no project open, a panel over the map makes or opens one, and N or a tool that
-  needs a stage points to it. In a project with no stage yet, a card on the map has **Draw a stage**. **+ New stage** is
+- **Draw first, name it after** (#590): with no project open, **Draw a stage** in the panel on the left (or N) starts at once:
+  find the place, click along the road, Done. Then the project is named, its country filled in from the line, and the
+  stage goes into it; Cancel there comes back to the line. A route file or a project to open are under it. In a project with no stage yet, a card on the map has **Draw a stage**. **+ New stage** is
   now a button under the project's tree too, in every step that shows it.
 - **The 3D view of 3 · Props shows the rally items as they are now** (#420), saved or not, without a build: signs, tape,
   barriers, vehicles and spectators stand on the last build's ground just as the next build will place them, and each
@@ -36,8 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - **The top bar's texts are level with its buttons**: the project's line and the app's name sat a little higher.
-- **With no project open, the map is free**: New project and Open a project are in the panel on the left, no longer in a box
-  over the dimmed map. Move the map, look for a place or measure before making one.
+- **The steps after Route wait for a stage**: 2 to 8 are greyed until the project has one, their tooltip says so.
+- **Enter in a new project's name makes it**; it was the same as Cancel.
 - **Distances count from the start line**: 0 km on the elevation graph is the start, no longer the first point of the line,
   and so is every distance along the stage: with the mouse over the road, in the lists of surfaces, roadside and checks, on
   the map's marks and in the 3D view. The run-up before the start is less than 0. With a variant picked, from its own start.

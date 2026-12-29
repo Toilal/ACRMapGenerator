@@ -491,7 +491,8 @@ body.resizing-height { cursor: row-resize; user-select: none; }
   color: var(--muted); padding: 4px 12px 4px 6px; border-radius: 16px; }
 #steps .step .n { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
   border-radius: 50%; background: var(--line); color: var(--text); font-size: 11px; font-weight: 700; }
-#steps .step:hover { color: var(--text); border-color: var(--line); }
+#steps .step:disabled { opacity: .4; }
+#steps .step:hover:not(:disabled) { color: var(--text); border-color: var(--line); }
 #steps .step.on { color: var(--text); background: var(--sel); border-color: var(--accent); font-weight: 600; }
 #steps .step.on .n { background: var(--accent); color: var(--accent-text); }
 /* what to do first (start.js) */
@@ -507,6 +508,9 @@ body.resizing-height { cursor: row-resize; user-select: none; }
 main:has(#start-none:not([hidden])) :is(#view-switch, #route-views, #terrain-views, #notes-switch, #replay-switch, #notes-mapplay, #replay-strip) { display: none; }
 #start-none .actions { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 #start-none .actions button { padding: 8px 12px; }
+#start-none .start-zoom { margin-top: 10px; padding: 8px 10px; border-left: 3px solid var(--warn); background: var(--bg); }
+#start-none .start-length { font-size: 22px; font-weight: 600; margin-bottom: 6px; }
+#np-folder { overflow-wrap: anywhere; }
 #start-empty { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 640; padding: 12px 20px; }
 #start-empty h2 { font-size: 15px; }
 #start-empty .actions { margin-top: 10px; }

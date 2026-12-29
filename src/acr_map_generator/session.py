@@ -557,6 +557,14 @@ class Session:
             self._drawer = Drawer(f"{loc}_draw", log=self.log.append, root=root)
         return self._drawer
 
+    def take_drawer(self, drawer) -> None:
+        """The drawer of a line drawn before there was a project: its roads are kept, new ones go to the project's cache."""
+        loc = self.location["id"]
+        drawer.name = f"{loc}_draw"
+        drawer.root = stage_mod.project_cache(stage_mod.project_dir(loc), stage_mod.DRAW)
+        drawer.log = self.log.append
+        self._drawer = drawer
+
     def add_stage(self, name: str, coords: list, place: str = "") -> str:
         """A new stage with a drawn line ([[lon, lat], ...]) and its place (menu name, the folder's description);
         returns its label (its name, e.g. "SS3")."""

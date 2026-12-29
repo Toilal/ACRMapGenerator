@@ -241,6 +241,7 @@ const drawing = {
   queue: [], // clicks still waiting for their leg (drawn straight meanwhile)
   follow: true,
   busy: false,
+  naming: false, // the project of a first stage is being named: the line stays, not to be changed meanwhile
   rubber: null,
   start(name) {
     if (state.edit) toggleEdit(false);
@@ -291,6 +292,7 @@ const drawing = {
     setStatus("");
   },
   cancel() {
+    if (this.naming) return; // its project is being named: that dialog's Cancel comes back to the line
     if (this.pts.length + this.queue.length > 1 && !confirm(t("route.draw.cancel", { stage: this.name }))) return;
     this.stop();
     start.update();
@@ -400,6 +402,7 @@ const drawing = {
     drawLayer.clearLayers();
     const info = document.querySelector("#drawing-node .info");
     if (info) info.textContent = `${t("route.draw.drawing")} ${this.lengthText()}`;
+    start.length();
     const pending = this.queue.map((q) => ll(q.p));
     pointPins.draw({
       layer: drawLayer,
@@ -421,7 +424,7 @@ const drawing = {
     }
   },
   async finish() {
-    if (!this.on || pointPins.dragging) return;
+    if (!this.on || this.naming || pointPins.dragging) return;
     if (this.busy || this.queue.length) {
       this.finishing = true; // once the waiting legs are in
       this.hint(t("route.draw.finishing"));
@@ -432,6 +435,7 @@ const drawing = {
       this.hint(t("route.draw.twoPoints"));
       return;
     }
+    if (!state.file) return nameProject(); // the first stage: its project first (steps.js), then here again
     const name = this.name,
       pts = this.pts,
       coords = lineThrough(pts);
@@ -539,8 +543,14 @@ function nextStageName() {
 }
 
 function newStage() {
-  if (!state.file) return start.stageFirst();
   if (drawing.on) return;
+  if (!state.outlines.length && !start.near()) return;
+  if (!state.file) {
+    // the first stage, before its project: nothing asked now, the project's name once it is drawn
+    if (!routeOn.value) setRoute(true);
+    drawing.place = "";
+    return drawing.start("SS1");
+  }
   const name = (prompt(t("route.new.code"), nextStageName().trim()) || "").trim();
   if (!name) return;
   const asked = prompt(t("route.new.place", { stage: name }), "");
