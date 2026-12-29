@@ -25,6 +25,7 @@ from .service import Service
 
 JSON_MOST = 32 << 20  # bytes of a call: a project's list of files is some 100 bytes a file
 PAIR_MOST = 4096
+UNREAD_MOST = JSON_MOST  # bytes of a refused request's body, read so that the answer arrives
 REFRESH_S = 15.0  # between two looks at this PC's addresses
 IDLE_S = 90.0  # a connection with nothing said on it is closed
 NONCES_MOST, NONCE_S = 32, 60.0
@@ -123,7 +124,7 @@ class _Handler(BaseHTTPRequestHandler):
             return None if args is None else self._pair(args)
         app = self._app()
         if app is None:
-            return self._refuse(401, "not paired with this PC")
+            return self._refuse_unread(401, "not paired with this PC")
         args = self._json(JSON_MOST)
         if args is None:
             return None
@@ -133,10 +134,10 @@ class _Handler(BaseHTTPRequestHandler):
     def do_PUT(self) -> None:  # noqa: N802
         app = self._app()
         if app is None:
-            return self._refuse(401, "not paired with this PC")
+            return self._refuse_unread(401, "not paired with this PC")
         sha, size = self.path.removeprefix("/file/"), self._length()
         if size is None or not SHA.fullmatch(sha):
-            return self._refuse(400, "not a file")
+            return self._refuse_unread(400, "not a file")
 
         body = _Body(self.rfile, size)
 
@@ -184,7 +185,7 @@ class _Handler(BaseHTTPRequestHandler):
         """The call's arguments; None when refused, already answered."""
         n = self._length()
         if n is None or n > most:
-            self._refuse(413, "too long")
+            self._refuse_unread(413, "too long")
             return None
         try:
             args = json.loads(self.rfile.read(n) or b"{}")
@@ -208,7 +209,13 @@ class _Handler(BaseHTTPRequestHandler):
         self._answer(out)
 
     def _refuse(self, code: int, why: str) -> None:
-        self._answer({"error": why}, code, close=True)  # its body was not read
+        self._answer({"error": why}, code, close=True)
+
+    def _refuse_unread(self, code: int, why: str) -> None:
+        """Before its body was read. Closed with some of it unread, the connection is reset, and the answer may be lost:
+        the app would see no answer. A longer body (a file) is not read to its end: the app then asks why (Link.send)."""
+        _Body(self.rfile, min(self._length() or 0, UNREAD_MOST)).skip()
+        self._refuse(code, why)
 
     def _answer(self, data: dict, code: int = 200, close: bool = False) -> None:
         body = json.dumps(data).encode()

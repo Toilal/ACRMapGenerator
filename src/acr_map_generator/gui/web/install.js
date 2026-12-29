@@ -52,7 +52,6 @@ inst.enter = () => inst.refresh();
 // the language changed: what install.js drew, drawn again from what it holds (nothing asked of the app)
 onLanguage(() => {
   if (!inst.states) return;
-  renderRemote(inst.states.remote);
   renderInstallReqs(inst.states.requirements);
   renderLostStages(inst.states.lost || []);
   renderInstallLocation(inst.states.location);
@@ -75,7 +74,6 @@ inst.refresh = async function () {
     return;
   }
   inst.states = r;
-  renderRemote(r.remote);
   renderInstallReqs(r.requirements);
   renderLostStages(r.lost || []);
   renderInstallLocation(r.location);
@@ -122,11 +120,16 @@ function installRow(o) {
   return inst.states && inst.states.stages ? inst.states.stages[o.label] : null;
 }
 
-// the game on another PC (remote/): which one, over the stages
-function renderRemote(remote) {
-  $("inst-remote").hidden = !remote;
-  $("inst-remote").textContent = remote ? t("install.remote.on", { name: remote.name }) : "";
-}
+// where step 8 installs, this PC or the one with the game (remote/), told apart at a glance: over the stages, on the
+// step's own button and on Install all. Drawn with the status bar (remote.drawState), from what it knows
+inst.drawTarget = ({ name, where, state: now }) => {
+  document.body.classList.toggle("inst-there", !!name);
+  $("inst-target-kind").textContent = t(name ? "install.target.there" : "install.target.here");
+  $("inst-target-pc").className = name ? `rm-dot ${remote.dot(now)}` : "";
+  $("inst-target-pc").textContent = name ? t(`settings.remote.state.${now}`, { name }) : t("install.target.here.pc");
+  $("inst-target-where").textContent = name ? where : "";
+  $("install-all-pc").textContent = name ? ` → ${name}` : "";
+};
 
 function reqTitle(q) {
   return REQ_TITLES.includes(q.key) ? t(`install.req.${q.key}`) : q.title;
@@ -140,12 +143,13 @@ function renderInstallReqs(reqs) {
   if (missing) $("inst-reqs-box").open = true;
   $("inst-reqs").replaceChildren(
     ...reqs.map((q) => {
+      const detail = q.key === "closed" && q.ok ? t("install.req.closed.why") : q.say ? t(q.say.key, q.say) : q.detail && reqDetail(q.detail);
       const li = el(
         "li",
         { className: q.ok ? "ok" : "missing" },
         el("span", { className: "mark", textContent: q.ok ? "✓" : "✗" }),
         el("b", { textContent: reqTitle(q) }),
-        q.detail ? el("span", { className: /^([A-Za-z]:[\\/]|\\\\|\/)/.test(q.detail) ? "muted mono" : "muted", textContent: ` ${q.say ? t(q.say.key, q.say) : reqDetail(q.detail)}` }) : null // a path: monospace
+        detail ? el("span", { className: /^([A-Za-z]:[\\/]|\\\\|\/)/.test(detail) ? "muted mono" : "muted", textContent: ` ${detail}` }) : null // a path: monospace
       );
       if (!q.ok && q.fix) {
         const fix = q.fix === "mappings" ? "install.fix.mappings" : "install.fix.extract";

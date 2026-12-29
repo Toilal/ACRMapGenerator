@@ -1878,7 +1878,8 @@ class Api:
         if there is None:
             self._remote = None
             return Installer()
-        if self._remote is None or self._remote.machine.id != there.id:
+        # paired again, from another window too: the token of before is refused. Its address alone may change
+        if self._remote is None or (self._remote.machine.id, self._remote.machine.token) != (there.id, there.token):
             self._remote = RemoteInstaller(there)
         return self._remote
 

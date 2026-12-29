@@ -380,6 +380,20 @@ def test_an_installed_stage_whose_ir_is_gone_stops_the_install_before_the_builds
     assert install.lost_ir(work, set()) is None
 
 
+def test_the_steps_after_the_mappings_have_them(tmp_path, monkeypatch):
+    """With the base files there already, no extraction follows them: the builds need them all the same."""
+    usmap = tmp_path / "1.usmap"
+    monkeypatch.setattr(install.needs, "game_running", lambda: False)
+    monkeypatch.setattr(install.needs, "dotnet_sdk", lambda: "10.0")
+    monkeypatch.setattr(install.needs, "usmap", lambda game, work: (usmap if usmap.is_file() else None, False))
+    env: dict = {}
+    steps = install.jobs._fix_steps("mappings", tmp_path, tmp_path, env)
+    assert "ACR_USMAP" not in env
+    usmap.write_text("")  # what "mappings" does
+    (validate,) = [what for _, name, what in steps if name == "validate"]
+    assert validate()[1] == "validate" and env["ACR_USMAP"] == str(usmap)
+
+
 @pytest.mark.parametrize("running", [False, True])
 def test_the_game_is_looked_for_once(builder, monkeypatch, running):
     """The row and its detail are of the same look: the game may close between two."""
@@ -564,7 +578,7 @@ def test_the_mappings_are_read_on_any_game_build_then_checked(builder, monkeypat
     monkeypatch.setattr(install.needs, "requirements", lambda: [])  # acr-mappings is there
     job = install.fix_job("mappings", log=lambda line: None)
     assert [name for _, name, _ in job.plan] == ["check tool", "mappings", "validate"]
-    tool, dump, validate = (command for _, _, command in job.plan)
+    tool, dump, validate = (command() if callable(command) else command for _, _, command in job.plan)
     assert dump[1] == "dump" and "--allow-build-mismatch" in dump and "--force" in dump
     assert validate[1] == "validate"
     assert Path(validate[validate.index("--tool") + 1]).parent == Path(tool[tool.index("-o") + 1])

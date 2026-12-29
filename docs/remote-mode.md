@@ -28,7 +28,7 @@ so (Settings on the PC with the game, Unpair, takes one away).
 ## Then
 
 Start remote mode on the PC with the game, and use 8 · Install as usual: it shows that PC's requirements and what is
-installed there. The status bar always shows that PC: green when it is connected, red when it does not answer, is no longer
+installed there. The step is then violet, with that PC's name at its top and on **Install all**. The status bar always shows that PC: green when it is connected, red when it does not answer, is no longer
 paired or has another version of the app. Closing the console stops remote mode, and an install going on with it.
 
 - The project must be saved. Its files are copied to the other PC, and after that only those that changed. A transfer

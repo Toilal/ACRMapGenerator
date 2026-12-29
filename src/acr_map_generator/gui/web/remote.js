@@ -13,13 +13,17 @@ const remote = {
 
 const REMOTE_WATCH_MS = 5000; // between two looks at the PC with the game
 
+// the colour of its dot (style.css .rm-dot), by its state: red when none
+remote.dot = (now) => (now === "preparing" ? "wait" : now === "ok" || now === "wait" ? now : "");
+
 // the PC with the game in the status bar, all the time: whether it answers
 remote.drawState = () => {
+  inst.drawTarget(remote.state);
   const { name, where, state: now } = remote.state;
   const b = $("rm-state");
   b.hidden = !name;
   if (!name) return;
-  b.className = now === "preparing" ? "wait" : now === "ok" || now === "wait" ? now : "";
+  b.className = `rm-dot ${remote.dot(now)}`;
   b.textContent = t(`settings.remote.state.${now}`, { name });
   b.title = t("settings.remote.state.title", { name, where });
 };

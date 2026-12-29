@@ -703,6 +703,26 @@ def test_the_app_sees_that_it_gets_ready(bare, there, server, project):
     assert all(q["ok"] for q in there.states(project)["requirements"])
 
 
+def test_the_page_is_answered_while_whole_stage_irs_are_read(there, server):
+    """The lock is held all that time: the PC would look off, and an install going on lost."""
+    held, done = threading.Event(), threading.Event()
+
+    def read():
+        with server.service._lock:
+            held.set()
+            done.wait(30)
+
+    reading = threading.Thread(target=read)
+    reading.start()
+    held.wait(10)
+    try:
+        assert client.state(there._link) == "ok"
+        assert there._link.call("status", timeout=client.CONNECT_S) == {}
+    finally:
+        done.set()
+        reading.join()
+
+
 def test_an_install_makes_what_is_missing_first(bare, there, project):
     assert all(q["ok"] for q in there.states(project)["requirements"])  # nothing to do there by hand
     job = there.install_job(project, ["T"], lambda line: None).start()
@@ -846,6 +866,32 @@ def test_an_app_no_longer_paired_is_refused(there, project):
     identity.unpair(app)
     (q,) = there.states(project)["requirements"]
     assert not q["ok"] and q["say"]["key"] == "install.req.remote.unpaired"
+
+
+@pytest.mark.parametrize("most", [server_mod.UNREAD_MOST, 0])
+def test_an_app_unpaired_during_a_transfer_is_told_so(there, server, tmp_path, monkeypatch, most):
+    """Refused while it sends: the answer arrives, or is asked for once the file is cut short."""
+    monkeypatch.setattr(server_mod, "UNREAD_MOST", most)
+    big = tmp_path / "big.bin"
+    big.write_bytes(bytes(24 << 20))
+    (app,) = identity.paired()
+    identity.unpair(app)
+    if not most:  # a small call has its answer whatever is read of a file
+        call = client.Link.call
+        monkeypatch.setattr(client.Link, "call", lambda *a, **k: monkeypatch.setattr(server_mod, "UNREAD_MOST", 4096) or call(*a, **k))  # fmt: skip
+    with pytest.raises(client.NotPaired):
+        there._link.send(big, "a" * 64, big.stat().st_size, lambda n: None)
+
+
+def test_paired_again_in_another_window_step_8_goes_on(server, game_pc):
+    port, key = server.server_address[1], server.pairer.key
+    client.pair(["127.0.0.1"], port, key)
+    api = Api()
+    before = api._installer()
+    assert api._installer() is before
+    client.pair(["127.0.0.1"], port, key)  # the other window: the token of before is refused
+    assert [q["ok"] for q in before.states(None)["requirements"]] == [False]
+    assert all(q["ok"] for q in api._installer().states(None)["requirements"])
 
 
 def test_a_pc_whose_address_changed_is_found_again(there, server, monkeypatch):

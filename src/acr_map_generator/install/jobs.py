@@ -508,6 +508,13 @@ def _but_fixed(reqs: list[dict], fixes: list[str]) -> list[dict]:
     return [r for r in reqs if needs.FIXED_BY.get(r["key"]) not in fixes]
 
 
+def _use_mappings(game: Path, work: Path, env: dict) -> None:
+    """The mappings there are now, for the job's steps to come: they may have been read since it was made."""
+    found, _ = needs.usmap(game, work)
+    if found:
+        env["ACR_USMAP"] = str(found)
+
+
 def _fix_steps(what: str, game: Path, work: Path, env: dict) -> list:
     """The steps of "mappings" (acr-mappings dump: starts the game, reads its types, closes it; then validate, which
     reads the game's own files with them) or "extract" (mods/stage/build.ps1 -ExtractOnly: the host level and texture
@@ -520,29 +527,32 @@ def _fix_steps(what: str, game: Path, work: Path, env: dict) -> list:
         if not finished and needs.dotnet_sdk() is None:
             raise RuntimeError("the .NET SDK 10 was not found: install it first (the mappings are checked with it)")
         where = ["--game", str(game), "--cache-dir", str(work / "mappings")]
-        additive = work / "bin" / "acr-additive"  # where mods/additive/build.ps1 builds it too
+        tool_dir = work / "bin" / "acr-additive"  # where mods/additive/build.ps1 builds it too
         project = folders.BUILDER / "tools" / "acr-additive" / "AcrAdditive.csproj"
         build = [
             # first, so that the game is not started for nothing when it does not build
             (
                 None,
                 "check tool",
-                ["dotnet", "publish", str(project), "-c", "Release", "-o", str(additive), "--nologo", "-v", "q"],
+                ["dotnet", "publish", str(project), "-c", "Release", "-o", str(tool_dir), "--nologo", "-v", "q"],
             ),
         ]
+
+        def validate() -> list[str]:
+            _use_mappings(game, work, env)  # the steps after this one too, with an extraction or not
+            return [str(tool), "validate", *where, "--tool", str(tool_dir / "acr-additive.exe")]
+
         return [
             *([] if finished else build),
             # any game build: the one acr-mappings was verified on is older than the game soon after each update, and
             # validate tells whether the mappings are good. --force: those that failed it are not taken from the cache.
             (None, "mappings", [str(tool), "dump", *where, "--allow-build-mismatch", "--force"]),
-            (None, "validate", [str(tool), "validate", *where, "--tool", str(additive / "acr-additive.exe")]),
+            (None, "validate", validate),
         ]
     if what == "extract":
 
         def extract() -> list[str]:
-            found, _ = needs.usmap(game, work)
-            if found:
-                env["ACR_USMAP"] = str(found)
+            _use_mappings(game, work, env)
             # without its stamp the script extracts all of it again; with it, only the files that are not there
             (work / needs.LEGACY_STAMP).unlink(missing_ok=True)
             return pwsh("mods/stage/build.ps1", "-ExtractOnly")

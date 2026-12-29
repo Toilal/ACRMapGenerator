@@ -272,7 +272,11 @@ class Link:
                 raise RuntimeError(f"{path.name} changed while it was sent: try again")
             return _answer(c)
 
-        self._with(put)
+        try:
+            self._with(put)
+        except NoAnswer:
+            self.call("here", timeout=CONNECT_S)  # refused before its end, the file has no answer: NotPaired says why
+            raise
 
 
 def state(link: Link) -> str:

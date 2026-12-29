@@ -35,26 +35,26 @@ class Service:
         self._print = log
         self._installer = Installer()
         self._lock = threading.RLock()  # the copies, and the start of a job
-        self._job = None  # the running or last job
-        self._of: dict = {}  # its app
+        # the running or last job and its app, in one: read without the lock, which is held while whole Stage IRs are read
+        self._now: tuple[InstallJob | None, dict] = (None, {})
         self._last: dict[str, _Asked] = {}  # each app's last job: read once it is done, whatever another app did since
 
     @property
     def job(self):
-        return self._job
+        return self._now[0]
 
     # --- getting ready: the game's mappings and its base files ---
 
     @property
     def preparing(self) -> bool:
-        with self._lock:
-            return self._of is HERE and bool(self._job and self._job.running)
+        job, of = self._now
+        return of is HERE and bool(job and job.running)
 
     def prepare(self, again: bool = False) -> bool:
         """Make in the background what an install needs of the game's files and is missing, or of another version of
         the game; False when there is nothing to make. again: all of it, whatever is there."""
         with self._lock:
-            if self._job and self._job.running:
+            if self.job and self.job.running:
                 raise RuntimeError("an install is running: wait until it is done")
             fixes = needs.to_prepare(needs.requirements(), again)
             if not fixes:
@@ -63,7 +63,7 @@ class Service:
             if "mappings" in fixes:
                 self._print("Reading the game's mappings: the game opens, then closes by itself. Leave it alone")
             job.start()
-            self._job, self._of = job, HERE
+            self._now = job, HERE
         threading.Thread(target=self._prepared, args=(job,), daemon=True).start()
         return True
 
@@ -241,8 +241,9 @@ class Service:
                 return self.status(app, {})  # asked again: the answer was lost
             if self.preparing:
                 raise RuntimeError(PREPARING)
-            if self._job and self._job.running:
-                raise RuntimeError(f"an install of {self._of['name']} is running: wait until it is done")
+            running, of = self._now
+            if running and running.running:
+                raise RuntimeError(f"an install of {of['name']} is running: wait until it is done")
             lines: list[str] = []
 
             def log(line: str) -> None:
@@ -256,15 +257,15 @@ class Service:
             else:
                 with stage_mod.projects_in(folder):
                     job.start()
-            self._job, self._of = job, app
             self._last[app["id"]] = _Asked(ident, job, lines)
+            self._now = job, app
         return self.status(app, {})
 
     def status(self, app: dict, args: dict) -> dict:
         """This app's running or last job: its id, its snapshot, its log's lines from `since` and their count. While
         another app's runs: busy, that app's name."""
-        with self._lock:
-            job, of, last = self._job, self._of, self._last.get(app["id"])
+        job, of = self._now
+        last = self._last.get(app["id"])
         busy = {"busy": of["name"]} if job and job.running and of["id"] != app["id"] else {}
         if last is None:
             return busy
