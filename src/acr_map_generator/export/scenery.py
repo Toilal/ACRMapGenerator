@@ -47,6 +47,12 @@ BOX_STEP = 0.25
 YAWS = 8  # turns tried for a tree too close to the road
 MIN_SHRINK = 0.6  # a tree made smaller than this (of its height) to clear the road is left out instead
 MIN_TREE_H = 2.0  # m
+# A low tree's kind where only the trees' shapes tell it (low_as_forest): in the palettes whose forests are of conifers
+LOW_AS_FOREST = ("boreal",)
+SHAPE_MIN_H = 8.0  # m: process/scenery.py calls no lower tree a conifer by its shape
+LOW_REACH = 25.0  # m
+LOW_CONIFERS = 0.8  # of the tall trees' share of conifers: birches and rowans come up under spruces and pines too
+LOW_SALT = 71
 HOUSE_GAP = 1.0  # m: no tree's crown (its mesh's plan box, as placed) nearer a building than this: left out
 BLD_MIN_SIDE = 2.0  # m
 BLD_MAX_SIDE = 40.0  # m: longer sides are split (the builder's checks allow 80 m in plan, diagonal)
@@ -373,6 +379,12 @@ def caps(by_ref: bool) -> dict[str, int]:
 
 def tree_template(name: str) -> str:
     return f"acrmg_tree_{name.lower()}"
+
+
+def conifer_templates() -> dict[str, bool]:
+    """Each tree template of the IR -> whether it is a conifer (one of a palette's conifers)."""
+    conifers = {n for p in PALETTES.values() for n in p["conifer"]}
+    return {tree_template(n): n in conifers for n in TREE_MESHES}
 
 
 def auto_palette(country: str | None) -> tuple[str, bool]:
@@ -731,7 +743,35 @@ def load(stage: Stage) -> tuple[list[dict], list[dict]]:
         blds = json.loads((d / "buildings.json").read_text(encoding="utf-8"))["buildings"]
     except (OSError, ValueError, KeyError):
         return [], []
+    try:
+        by_shape = json.loads((d / "index.json").read_text(encoding="utf-8"))["landcover"] is None
+    except (OSError, ValueError, KeyError):
+        by_shape = False
+    if by_shape and palette_name(stage) in LOW_AS_FOREST:
+        trees = low_as_forest(trees)
     return trees, blds
+
+
+def low_as_forest(trees: list[dict]) -> list[dict]:
+    """The trees with each low one's kind (under SHAPE_MIN_H) from the forest around it: process/scenery.py tells a
+    conifer by its shape from that height only and calls every lower one a broadleaf. A conifer as often as the tall
+    trees within LOW_REACH m are, times LOW_CONIFERS; one with no tall tree there stays as it is."""
+    from scipy.spatial import cKDTree
+
+    if not trees:
+        return trees
+    xy = np.array([[t["x"], t["y"]] for t in trees])
+    tall = np.array([t["height"] >= SHAPE_MIN_H for t in trees])
+    if tall.all() or not tall.any():
+        return trees
+    conifer = np.array([t["kind"] == "conifer" for t in trees])[tall]
+    low = np.flatnonzero(~tall)
+    share = [conifer[i].mean() if i else 0.0 for i in cKDTree(xy[tall]).query_ball_point(xy[low], LOW_REACH)]
+    turn = low[_unit(xy[low, 0], xy[low, 1], LOW_SALT) < np.array(share) * LOW_CONIFERS]
+    out = list(trees)
+    for i in turn:
+        out[i] = {**trees[i], "kind": "conifer"}
+    return out
 
 
 def place(

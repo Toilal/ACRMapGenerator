@@ -15,7 +15,13 @@ from . import view_cache
 
 GROUND_PX = 8192  # the 3D view's ground texture, longer side
 # what a kept scene is made by (_kept_scene)
-SCENE_CODE = ("builds/scene3d.py", "builds/map_views.py", "export/game_assets.py", "install/stage_spec.py")
+SCENE_CODE = (
+    "builds/scene3d.py",
+    "builds/map_views.py",
+    "export/game_assets.py",
+    "export/scenery.py",
+    "install/stage_spec.py",
+)
 
 
 TREE_TEMPLATE = "acrmg_tree"  # the IR's scenery templates: trees, and the buildings (game houses, boxes, façades)
@@ -30,10 +36,11 @@ def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
     (y its base, angle about y: the length along (cos, 0, -sin)). Both as the IR has them: a tree of the build's
     scenery/trees.json at an IR tree's place (the IR has the game's mesh, not the tree's measured height); a building
     piece from its IR instance (cut back from the road, split when long): a box's size is its scale, a game house's its
-    mesh's extents (game_assets.HOUSES) times its scale. Trees only with the build's scenery.
+    mesh's extents (game_assets.HOUSES) times its scale. Trees only with the build's scenery; a conifer by the mesh the
+    IR has there (a low tree's kind is the export's: export.scenery.low_as_forest), by its kind where that is unknown.
     by_hand: the trees planted by hand (core.planting.planted)."""
     from ..export.game_assets import HOUSES
-    from ..export.scenery import house_template
+    from ..export.scenery import conifer_templates, house_template
 
     o = ir["coordinates"]["origin"]
     e0, n0 = o["easting"], o["northing"]
@@ -45,9 +52,11 @@ def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
         trees = []
     trees = [*trees, *by_hand]
     if trees:
+        conifer = conifer_templates()
         placed = {
             (round(i["transform"]["position"][0], 1), round(i["transform"]["position"][2], 1)): (
-                i["transform"]["position"][1]
+                i["transform"]["position"][1],
+                conifer.get(i["template"]),
             )
             for i in inst
             if i["template"].startswith(TREE_TEMPLATE)
@@ -55,7 +64,10 @@ def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
         for t in trees:
             x, z = round(round(t["x"] - e0, 3), 1), round(round(n0 - t["y"], 3), 1)  # rounded as the IR's first
             if (x, z) in placed:
-                out_t.append([x, round(placed[x, z], 2), z, t["height"], t["crown_r"], t["kind"] == "conifer"])
+                y, is_conifer = placed[x, z]
+                if is_conifer is None:
+                    is_conifer = t["kind"] == "conifer"
+                out_t.append([x, round(y, 2), z, t["height"], t["crown_r"], is_conifer])
     houses = {house_template(n): v for n, v in HOUSES.items()}
     out_b = []
     for i in inst:

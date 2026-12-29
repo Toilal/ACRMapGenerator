@@ -1593,7 +1593,13 @@ class Session:
             return none
         if not stage_exists(st.stage_id):
             return none
-        return scenery_view(stage_mod.load_stage(st.stage_id))
+        from .export.scenery import load
+
+        stage = stage_mod.load_stage(st.stage_id)
+        view = scenery_view(stage)
+        for shown, t in zip(view["trees"], load(stage)[0]):  # the kinds the stage is built with (low_as_forest)
+            shown[3] = t["kind"]
+        return view
 
     def write(self, key: str, *, dry_run: bool = False, log=_quiet, **opts) -> ImportResult:
         """Write the stage file, <location>/<stage>/<stage>.toml, from the analysis (and the check views)."""

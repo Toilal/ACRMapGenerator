@@ -1,5 +1,6 @@
 """[scenery]: trees and buildings found in a point cloud's grids, and the rules they are placed by (offline)."""
 
+import json
 from types import SimpleNamespace
 
 import numpy as np
@@ -144,6 +145,46 @@ def _stage(**cfg):
             planting=PlantingConfig(),
         )
     )
+
+
+def _forest(kind, x0=0.0):
+    """A wood of tall trees of one kind every 5 m, 100 m square, with 400 low ones among them."""
+    tall = [_tree(x0 + 5 * i, 5 * j, 15.0) | {"kind": kind} for i in range(21) for j in range(21)]
+    low = [_tree(x0 + 5 * i + 2, 5 * j + 2, 4.0) | {"kind": "broadleaf"} for i in range(20) for j in range(20)]
+    return tall, low
+
+
+def test_low_trees_are_of_the_forest_around_them():
+    (pines, under), (birches, under_b) = _forest("conifer"), _forest("broadleaf", 1000.0)
+    alone = [_tree(500.0, 50.0, 4.0) | {"kind": "broadleaf"}]
+    trees = [*pines, *under, *birches, *under_b, *alone]
+    got = ex.low_as_forest(trees)
+    changed = [i for i, (a, b) in enumerate(zip(trees, got)) if a != b]
+    low = range(len(pines), len(pines) + len(under))
+    assert set(changed) <= set(low)  # no tall tree, none among birches, none on its own
+    assert 0.7 < len(changed) / len(under) < 0.9  # LOW_CONIFERS: some birches stay
+    assert all(got[i] == {**trees[i], "kind": "conifer"} for i in changed)
+    assert trees[changed[0]]["kind"] == "broadleaf"  # the list given is left alone
+    back = ex.low_as_forest(trees[::-1])[::-1]
+    assert back == got  # by the tree's place, not its turn in the list
+    assert ex.low_as_forest([]) == [] and ex.low_as_forest(under) == under
+
+
+@pytest.mark.parametrize(
+    "palette, landcover, changes",
+    [("boreal", None, True), ("temperate", None, False), ("mediterranean", None, False), ("boreal", "a_map", False)],
+)
+def test_low_trees_only_by_shape_and_in_the_north(tmp_path, palette, landcover, changes):
+    tall, low = _forest("conifer")
+    d = tmp_path / "scenery"
+    d.mkdir()
+    (d / "trees.json").write_text(json.dumps({"trees": tall + low}), encoding="utf-8")
+    (d / "buildings.json").write_text(json.dumps({"buildings": []}), encoding="utf-8")
+    st = _stage(palette=palette)
+    st.area = SimpleNamespace(data_dir=tmp_path)
+    assert ex.load(st)[0] == tall + low  # no index.json: as found
+    (d / "index.json").write_text(json.dumps({"landcover": landcover}), encoding="utf-8")
+    assert (ex.load(st)[0] != tall + low) is changes
 
 
 def test_place_keeps_max_distance_and_clearance():
