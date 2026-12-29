@@ -729,6 +729,7 @@ for (const [id, choice] of Object.entries(FIELD_CARDS)) {
     terrain.rowCard.querySelector("b").textContent = label.textContent.trim();
     terrain.rowCard.querySelector("span").textContent = label.dataset.title;
     terrain.placeRowCard(label);
+    terrain.rowCard.style.left = `${$("map-wrap").getBoundingClientRect().left + 8}px`; // over the map: the options stay in view
   });
   label.addEventListener("mouseleave", () => {
     terrain.rowCard.hidden = true;
