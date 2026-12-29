@@ -97,7 +97,7 @@
   "welcome.support.ask": "S'il vous a été utile, pensez à le soutenir.",
   "welcome.closeIn": "Fermer · {{count}}",
   "settings.remote": "Le jeu sur un autre PC",
-  "settings.remote.help": "Dessinez et construisez ici, et jouez sur un autre PC du même réseau. Là-bas, installez la même version de l'application, préparez-la une fois dans sa fenêtre (8 · Install), puis lancez son mode déporté (menu Démarrer, ou <code>acr-map-generator --remote</code>).",
+  "settings.remote.help": "Dessinez et construisez ici, et jouez sur un autre PC du même réseau. Là-bas, installez la même version de l'application, puis lancez son mode déporté (menu Démarrer, ou <code>acr-map-generator --remote</code>).",
   "settings.remote.use": "Installer sur {{name}} ({{where}})",
   "settings.remote.find": "Trouver le PC…",
   "settings.remote.forget": "Oublier ce PC",

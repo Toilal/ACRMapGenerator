@@ -97,7 +97,7 @@
   "welcome.support.ask": "If it has helped you, please consider supporting it.",
   "welcome.closeIn": "Close · {{count}}",
   "settings.remote": "The game on another PC",
-  "settings.remote.help": "Draw and build here, and play on another PC of the same network. There, install this same version of the app, prepare it once in its window (8 · Install), then start its remote mode (Start menu, or <code>acr-map-generator --remote</code>).",
+  "settings.remote.help": "Draw and build here, and play on another PC of the same network. There, install this same version of the app, then start its remote mode (Start menu, or <code>acr-map-generator --remote</code>).",
   "settings.remote.use": "Install on {{name}} ({{where}})",
   "settings.remote.find": "Find the PC…",
   "settings.remote.forget": "Forget this PC",
