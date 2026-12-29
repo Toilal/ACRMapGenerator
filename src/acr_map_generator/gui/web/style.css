@@ -329,7 +329,7 @@ input.rename { font: inherit; font-weight: 600; width: 100%; min-width: 0; paddi
 /* over the map's part only, beside the stage file */
 #map-wrap:has(#toml-panel:not([hidden])) :is(#view-switch, #route-views, #terrain-views, #view-note, #mode-banner) {
   left: calc((100% - min(560px, 60%)) / 2); }
-#map-wrap:has(#toml-panel:not([hidden])) #profile { right: min(560px, 60%); }
+#map-wrap:has(#toml-panel:not([hidden])) :is(#profile, #graph-resize) { right: min(560px, 60%); }
 
 /* the toolbar: file actions, then the stage ones */
 .toolbar { display: flex; align-items: center; gap: 6px; }
@@ -350,7 +350,7 @@ aside > section { flex: none; }
   background: var(--panel); border-top: 1px solid var(--line); }
 #log-panel[hidden] { display: none; }
 #log-resize { height: 5px; flex: none; cursor: row-resize; background: var(--line); }
-#log-resize:hover, #log-resize.drag { background: var(--accent); }
+#log-resize:hover, #log-resize.drag, #graph-resize:hover, #graph-resize.drag { background: var(--accent); }
 .log-head { display: flex; justify-content: space-between; align-items: center; padding: 2px 12px; font-size: 12px; }
 .log-head button { font-size: 11px; padding: 1px 8px; margin-left: 4px; }
 #log { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0 12px 6px; font-size: 11px; color: var(--muted);
@@ -358,7 +358,7 @@ aside > section { flex: none; }
 #log-toggle.on, #show-toml.on { background: var(--sel); border-color: var(--accent); }
 #log-toggle.new::after { content: " ●"; color: var(--muted); }
 #log-toggle.new.warn::after { color: var(--warn); }
-body.resizing-log { cursor: row-resize; user-select: none; }
+body.resizing-height { cursor: row-resize; user-select: none; }
 
 /* the status bar */
 #statusbar { display: flex; align-items: center; gap: 10px; padding: 3px 12px; font-size: 12px; min-height: 24px;
@@ -590,16 +590,19 @@ body.step-install aside, body.step-install #splitter, body.step-install #toml-pa
 .b-error { color: var(--error); }
 .legend-head { font-weight: 600; margin-bottom: 2px; }
 /* the elevation profile under the map */
-#profile { position: absolute; left: 0; right: 0; bottom: 0; height: 130px; z-index: 500; background: var(--panel);
+#profile { position: absolute; left: 0; right: 0; bottom: 0; height: var(--graph-h, 150px); z-index: 500; background: var(--panel);
   border-top: 1px solid var(--line); cursor: crosshair; }
-body:not(.no-profile) #map-wrap:has(#profile:not([hidden])) #map { bottom: 130px; }
+body:not(.no-profile) #map-wrap:has(#profile:not([hidden])) #map { bottom: var(--graph-h, 150px); }
 body.no-profile #profile { display: none; }
 #profile svg { display: block; }
+/* its top edge, and the timeline's: dragged, the graph is taller or lower (helpers.js) */
+#graph-resize { display: none; position: absolute; left: 0; right: 0; bottom: calc(var(--graph-h, 150px) - 3px); height: 6px; z-index: 671; cursor: row-resize; }
+body:not(.no-profile) #map-wrap:has(:is(#profile, #notes-timeline):not([hidden])) #graph-resize { display: block; }
 /* Pacenotes: the timeline under the map and the drive (height, calls, surfaces, where you are) */
-#notes-timeline { position: absolute; left: 0; right: 0; bottom: 0; height: 118px; z-index: 670; background: var(--panel);
+#notes-timeline { position: absolute; left: 0; right: 0; bottom: 0; height: var(--graph-h, 150px); z-index: 670; background: var(--panel);
   border-top: 1px solid var(--line); cursor: crosshair; }
 body:not(.no-profile) #map-wrap:has(#notes-timeline:not([hidden])) #map,
-body:not(.no-profile) #map-wrap:has(#notes-timeline:not([hidden])) #view3d { bottom: 118px; }
+body:not(.no-profile) #map-wrap:has(#notes-timeline:not([hidden])) #view3d { bottom: var(--graph-h, 150px); }
 body.no-profile #notes-timeline { display: none; }
 body.no-profile #notes-mapplay { bottom: 30px; } /* above the map's attribution */
 #notes-timeline svg { display: block; }
@@ -642,7 +645,7 @@ body.no-profile #notes-mapplay { bottom: 30px; } /* above the map's attribution 
 .list.cams .grow { flex: 1; }
 body.replay-tv :is(#v3-legend, #v3-mode-orbit, #v3-mode-drive) { display: none; }
 /* Pacenotes, Map: playing the calls along the road */
-#notes-mapplay { position: absolute; right: 12px; bottom: 148px; z-index: 660; display: flex; align-items: center; gap: 4px;
+#notes-mapplay { position: absolute; right: 12px; bottom: calc(var(--graph-h, 150px) + 30px); z-index: 660; display: flex; align-items: center; gap: 4px;
   background: rgba(20,24,28,.84); color: #fff; padding: 4px 8px; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
 #notes-mapplay[hidden] { display: none; }
 #notes-mapplay button.icon { width: 30px; height: 30px; padding: 0; border: none; background: transparent; color: #fff;
@@ -674,7 +677,6 @@ body.replay-tv :is(#v3-legend, #v3-mode-orbit, #v3-mode-drive) { display: none; 
 #notes-timeline .t-line { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 #notes-timeline .t-axis { fill: var(--muted); font-size: 10px; }
 #notes-timeline .t-sf { stroke-width: 1; stroke-dasharray: 3 3; }
-#notes-timeline .t-label { font-size: 10px; font-weight: 700; }
 #notes-timeline .t-surf { fill: var(--muted); font-size: 9px; }
 #notes-timeline .t-cursor { stroke: var(--text); stroke-width: 1; }
 #notes-timeline .t-car { stroke: #ff3b3b; stroke-width: 2; }
@@ -685,7 +687,8 @@ body.replay-tv :is(#v3-legend, #v3-mode-orbit, #v3-mode-drive) { display: none; 
 #profile .p-line { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 #profile .p-axis { fill: var(--muted); font-size: 10px; }
 #profile .p-mark { stroke-width: 1; stroke-dasharray: 3 3; }
-#profile .p-label { font-size: 10px; font-weight: 700; }
+/* the timing points, as on the map, over their lines */
+.badge:is(#profile > *, #notes-timeline > *) { position: absolute; top: 10px; width: 22px; height: 22px; box-sizing: border-box; transform: translateX(-50%); pointer-events: none; }
 #profile .start { stroke: #2e9d47; fill: #2e9d47; }
 #profile .start.bad { stroke: #d32f2f; fill: #d32f2f; }
 #profile .split { stroke: #e08a00; fill: #e08a00; }
@@ -968,7 +971,7 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 #terrain-surf-list { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; }
 #terrain-surf-list li { display: flex; gap: 6px; padding: 2px 4px; align-items: center; cursor: pointer; }
 #terrain-surf-list li:hover { background: var(--sel); }
-#terrain-surf-list li .km { flex: none; white-space: nowrap; font-size: 11px; }
+#terrain-surf-list li .km { flex: none; width: 74px; white-space: nowrap; font-size: 11px; }
 #terrain-surf-list li select { flex: 1 1 0; min-width: 0; font: inherit; font-size: 12px; }
 #terrain-surf-list li.head { cursor: default; color: var(--muted, #999); font-size: 11px; padding-bottom: 0; }
 #terrain-surf-list li.head:hover { background: none; }

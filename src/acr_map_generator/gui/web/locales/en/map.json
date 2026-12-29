@@ -65,6 +65,7 @@
   "map.v3.legend.finish": "finish",
   "map.v3.legend.steep": "steep (> 20 %)",
   "map.profile.title": "Elevation along the stage: move over it to see the place on the map, click to go there",
+  "map.graph.resize.title": "Drag to make the graph taller or lower; double-click for the usual height",
   "map.np.help": "One project is one location: the menu entry its stages are listed under. It is made in the projects folder (Settings).",
   "map.np.file.title": "A route file (KML, KMZ, GPX or GeoJSON): its lines become the stages. The file itself is left as it is: the project keeps its own copy",
   "map.np.file": "From a route file…",

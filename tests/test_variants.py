@@ -429,6 +429,7 @@ def test_a_variants_calls_are_its_own(example_location, monkeypatch):
     assert full["variants"] == [{"name": "reverse", "title": "Reverse", "reverse": True}] and full["variant"] is None
     assert back["variant"]["reverse"] and not back.get("error") and back["calls"]
     assert back["line"][0] == pytest.approx(full["line"][-1], abs=1e-4)  # driven from the end
+    assert all(full["start_m"] < m < full["finish_m"] for m in full["splits_m"]) and back["splits_m"] == []
     length = len(full["line_z"]) * 4
     assert back["start_m"] >= length - full["finish_m"] - 5  # its start where the full stage finishes
     assert builds.pacenote_view("x_t", "nope")["error"] == "no variant 'nope'"

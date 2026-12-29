@@ -725,7 +725,7 @@ ${sel.title}`;
 }
 function markTitle(m, k) {
   const what = [m.timing, m.surface, m.look].filter(Boolean).join(" + ");
-  return `${m.name}${what && what !== m.name ? ` (${what})` : ""}${k != null ? ` · ${km(k)}` : ""}`;
+  return `${m.name}${what && what !== m.name ? ` (${what})` : ""}${k != null ? ` · ${k}` : ""}`;
 }
 function mapBadge(m, n, { osm = false, title = null, opacity = 1, draggable = false } = {}) {
   const b = badgeSpec(m, n);
@@ -741,6 +741,11 @@ function mapBadge(m, n, { osm = false, title = null, opacity = 1, draggable = fa
       iconAnchor: [b.size[0] / 2, b.size[1] / 2],
     }),
   }).bindTooltip(title || markTitle(m), { direction: "top", offset: [0, -b.size[1] / 2], className: "mark-label" });
+}
+// the same sign over its line on the graph under the map (Pacenotes' timeline too), x px from its left
+function graphSign(x, timing, n) {
+  const b = badgeSpec({ timing }, n);
+  return el("div", { className: `badge ${b.cls}`, textContent: b.text, style: `left:${x.toFixed(1)}px` });
 }
 function treeBadge(m, n) {
   const b = badgeSpec(m, n);

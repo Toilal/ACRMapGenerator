@@ -65,6 +65,7 @@
   "map.v3.legend.finish": "arrivée",
   "map.v3.legend.steep": "pente forte (> 20 %)",
   "map.profile.title": "L'altitude le long de la spéciale : survolez-la pour voir l'endroit sur la carte, cliquez pour y aller",
+  "map.graph.resize.title": "Glisser pour agrandir ou réduire le graphique ; double-clic pour la hauteur habituelle",
   "map.np.help": "Un projet est un lieu : l'entrée de menu sous laquelle ses spéciales sont listées. Il est créé dans le dossier des projets (Réglages).",
   "map.np.file.title": "Un fichier de parcours (KML, KMZ, GPX ou GeoJSON) : ses lignes deviennent les spéciales. Le fichier lui-même reste tel quel : le projet garde sa propre copie",
   "map.np.file": "À partir d'un fichier de parcours…",

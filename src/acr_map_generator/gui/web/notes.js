@@ -497,7 +497,7 @@ notes.draw = function () {
   const showSurf = boxOn("surfaces");
   notes.surfLayer = L.layerGroup();
   for (const r of v.surfaces || []) {
-    mapBadge({ lat: r.at[1], lon: r.at[0], surface: r.surface }, null, { title: `${t("pacenotes.surface.fromHere", { surface: r.surface })} (${km(r.from_m / 1000)})` }).addTo(notes.surfLayer);
+    mapBadge({ lat: r.at[1], lon: r.at[0], surface: r.surface }, null, { title: `${t("pacenotes.surface.fromHere", { surface: r.surface })} (${along.text(v, r.from_m)})` }).addTo(notes.surfLayer);
   }
   if (showSurf) notes.surfLayer.addTo(notes.layer);
   // the list, call by call in driving order
@@ -1092,8 +1092,8 @@ notes.timeline = function () {
   box.hidden = false;
   map.invalidateSize();
   const W = Math.max(200, box.clientWidth),
-    H = box.clientHeight || 118;
-  const pad = { l: 44, r: 12, t: 22, b: 18 };
+    H = box.clientHeight || 150;
+  const pad = { l: 44, r: 14, t: 56, b: 18 }; // above: the timing points' signs, then the calls' bars
   const m0 = Math.max(0, v.start_m - 30),
     m1 = Math.min(4 * (v.line_z.length - 1), Math.max(v.finish_m, v.stop_m || 0) + 30); // the stage (to the stop), and a little either side
   const i0 = Math.floor(m0 / 4),
@@ -1122,15 +1122,13 @@ notes.timeline = function () {
   add("path", { d, class: "t-line" });
   for (const z of [zmin, zmax]) add("text", { x: pad.l - 6, y: y(z) + 4, class: "t-axis", "text-anchor": "end" }, `${z.toFixed(0)} m`);
   for (let k = 0; k <= (v.finish_m - v.start_m) / 1000; k++) add("text", { x: x(v.start_m + k * 1000), y: H - 4, class: "t-axis", "text-anchor": "middle" }, `${k} km`);
-  for (const [m, cls, label, color] of [[v.start_m, "start", "S", "#2e9d47"], [v.finish_m, "finish", "F", "#d93025"], [v.stop_m, "stop", t("pacenotes.timeline.stop"), "#b71c1c"]]) {
-    if (m == null) continue;
-    add("line", { x1: x(m), x2: x(m), y1: pad.t - 14, y2: H - pad.b, class: "t-sf", stroke: color });
-    add("text", { x: x(m) + 3, y: H - pad.b - 3, class: "t-label", fill: color }, label);
-  }
+  // the timing points as on the map, as the elevation graph has them
+  const signs = [[v.start_m, "start", "#2e9d47"], ...v.splits_m.map((m, i) => [m, "split", "#e08a00", i + 1]), [v.stop_m, "stop", "#b71c1c"], [v.finish_m, "finish", "#d93025"]].filter(([m]) => m != null);
+  for (const [m, , color] of signs) add("line", { x1: x(m), x2: x(m), y1: pad.t - 24, y2: H - pad.b, class: "t-sf", stroke: color });
   // the calls: a bar in its grade's colour over each corner, at the top; distances as a thin tick
   for (const c of v.calls) {
     if (isSpot(c) && c.s0_m != null) {
-      const r = add("rect", { x: x(c.s0_m), y: 4, width: Math.max(2, x(c.s1_m) - x(c.s0_m)), height: 12, rx: 2, fill: SEV_COLORS[c.severity] || "#90a4ae" });
+      const r = add("rect", { x: x(c.s0_m), y: pad.t - 18, width: Math.max(2, x(c.s1_m) - x(c.s0_m)), height: 12, rx: 2, fill: SEV_COLORS[c.severity] || "#90a4ae" });
       const tt = document.createElementNS(ns, "title");
       tt.textContent = `${t("pacenotes.call.n", { n: callNo(c) })}: ${callText(c)}`;
       r.append(tt);
@@ -1199,7 +1197,7 @@ notes.timeline = function () {
     cur.setAttribute("x1", x(m));
     cur.setAttribute("x2", x(m));
     cur.setAttribute("visibility", "visible");
-    tip.textContent = `${((m - v.start_m) / 1000).toFixed(2)} km · ${v.line_z[i].toFixed(0)} m · ${g >= 0 ? "+" : ""}${g.toFixed(1)} %`;
+    tip.textContent = `${along.text(v, m)} · ${v.line_z[i].toFixed(0)} m · ${g >= 0 ? "+" : ""}${g.toFixed(1)} %`;
     tip.setAttribute("x", Math.min(x(m) + 6, W - 200));
     tip.setAttribute("visibility", "visible");
   };
@@ -1221,7 +1219,7 @@ notes.timeline = function () {
       if (p) map.setView(ll(p), Math.max(map.getZoom(), 16));
     }
   };
-  box.replaceChildren(svg);
+  box.replaceChildren(svg, ...signs.map(([m, timing, , n]) => graphSign(x(m), timing, n)));
   if (notes.drive || notes.play.on) notes.timelineCar(notes.tlCarM);
 };
 // --- Map: the calls played along the road, without the 3D view. A car marker goes at the speed the bends allow
@@ -1283,7 +1281,7 @@ notes.playDraw = function () {
   if (!notes.layer.hasLayer(P.marker)) P.marker.addTo(notes.layer); // a call changed: the calls were drawn again without it
   if (P.on) notes.playFollow(at);
   if (notes.timelineCar) notes.timelineCar(P.m);
-  $("np-km").textContent = `${((P.m - v.start_m) / 1000).toFixed(2)} km${P.on ? ` · ${Math.round(P.v * 3.6)} km/h` : ""}`;
+  $("np-km").textContent = `${along.text(v, P.m)}${P.on ? ` · ${Math.round(P.v * 3.6)} km/h` : ""}`;
   notes.playCards();
   notes.listAt(P.m);
 };
@@ -1446,9 +1444,11 @@ notes.timelineMark = function (i) {
   if (i == null || notes.drive || !notes.view || !notes.view.line[i]) return;
   notes.tlMark = L.circleMarker(ll(notes.view.line[i]), { pane: "car", radius: 7, color: "#fff", weight: 3, fillColor: "#111", fillOpacity: 1, interactive: false }).addTo(notes.layer);
 };
-new ResizeObserver(() => {
+// drawn again as wide as the map, and as high as its edge is dragged
+const timelineSize = new ResizeObserver(() => {
   if (state.stepNo === STEP.notes && notes.view && notes.view.built) notes.timeline();
-}).observe($("map-wrap"));
+});
+for (const id of ["map-wrap", "notes-timeline"]) timelineSize.observe($(id));
 
 // the view of Pacenotes: "map", "3d" (the stage from above, orbiting) or "drive"; notes.drive: a 3D one shows
 notes.mode = "map";
