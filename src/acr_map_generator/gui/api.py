@@ -158,6 +158,7 @@ class Api:
         self._first_drawer = None  # the roads for a stage drawn before there is a project: _drawer()
         self._initial = initial_file
         self._job = None  # the running or last BuildJob
+        self._drawing = ""  # the stage whose line is being drawn on the page, "" for none (drawing_line)
         self._may_close = False  # the page answered the close question: the window closes without asking again
         self._ask_natively = False  # the page did not answer it: the next close asks with the system's box
         self._install = None  # the running or last install.InstallJob (8 · Install)
@@ -856,6 +857,13 @@ class Api:
     def draw_snap(self, lonlat: list) -> dict:
         """The first point of a new line, on the nearest road when there is one."""
         return self._drawer().snap(lonlat)
+
+    @_safe
+    def drawing_line(self, name: str) -> dict:
+        """The page says which stage's line is being drawn, "" once it is in its project or given up: closing asks about
+        it (app.closing_need)."""
+        self._drawing = name
+        return {}
 
     @_safe
     def draw_country(self, lonlat: list) -> dict:

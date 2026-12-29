@@ -181,10 +181,10 @@ async function leaveOk() {
 }
 
 // the window's close button, asked by app.confirm_close (the window closes once answered, Api.close_app): need is
-// {running, installing, edited, drafts}. True: asked (the page shows its dialog)
+// {running, installing, drawing, edited, drafts}. True: asked (the page shows its dialog)
 function askClose(need) {
   (async () => {
-    const note = [need.installing ? t("map.close.install") : "", need.running ? t("map.close.build") : ""].filter(Boolean).join(" ");
+    const note = [need.installing ? t("map.close.install") : "", need.running ? t("map.close.build") : "", need.drawing ? t("map.close.drawing", { stage: need.drawing }) : ""].filter(Boolean).join(" ");
     const d = need.drafts;
     const unsaved = anyEdits() || need.edited.length || d.pacenotes.length || d.terrain.length || d.menu;
     if (unsaved) {

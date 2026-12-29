@@ -289,6 +289,7 @@ const drawing = {
     const node = $("drawing-node");
     if (node) node.remove();
     map.getContainer().classList.remove("drawing");
+    this.tell();
     setStatus("");
   },
   cancel() {
@@ -296,6 +297,13 @@ const drawing = {
     if (this.pts.length + this.queue.length > 1 && !confirm(t("route.draw.cancel", { stage: this.name }))) return;
     this.stop();
     start.update();
+  },
+  told: "", // the stage whose line the app was told is being drawn: closing it asks about the line
+  tell() {
+    const name = this.on && this.pts.length + this.queue.length > 1 ? this.name : "";
+    if (name === this.told) return;
+    this.told = name;
+    api("drawing_line", name).catch((e) => reportError(e.message));
   },
   // the last point away
   undo() {
@@ -403,6 +411,7 @@ const drawing = {
     const info = document.querySelector("#drawing-node .info");
     if (info) info.textContent = `${t("route.draw.drawing")} ${this.lengthText()}`;
     start.length();
+    this.tell();
     const pending = this.queue.map((q) => ll(q.p));
     pointPins.draw({
       layer: drawLayer,

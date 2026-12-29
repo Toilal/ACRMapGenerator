@@ -38,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **The top bar's texts are level with its buttons**: the project's line and the app's name sat a little higher.
 - **The steps after Route wait for a stage**: 2 to 8 are greyed until the project has one, their tooltip says so.
+- **Closing the app asks first while a line is being drawn**: it was lost without a word.
 - **Enter in a new project's name makes it**; it was the same as Cancel.
 - **Distances count from the start line**: 0 km on the elevation graph is the start, no longer the first point of the line,
   and so is every distance along the stage: with the mouse over the road, in the lists of surfaces, roadside and checks, on

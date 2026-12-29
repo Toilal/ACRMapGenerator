@@ -129,6 +129,7 @@
   "map.close.heading": "Save the changes before closing?",
   "map.close.build": "A build is running: closing stops it where it is (what it fetched so far is kept, and the next Update goes on from there).",
   "map.close.install": "An install is running: closing now may leave it unfinished (install the stage again next time).",
+  "map.close.drawing": "The line of {{stage}} is still being drawn: closing throws it away.",
   "map.close.anyway": "Close anyway?",
   "map.close.close": "Close",
   "map.log.copied_one": "Log copied ({{count}} line)",
