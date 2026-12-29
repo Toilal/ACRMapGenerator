@@ -47,6 +47,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   accent, a parenthesis or an apostrophe in its name or in its folder's (`Screenshot 1.png`, `C:\Users\Ana López\…`) ended in
   "reading the image failed". Any name works now, WebP too, and an image whose extension is not what it is. A phone's photo
   is put in upright. A file that is not an image, or is damaged, says so by its name.
+- **8 · Install stopped on another stage built again since its install**, with a variant added or removed ("the spec's
+  variants are not those of…"): no other stage could be installed or taken out until that one was installed again. The
+  app now keeps what the game's menu needs of each stage as it is installed, a few MB at most. A stage whose project was deleted or moved
+  no longer stops the others either, once installed with this version.
 - 7 · Menu: a stage's picture chosen and not saved yet was lost when the stage or the location was renamed before Save.
 - 7 · Menu: Save pressed while the logo's and the plates' previews were being drawn, just after an image was chosen, ended
   in "The previews could not be drawn", and they stayed so with another image.

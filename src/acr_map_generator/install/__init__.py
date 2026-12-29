@@ -26,6 +26,7 @@ The package, by what it does:
 - prebuilt: the builder's tools that come finished in the Windows package;
 - needs: what the builder needs (Install's checklist);
 - status: what is installed, and whether it is out of date (by the Stage IR's content) or its Stage IR is gone;
+- kept: what the menu tables take of each installed stage's Stage IR, kept as it is built;
 - jobs: the install, uninstall, check and fix jobs that run the builder;
 - play: Test play, the game opened straight at a stage (a session's pak, linked into ~mods while the game opens);
 - gamewatch: whether the game runs, holds a file open.
@@ -46,6 +47,8 @@ from .folders import (
     dist_dir,
     game_dir,
     in_app_folder,
+    kept_dir,
+    menu_specs_dir,
     mods_dir,
     pending_dir,
     require_work,
@@ -73,6 +76,7 @@ from .jobs import (
     uninstall_job,
     write_credits,
 )
+from .kept import keep_missing, kept_ir, menu_specs
 from .needs import LEGACY_MARK, dotnet_sdk, game_running, ready, requirements, usmap
 from .stage_spec import (
     AUTO_STYLE,
@@ -146,7 +150,12 @@ __all__ = [
     "ir_folder",
     "ir_head",
     "ir_record",
+    "keep_missing",
     "keep_spec",
+    "kept_ir",
+    "kept_dir",
+    "menu_specs",
+    "menu_specs_dir",
     "location_row",
     "looks_used",
     "lost_ir",
