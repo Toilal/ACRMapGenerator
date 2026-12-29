@@ -102,7 +102,7 @@ For what changed, see the [CHANGELOG](CHANGELOG.md); for what is next, the [road
   assets, and conflict with other mods. Share its design or its Stage IR: each player's PC builds the stage with its
   own copy of the game.
 - **In a video, a stream or pictures of a stage,** write the same credits in the description.
-- **Sharing a stage's design** (Settings, Export this project) lets others build from it. The original author's
+- **Sharing a stage's design** (the location's name, Export, Project as a zip) lets others build from it. The original author's
   details and the design's licence are kept as they are.
 - The code's and the designs' licences: [Licence](#licence) below. Everything: [docs/licensing.md](docs/licensing.md).
 

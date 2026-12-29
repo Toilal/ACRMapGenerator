@@ -36,6 +36,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **The two exports are together in the location's panel** (a click on the location's name in the tree, or a right-click on
+  it): **Routes as KML**, from the top bar, to look at in Google My Maps or Google Earth, and **Project as a zip**, from
+  Settings, to go on with in the app.
 - **The window's title has the app's version**: ACRMapGenerator v0.13.0.
 - **The top bar's texts are level with its buttons**: the project's line and the app's name sat a little higher.
 - **The steps after Route wait for a stage**: 2 to 8 are greyed until the project has one, their tooltip says so.

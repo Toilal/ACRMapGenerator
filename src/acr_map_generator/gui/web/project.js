@@ -27,7 +27,6 @@ async function openFile(result, keepView = false) {
   state.outlines = (await api("outlines")).stages;
   state.visible = new Set(state.outlines.map((o) => o.label));
   state.matched = {};
-  $("export-kml").disabled = false;
   updateSave();
   buildTree();
   showAll(keepView);
@@ -104,7 +103,7 @@ function buildTree() {
   };
   root.firstChild.oncontextmenu = (e) => {
     e.preventDefault();
-    contextMenu(e, [[t("map.tree.newStage"), newStage]]);
+    contextMenu(e, [[t("map.tree.newStage"), newStage], ...exporting.items()]);
   };
   const stages = el("ul");
   for (const o of state.outlines) stages.append(stageNode(o));

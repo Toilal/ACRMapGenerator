@@ -429,7 +429,7 @@ goes into `<stage>.pacenotes.~draft.json` (the build does not read it) until the
 `<stage>.pacenotes.json`, the edits the build uses; Ctrl+Z undoes a change. The stage's other versions of its calls are in
 the same file: `"name"` is the one in use, whose `"edits"` the build reads, `"others"` the rest (each `{"name": "Automatic",
 "crests": true, "edits": [...]}`), `"at"` the place of the one in use in the app's list. The named versions an earlier
-app kept beside it (`<stage>.pacenotes.<name>.json`) stay on disk but are not read, and Export this project
+app kept beside it (`<stage>.pacenotes.<name>.json`) stay on disk but are not read, and a project exported as a zip
 leaves them out; to use one, copy its content into `<stage>.pacenotes.json`. A `"based_on"` key an earlier app wrote
 is ignored. `"memo"` is the stage's note before the stage (4 · Pacenotes, at most 600 characters), the same for
 every version: the printed pacenotes show it under the header; the build does not read it. Edits from the earlier place, `[[pacenotes.edits]]` in the stage file, still
