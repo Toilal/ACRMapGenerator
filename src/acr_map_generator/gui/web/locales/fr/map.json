@@ -178,6 +178,7 @@
   "map.cover.meadow": "prairie",
   "map.cover.forest": "forêt",
   "map.cover.forest_conifer": "forêt de conifères",
+  "map.cover.forest_broadleaf": "forêt de feuillus",
   "map.cover.scrub": "broussailles",
   "map.cover.yard": "cours",
   "map.cover.wetland": "zone humide",

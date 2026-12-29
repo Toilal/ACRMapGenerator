@@ -642,7 +642,9 @@ near trees alone used to fill the one cap of 30,000, and the far trees were left
 
 - **Trees**: one per crown (a local maximum of the height above the ground at least 3 m high), with its height,
   crown and kind (pine, olive, orchard, broadleaf, garden: the land cover's where a land cover provider covers the
-  stage, ICGC's Cobertes del Sòl in Catalonia; else by its shape, which tells a conifer from 8 m up only: in the
+  stage, ICGC's Cobertes del Sòl in Catalonia; else, in a wood that the land use map calls broadleaf or conifer and
+  within 5 m of it, that kind (France, Spain: docs/data-sources.md); else, as in mixed woods, hedges and gardens, by its
+  shape, which hardly tells the two apart in a dense wood, and a conifer from 8 m up only: in the
   boreal palette a lower tree is a conifer about as often as the tall trees within 25 m of it are, less a fifth, and
   elsewhere a broadleaf). Drawn with the game's own tree meshes of the
   palette (mediterranean: Aleppo pine, olive, fig, cypress, smoke tree, boxthorn; temperate: the French, Welsh and

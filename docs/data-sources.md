@@ -202,7 +202,8 @@ and sown grass lie over the woods, below):
 |---|---|---|
 | `BDTOPO_V3:cimetiere` | cemeteries | yard |
 | `BDTOPO_V3:surface_hydrographique` | lakes, ponds, lagoons, rivers, reservoirs | none, whatever lies below |
-| `BDTOPO_V3:zone_de_vegetation` | Forêt fermée de feuillus, mixte, Bois, Peupleraie | forest |
+| `BDTOPO_V3:zone_de_vegetation` | Forêt fermée mixte, Bois | forest |
+| | Forêt fermée de feuillus, Peupleraie | forest (broadleaf) |
 | | Forêt fermée de conifères | forest (conifer) |
 | | Forêt ouverte (single trees over grass and bushes), Lande ligneuse | scrub |
 | | Lande herbacée | meadow |
@@ -270,7 +271,7 @@ With Catalonia, the Balearics and the Canaries. Two sources (no key; checked 202
 | | olives, vines, almonds, citrus and other fruit, nuts | grass or bare earth between the rows (meadow or soil), by the aerial photo |
 | | lucerne, clover, sown grass | meadow |
 | | planted woods | forest |
-| SIOSE AR | bosque de frondosas, mixto; de coníferas | forest; forest (conifer) |
+| SIOSE AR | bosque mixto; de frondosas; de coníferas | forest; forest (broadleaf); forest (conifer) |
 | | matorral, combinación de vegetación | scrub, or forest where trees have half of it |
 | | wetlands, bogs, salt marshes | wetland |
 | SIGPAC again | permanent pasture; with bushes | meadow; scrub |

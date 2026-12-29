@@ -44,11 +44,13 @@ def test_classes():
     assert len(fr.CROPS) == 144  # every code of the 2025 edition, each once
     for kind, name in {
         "PPH": "meadow", "PTR": "meadow", "SPH": "meadow", "SPL": "scrub", "BTH": "field", "MIS": "field",
-        "VRC": "vineyard", "CAE": "forest", "SNE": "",
+        "VRC": "vineyard", "CAE": "forest_broadleaf", "SBO": "forest", "SNE": "",
     }.items():  # fmt: skip
         assert p.classify(_land(CROP, kind)) == name, kind
     assert p.classify(_land(CROP, "ZZZ")) is None  # a code of a later edition: warned of
     assert p.classify(_land(WOOD, "Forêt fermée de conifères")) == "forest_conifer"
+    assert p.classify(_land(WOOD, "Forêt fermée de feuillus")) == "forest_broadleaf"
+    assert p.classify(_land(WOOD, "Forêt fermée mixte")) == p.classify(_land(WOOD, "Bois")) == "forest"
     assert p.classify(_land(WOOD, "Haie")) == ""
     assert p.classify(_land("cimetiere")) == "yard"
     assert p.classify(_land(WATER, "Lagune")) == p.classify(_land(ROCK, "Rocher, éboulis")) == land_cover.CLEAR

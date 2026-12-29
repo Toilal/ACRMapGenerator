@@ -36,6 +36,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Trees are conifers or broadleaves by the forest map, in France and Spain**: in a wood the map calls conifer or
+  broadleaf, its trees are of that kind. They went by their shape, which hardly tells the two apart in a dense wood: on two
+  stages in France, 82 % of the tall trees in beech woods stood as conifers. Mixed woods, hedges and gardens still go by
+  the shape, and so do other countries. A stage built before gets it with a new Build and an Update (one made without the
+  land cover map: Fetch first). The Land cover view shows broadleaf forest in its own colour (#653).
 - **The mouse over a props button's ▾ opens the list to pick from** (3 · Props): it showed the kinds first, and a click
   opened the list. A click on ▾ keeps the list open, and its search takes what is typed with the mouse over the map too.
 - **A long list of props goes on in the next column**: ten kinds one under another at most, and the recent ones at the

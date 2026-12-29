@@ -32,6 +32,7 @@ from pathlib import Path
 import numpy as np
 
 from ..core import paths
+from ..core.land_cover import TREE_KIND
 from ..core.planting import planted
 from ..core.raster import Ground
 from ..core.stage import SCENERY_CLEARANCE_M, Stage, on_snow
@@ -54,6 +55,7 @@ SHAPE_MIN_H = 8.0  # m: process/scenery.py calls no lower tree a conifer by its 
 LOW_REACH = 25.0  # m
 LOW_CONIFERS = 0.8  # of the tall trees' share of conifers: birches and rowans come up under spruces and pines too
 LOW_SALT = 71
+WOOD_EDGE = 5.0  # m from a wood on the land use map within which a tree is one of it (as_mapped)
 HOUSE_GAP = 1.0  # m: no tree's crown (its mesh's plan box, as placed) nearer a building than this: left out
 BLD_MIN_SIDE = 2.0  # m
 BLD_MAX_SIDE = 40.0  # m: longer sides are split (the builder's checks allow 80 m in plan, diagonal)
@@ -793,9 +795,30 @@ def load(stage: Stage) -> tuple[list[dict], list[dict]]:
         by_shape = json.loads((d / "index.json").read_text(encoding="utf-8"))["landcover"] is None
     except (OSError, ValueError, KeyError):
         by_shape = False
-    if by_shape and palette_name(stage) in LOW_AS_FOREST:
-        trees = low_as_forest(trees)
+    if by_shape:
+        if palette_name(stage) in LOW_AS_FOREST:
+            trees = low_as_forest(trees)
+        trees = as_mapped(trees, class_lookup(stage.area))
     return trees, blds
+
+
+def as_mapped(trees: list[dict], classes) -> list[dict]:
+    """The trees with the kind of the wood they stand in where the land use map says it (land_cover.TREE_KIND): the shape
+    hardly tells it, as in a dense wood a broadleaf is as narrow as a conifer. One beside a wood, within WOOD_EDGE m, is
+    of it too: an outline runs a little inside the outer crowns. In a mixed wood and away from the woods, the kind stays.
+    classes: land_cover.class_lookup's."""
+    if not trees or classes is None:
+        return trees
+    xy = np.array([[t["x"], t["y"]] for t in trees], float)
+    at = classes(xy)
+    a = np.arange(8) * np.pi / 4
+    for r in (WOOD_EDGE / 2, WOOD_EDGE):  # the nearer wood first
+        for step in np.column_stack([np.cos(a), np.sin(a)]) * r:
+            out = np.flatnonzero(~np.char.startswith(at.astype(str), "forest"))
+            near = classes(xy[out] + step)
+            wood = np.char.startswith(near.astype(str), "forest")
+            at[out[wood]] = near[wood]
+    return [{**t, "kind": TREE_KIND[c]} if c in TREE_KIND else t for t, c in zip(trees, at.tolist())]
 
 
 def low_as_forest(trees: list[dict]) -> list[dict]:

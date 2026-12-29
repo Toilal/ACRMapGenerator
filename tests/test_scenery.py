@@ -176,7 +176,8 @@ def test_low_trees_are_of_the_forest_around_them():
     "palette, landcover, changes",
     [("boreal", None, True), ("temperate", None, False), ("mediterranean", None, False), ("boreal", "a_map", False)],
 )
-def test_low_trees_only_by_shape_and_in_the_north(tmp_path, palette, landcover, changes):
+def test_low_trees_only_by_shape_and_in_the_north(tmp_path, monkeypatch, palette, landcover, changes):
+    monkeypatch.setattr(ex, "class_lookup", lambda area: None)  # no land use map
     tall, low = _forest("conifer")
     d = tmp_path / "scenery"
     d.mkdir()
@@ -187,6 +188,49 @@ def test_low_trees_only_by_shape_and_in_the_north(tmp_path, palette, landcover, 
     assert ex.load(st)[0] == tall + low  # no index.json: as found
     (d / "index.json").write_text(json.dumps({"landcover": landcover}), encoding="utf-8")
     assert (ex.load(st)[0] != tall + low) is changes
+
+
+def _woods(points):
+    """Broadleaf up to x 100, conifers to 200, a mixed wood to 300, a meadow to 400; no class north of y 50."""
+    x, y = np.asarray(points, float).T
+    names = np.array(["forest_broadleaf", "forest_conifer", "forest", "meadow", ""])
+    return names[np.where((y > 50) | (x < 0) | (x >= 400), 4, np.clip(x // 100, 0, 3).astype(int))]
+
+
+@pytest.mark.parametrize(
+    ("x", "y", "kinds"),  # of a tree that its shape makes a conifer, and of one it makes a broadleaf
+    [
+        (50, 20, ("broadleaf", "broadleaf")),
+        (150, 20, ("conifer", "conifer")),
+        (250, 20, ("conifer", "broadleaf")),  # mixed: by its shape
+        (350, 20, ("conifer", "broadleaf")),  # in a field
+        (50, 54, ("broadleaf", "broadleaf")),  # beside the wood, within WOOD_EDGE
+        (150, 54, ("conifer", "conifer")),
+        (150, 57, ("conifer", "broadleaf")),
+        (201, 20, ("conifer", "broadleaf")),  # in the mixed wood, not beside the conifers
+    ],
+)
+def test_trees_are_of_the_wood_the_map_says(x, y, kinds):
+    trees = [_tree(x, y, 15.0) | {"kind": k} for k in ("conifer", "broadleaf")]
+    got = ex.as_mapped(trees, _woods)
+    assert tuple(t["kind"] for t in got) == kinds
+    assert [t["kind"] for t in trees] == ["conifer", "broadleaf"]  # the list given is left alone
+    assert ex.as_mapped(trees, None) == trees and ex.as_mapped([], _woods) == []
+
+
+@pytest.mark.parametrize(("landcover", "mapped"), [(None, True), ("a_map", False)])
+def test_the_wood_says_the_kind_only_where_the_shape_did(tmp_path, monkeypatch, landcover, mapped):
+    d = tmp_path / "scenery"
+    d.mkdir()
+    trees = [_tree(50, 20, 15.0) | {"kind": k} for k in ("conifer", "olive")]
+    (d / "trees.json").write_text(json.dumps({"trees": trees}), encoding="utf-8")
+    (d / "buildings.json").write_text(json.dumps({"buildings": []}), encoding="utf-8")
+    (d / "index.json").write_text(json.dumps({"landcover": landcover}), encoding="utf-8")
+    monkeypatch.setattr(ex, "class_lookup", lambda area: _woods)
+    st = _stage(palette="temperate")
+    st.area = SimpleNamespace(data_dir=tmp_path)
+    kinds = [t["kind"] for t in ex.load(st)[0]]
+    assert kinds == (["broadleaf"] * 2 if mapped else ["conifer", "olive"])
 
 
 def test_place_keeps_max_distance_and_clearance():

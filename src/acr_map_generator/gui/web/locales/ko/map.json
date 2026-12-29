@@ -175,6 +175,7 @@
   "map.cover.meadow": "초지",
   "map.cover.forest": "숲",
   "map.cover.forest_conifer": "침엽수림",
+  "map.cover.forest_broadleaf": "활엽수림",
   "map.cover.scrub": "덤불",
   "map.cover.yard": "마당",
   "map.cover.wetland": "습지",
