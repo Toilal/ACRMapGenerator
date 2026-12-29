@@ -162,7 +162,7 @@ def closing_need(api) -> dict | None:
         drafts = {}
     need = {
         "running": bool(job and job.running),
-        "installing": bool(inst and inst.running),
+        "installing": bool(inst and inst.running and not getattr(inst, "goes_on", False)),  # on another PC, it goes on
         "drawing": getattr(api, "_drawing", ""),
         "edited": edited,
         "drafts": {k: drafts.get(k, d) for k, d in (("pacenotes", []), ("terrain", []), ("menu", False))},

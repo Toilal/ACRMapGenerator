@@ -11,7 +11,7 @@ const inst = {
 };
 
 // a stage's install state: its class (the words: install.state.<state>, and .title, t() when drawn)
-const INST_STATES = { installed: "inst-ok", outdated: "inst-old", none: "", no_ir: "muted" };
+const INST_STATES = { installed: "inst-ok", outdated: "inst-old", none: "", no_ir: "muted", unknown: "muted" };
 // a job's words, by its kind and how far it is: install.job.<kind>.running / .done / .failed / .cancelled
 const INST_KINDS = ["install", "uninstall", "check", "mappings", "extract", "play"];
 function jobWords(kind) {
@@ -20,7 +20,7 @@ function jobWords(kind) {
 }
 // the requirements' titles the app translates, by key (install/needs.py); the others are names (the game, PowerShell 7,
 // .NET SDK 10, Rust, retoc, acr-mappings...), shown as the app gives them
-const REQ_TITLES = ["work", "usmap", "legacy", "state", "closed"];
+const REQ_TITLES = ["work", "usmap", "legacy", "state", "closed", "remote", "version", "remote_error"];
 // a requirement's detail: a path, or a few fixed words (install/needs.py), these in the language chosen
 function reqDetail(d) {
   const fixed = {
@@ -52,6 +52,7 @@ inst.enter = () => inst.refresh();
 // the language changed: what install.js drew, drawn again from what it holds (nothing asked of the app)
 onLanguage(() => {
   if (!inst.states) return;
+  renderRemote(inst.states.remote);
   renderInstallReqs(inst.states.requirements);
   renderLostStages(inst.states.lost || []);
   renderInstallLocation(inst.states.location);
@@ -74,6 +75,7 @@ inst.refresh = async function () {
     return;
   }
   inst.states = r;
+  renderRemote(r.remote);
   renderInstallReqs(r.requirements);
   renderLostStages(r.lost || []);
   renderInstallLocation(r.location);
@@ -116,6 +118,12 @@ function installRow(o) {
   return inst.states && inst.states.stages ? inst.states.stages[o.label] : null;
 }
 
+// the game on another PC (remote/): which one, over the stages
+function renderRemote(remote) {
+  $("inst-remote").hidden = !remote;
+  $("inst-remote").textContent = remote ? t("install.remote.on", { name: remote.name }) : "";
+}
+
 function reqTitle(q) {
   return REQ_TITLES.includes(q.key) ? t(`install.req.${q.key}`) : q.title;
 }
@@ -133,7 +141,7 @@ function renderInstallReqs(reqs) {
         { className: q.ok ? "ok" : "missing" },
         el("span", { className: "mark", textContent: q.ok ? "✓" : "✗" }),
         el("b", { textContent: reqTitle(q) }),
-        q.detail ? el("span", { className: /^([A-Za-z]:[\\/]|\\\\|\/)/.test(q.detail) ? "muted mono" : "muted", textContent: ` ${reqDetail(q.detail)}` }) : null // a path: monospace
+        q.detail ? el("span", { className: /^([A-Za-z]:[\\/]|\\\\|\/)/.test(q.detail) ? "muted mono" : "muted", textContent: ` ${q.say ? t(q.say.key, q.say) : reqDetail(q.detail)}` }) : null // a path: monospace
       );
       if (!q.ok && q.fix) {
         const fix = q.fix === "mappings" ? "install.fix.mappings" : "install.fix.extract";
@@ -155,6 +163,12 @@ function renderInstallReqs(reqs) {
           state.showSettings();
         };
         li.append(" ", a);
+      }
+      if (!q.ok && q.there) li.append(" ", el("span", { className: "muted", textContent: t("install.remote.there", { name: inst.states.remote.name }) }));
+      if (!q.ok && q.again) {
+        const b = el("button", { textContent: t("install.remote.again") });
+        b.onclick = () => inst.refresh();
+        li.append(" ", b);
       }
       if (!q.ok && q.command) li.append(el("div", {}, el("code", { textContent: q.command })));
       return li;
@@ -297,7 +311,7 @@ function renderInstallStages(r) {
     const s = r.stages[o.label] || { state: "none" };
     const known = s.state in INST_STATES;
     const [text, cls, title] = known ? [t(`install.state.${s.state}`), INST_STATES[s.state], t(`install.state.${s.state}.title`)] : [s.state, "", ""];
-    const why = s.why ? `${title}: ${s.why.join(", ")}` : title;
+    const why = s.taken ? t("install.remote.taken", { whose: s.taken }) : s.why ? `${title}: ${s.why.join(", ")}` : title;
     const tr = el(
       "tr",
       {},
@@ -357,7 +371,7 @@ function rowActions(o, s) {
     out.push(b);
   }
   if (s.state === "installed" || s.state === "outdated") {
-    const play = el("button", { textContent: t("install.row.play") });
+    const play = el("button", { textContent: t("install.row.play"), hidden: !!inst.states.remote }); // opened on this PC only
     Object.assign(play.dataset, { act: "play", word: "play", state: s.state });
     play.onclick = (e) => {
       e.stopPropagation();
@@ -436,7 +450,7 @@ function updateInstallButtons() {
   }
   $("install-all").disabled = busy || !ready || !rows.some((s) => !s.renamed && (s.state === "none" || s.state === "outdated"));
   $("uninstall-all").disabled = busy || !rows.some(isIn);
-  $("install-check").disabled = busy || !inst.states || !inst.states.requirements.find((q) => q.key === "game").ok;
+  $("install-check").disabled = busy || !inst.states || !inst.states.requirements.some((q) => q.key === "game" && q.ok);
   $("install-cancel").hidden = !running;
   $("install-wait").hidden = !busy || running;
   for (const b of document.querySelectorAll("#inst-reqs button, #inst-lost button")) b.disabled = busy;

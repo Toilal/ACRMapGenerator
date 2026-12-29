@@ -151,5 +151,19 @@
   "install.on.done": "Les anciennes spéciales sont hors du jeu : réinstallez les spéciales de chaque projet (8 · Install).",
   "install.on.later": "Plus tard",
   "install.on.go": "Les enlever",
-  "install.creditsNote": "Installé. Vous la montrez dans une vidéo, un stream ou des images ? Mettez ses crédits dans la description : 📋 Copier les crédits sur la ligne de la spéciale."
+  "install.creditsNote": "Installé. Vous la montrez dans une vidéo, un stream ou des images ? Mettez ses crédits dans la description : 📋 Copier les crédits sur la ligne de la spéciale.",
+  "install.state.unknown": "inconnu",
+  "install.state.unknown.title": "Le PC du jeu n'a pas répondu",
+  "install.remote.on": "Installe sur {{name}}, le PC du jeu.",
+  "install.remote.there": "(à faire sur {{name}}, dans la fenêtre de l'application)",
+  "install.remote.again": "Réessayer",
+  "install.remote.taken": "Son nom dans le jeu est pris par une spéciale de {{whose}}",
+  "install.req.remote": "Le PC du jeu",
+  "install.req.remote.noAnswer": "{{name}} ne répond pas à {{where}} : est-il allumé, et en mode déporté ?",
+  "install.req.remote.unpaired": "{{name}} n'est plus appairé avec cette application : refaites l'appairage dans les Réglages",
+  "install.req.remote_error": "La réponse du PC du jeu",
+  "install.req.version": "La même version de l'application sur les deux PC",
+  "install.req.version.here": "{{here}} ici, {{there}} sur {{name}} : mettez cette application à jour",
+  "install.req.version.there": "{{here}} ici, {{there}} sur {{name}} : mettez à jour celle de {{name}}",
+  "install.req.version.other": "{{here}} ici, {{there}} sur {{name}} : installez la même"
 }

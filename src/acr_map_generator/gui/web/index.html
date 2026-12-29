@@ -423,6 +423,7 @@
         <div id="inst-progress" hidden><div class="bar"><span id="inst-bar"></span></div><span id="inst-progress-text" class="muted"></span></div>
         <div id="inst-error" class="error" hidden></div>
         <div id="inst-credits-note" class="inst-credits-note" hidden data-i18n="install.creditsNote">Installed. Showing it in a video, a stream or pictures? Put its credits in the description: 📋 Copy credits in the stage's row.</div>
+        <div id="inst-remote" class="muted" hidden></div>
         <div id="inst-lost" class="inst-lost" hidden></div>
         <div id="inst-no-file" class="muted" data-i18n="install.noFile">Open a project to install its stages.</div>
         <div id="inst-location" class="inst-location" hidden></div>
@@ -642,6 +643,19 @@
     <p id="st-builder-warning" class="warning small" hidden></p>
     <p id="st-install-error" class="error small" hidden></p>
     <div class="actions"><button type="button" id="st-builder-change" data-i18n="settings.change">Change…</button></div>
+    <label data-i18n="settings.remote">The game on another PC</label>
+    <p class="muted small" data-i18n-html="settings.remote.help">Draw and build here, and play on another PC of the same network. There, install this same version of the app, prepare it once in its window (8 · Install), then start its remote mode (Start menu, or <code>acr-map-generator --remote</code>).</p>
+    <label id="rm-on-row" hidden><input type="checkbox" id="rm-on"> <span id="rm-on-text"></span></label>
+    <div class="actions"><button type="button" id="rm-forget" hidden data-i18n="settings.remote.forget">Forget this PC</button><button type="button" id="rm-find" data-i18n="settings.remote.find">Find the PC…</button></div>
+    <div id="rm-pair" class="rm-pair" hidden>
+      <p id="rm-found" class="small"></p>
+      <div id="rm-list"></div>
+      <input id="rm-address" type="text" autocomplete="off" spellcheck="false" placeholder="192.168.1.20" data-i18n-placeholder="settings.remote.address" title="Its address, when it is not in the list: 192.168.1.20 or 192.168.1.20:47600" data-i18n-title="settings.remote.address.title">
+      <input id="rm-key" type="text" autocomplete="off" spellcheck="false" placeholder="Pairing key" data-i18n-placeholder="settings.remote.key" title="The 16 letters and digits it shows" data-i18n-title="settings.remote.key.title">
+      <button type="button" id="rm-go" class="primary" data-i18n="settings.remote.pair">Pair</button>
+    </div>
+    <p id="rm-error" class="error small" hidden></p>
+    <div id="rm-copies"></div>
     <label data-i18n="settings.updates">Updates</label>
     <label><input type="checkbox" id="st-check-updates"> <span data-i18n="settings.updates.check">Check for a new version when the app starts</span></label>
     <p class="muted small" data-i18n="settings.updates.help">The app asks GitHub for the latest release and shows a link to it at the top when it is newer. Nothing is downloaded or installed, and nothing about you or your projects is sent.</p>
@@ -773,6 +787,7 @@
 <script src="edges.js"></script>
 <script src="build.js"></script>
 <script src="install.js"></script>
+<script src="remote.js"></script>
 <script src="play.js"></script>
 <script src="weather.js"></script>
 <script src="logo.js"></script>

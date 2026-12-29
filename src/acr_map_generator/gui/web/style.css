@@ -1316,3 +1316,7 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 .logo-preview .opts { display: flex; flex-wrap: wrap; gap: 6px 18px; color: #e8e8e8; font-size: 13px; }
 .logo-preview .opts .check { display: flex; align-items: center; gap: 6px; }
 .logo-preview .opts .check.muted { color: #8a8d93; }
+.rm-pair { display: grid; gap: 6px; margin: 6px 0; }
+.rm-pair > button { justify-self: end; }
+.rm-pair #rm-list label { display: block; }
+.rm-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }

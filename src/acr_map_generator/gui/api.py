@@ -162,6 +162,7 @@ class Api:
         self._may_close = False  # the page answered the close question: the window closes without asking again
         self._ask_natively = False  # the page did not answer it: the next close asks with the system's box
         self._install = None  # the running or last install.InstallJob (8 · Install)
+        self._remote = None  # the remote.installer.RemoteInstaller in use: _installer()
         self._files = None  # the local file server (map overlays, 3D view, voices): _file_server()
         self._errors = []  # list[str]: errors since the Log last read them, a project open or not (error_lines)
 
@@ -374,6 +375,7 @@ class Api:
             "default_work_dir": str(paths.default_work_dir()),
             "projects_dir": str(stage_mod.PROJECTS_DIR),
             **self._install_settings(),
+            "remote": self._remote_settings(),
         }
 
     def _install_settings(self) -> dict:
@@ -390,6 +392,98 @@ class Api:
             "builder_work": str(work) if work else "",
             "builder_work_problem": install.work_problem(work, game) or "",
         }
+
+    # --- the game on another PC (remote/) ---
+
+    def _remote_settings(self) -> dict:
+        """Whether step 8 is done by another PC, and the one paired with: {on, name, where} (name None: none)."""
+        from ..remote import client
+
+        m = client.paired_with()
+        return {"on": client.machine() is not None, "name": m.name if m else None, "where": m.where if m else ""}
+
+    def _not_installing(self) -> None:
+        if self._install and self._install.running:
+            raise RuntimeError("an install is running: change it once it is done")
+
+    @_safe
+    def remote_find(self) -> list[dict]:
+        """The PCs in remote mode on the local network (remote.discovery.find)."""
+        from ..remote import discovery
+
+        return discovery.find()
+
+    @_safe
+    def remote_pair(self, addresses: list | str, port: int | None, key: str) -> dict:
+        """Pair with the PC found at these addresses, or at the one typed ("host" or "host:port"), by the key it shows;
+        step 8 is then done there."""
+        from ..remote import client
+
+        self._not_installing()
+        if isinstance(addresses, str):
+            host, port = client.parse(addresses)
+            addresses = [host]
+        client.pair([str(a) for a in addresses], int(port), key)
+        self._remote = None
+        return self.settings()
+
+    @_safe
+    def remote_use(self, on: bool) -> dict:
+        """Step 8 on the PC paired with, or on this one; the pairing stays."""
+        from ..remote import client
+
+        self._not_installing()
+        client.use(on)
+        return self.settings()
+
+    @_safe
+    def remote_forget(self) -> dict:
+        """The pairing taken away. What is installed there, and its copies, stay."""
+        from ..remote import client
+
+        self._not_installing()
+        client.forget()
+        return self.settings()
+
+    @_safe
+    def remote_copies(self) -> dict:
+        """On the PC with the game: the apps paired with it, and the copies of their projects (remote.copies.listed)."""
+        from .. import install
+        from ..remote import copies, identity
+
+        apps = [{"app": k, "name": str(v.get("name") or k)} for k, v in identity.paired().items()]
+        return {"apps": apps, "copies": copies.listed(install.folders.work_dir())}
+
+    @_safe
+    def remote_unpair(self, app: str) -> dict:
+        """An app no longer let in. Its copies and its stages in the game stay."""
+        from ..remote import identity
+
+        identity.unpair(app)
+        return self.remote_copies()
+
+    @_safe
+    def remote_delete_copy(self, app: str, project: str) -> dict:
+        """Delete a copy none of whose stages is in the game."""
+        from .. import install
+        from ..remote import copies
+
+        copies.delete(install.folders.work_dir(), app, project)
+        return self.remote_copies()
+
+    @_safe
+    def uninstall_copy(self, app: str, project: str) -> dict:
+        """Take a copy's stages out of this PC's game."""
+        from .. import install
+        from ..remote import copies
+
+        self._busy()
+        self._here()
+        ids = copies.find(install.folders.work_dir(), app, project)[1]["installed"]
+        if not ids:
+            raise RuntimeError("none of its stages is in the game")
+        self._install = install.uninstall_job(ids, log=self._log()).start()
+        return self._install.snapshot()
 
     @_safe
     def choose_acr_dir(self) -> dict | None:
@@ -933,17 +1027,9 @@ class Api:
     def _weather_location(self) -> dict:
         """The open project's location with its [location] weather (weather.py), as its project file has it, and "lat",
         the latitude its first stage starts at (None without one)."""
-        from ..core import stage as stage_mod
+        from ..install import installer
 
-        loc = self._session.location
-        project = stage_mod.project_dir(loc["id"])
-        return {
-            **loc,
-            "lat": self._session.latitude(),
-            "weather": weather.read(project),
-            **logo_style.location_keys(project),  # the logo's and the rally plates' keys, as written
-            "edge_posts": stage_mod.read_edge_posts(project),
-        }
+        return {**installer.located(self._session.location), "lat": self._session.latitude()}
 
     @_safe
     def set_weather(self, choice: str) -> dict:
@@ -1607,24 +1693,15 @@ class Api:
     @_safe
     def install_states(self) -> dict:
         """What the builder needs (each ok or not), the stages installed whose Stage IR is gone (install.lost_stages)
-        and per stage of the open file whether it is installed in the game (install.stage_states)."""
-        from .. import install
-
-        out: dict = {
-            "requirements": install.requirements(),
-            "job": self._install.snapshot() if self._install else None,
-            "lost": install.lost_stages(),
-        }
-        if self._session:
-            loc = self._weather_location()
-            ids = [st.stage_id for st in self._session.stages]
-            read = {sid: install.read_stage(sid) for sid in ids}  # each stage once, for all that is asked of it
-            options = install.spec_options(loc, ids, read)
-            out["stages"] = install.stage_states(
-                [(st.label, st.stage_id) for st in self._session.stages], loc["id"], options, read
-            )
-            out["location"] = install.menu_location(loc, options, out["stages"])
-            out["edge_posts"] = options["edge_posts"]
+        and per stage of the open file whether it is installed in the game (install.stage_states). With the game on
+        another PC (remote/), all of it there, and "remote": that PC's name."""
+        installer = self._installer()
+        out = installer.states(self._project() if self._session else None)
+        if installer.remote and not (self._install and self._install.running):
+            found = installer.found_job(self._log())  # one going on there, started before the app was closed
+            if found:
+                self._install = found.start()
+        out["job"] = self._install.snapshot() if self._install else None
         from ..core.stage import ROAD_AUTO, ROAD_LOOKS
 
         out["road_looks"], out["road_auto"] = ROAD_LOOKS, ROAD_AUTO  # Road look's choices per surface
@@ -1788,72 +1865,51 @@ class Api:
     def install_spec(self, key: str) -> dict:
         """The stage's spec, the file the builder makes its mod from (<work>/acr/specs-ir/<id>.json): its path and text,
         text None until the stage is installed (Install writes it)."""
-        from .. import install
+        return self._installer().spec(self._project(), key)
+
+    def _installer(self):
+        """What does step 8: this PC, or the one the game is on (Settings, The game on another PC)."""
+        from ..install.installer import Installer
+        from ..remote.client import machine
+        from ..remote.installer import RemoteInstaller
+
+        there = machine()
+        if there is None:
+            self._remote = None
+            return Installer()
+        if self._remote is None or self._remote.machine.id != there.id:
+            self._remote = RemoteInstaller(there)
+        return self._remote
+
+    def _project(self):
+        """The open project as step 8 takes it (install.installer.Project)."""
+        from ..install.installer import Project
 
         if self._session is None:
             raise RuntimeError("open a project first")
-        acr = install.acr_id(self._session.location["id"], self._session.stage(key).stage_id)
-        work = install.work_dir()
-        if work is None:
-            return {"path": "", "text": None}
-        f = install.specs_dir(work) / f"{acr.lower()}.json"
-        return {"path": str(f), "text": f.read_text(encoding="utf-8-sig") if f.is_file() else None}
+        return Project(self._weather_location(), [(st.label, st.stage_id) for st in self._session.stages])
 
     @_safe
     def install(self, keys: list) -> dict:
         """Build these stages' containers from their Stage IRs and install them, with every other stage installed by
         the app (in the background; see install_status)."""
-        from .. import install
-
         self._busy()
-        if self._session is None:
-            raise RuntimeError("open a project first")
-        s = self._session
-        loc = self._weather_location()
-        todo = []
-        ids = [st.stage_id for st in s.stages]
-        read = {sid: install.read_stage(sid) for sid in ids}  # each stage once
-        for k in keys:
-            st = s.stage(k)
-            stage, error = read[st.stage_id]
-            if error:
-                raise RuntimeError(f"{st.label}: {error}")
-            ir = install.ir_folder(stage) if stage is not None else None
-            if ir is None:
-                raise RuntimeError(f"{st.label}: no Stage IR yet: build it first (6 · Build)")
-            head = install.ir_head(ir)
-            if head and (old := install.renamed(stage, head["name"])):
-                raise RuntimeError(f"{st.label}: built as {old!r}, renamed since: build it again first (6 · Build)")
-            todo.append((st.stage_id, ir, install.acr_id(loc["id"], st.stage_id)))
-        options = install.spec_options(loc, ids, read)  # the info box: all the project's stages
-        self._install = install.install_job(todo, options, log=s.log.append).start()
+        self._install = self._installer().install_job(self._project(), keys, self._log()).start()
         return self._install.snapshot()
 
     @_safe
     def uninstall(self, keys: list) -> dict:
         """Take these stages out of the game (the others stay installed)."""
-        from .. import install
-
         self._busy()
-        if self._session is None:
-            raise RuntimeError("open a project first")
-        s = self._session
-        ids = [install.acr_id(s.location["id"], s.stage(k).stage_id) for k in keys]
-        self._install = install.uninstall_job(ids, log=s.log.append).start()
+        self._install = self._installer().uninstall_job(self._project(), keys, self._log()).start()
         return self._install.snapshot()
 
     @_safe
     def uninstall_lost(self, ids: list) -> dict:
         """Take these stages (ACR ids) out of the game: ones whose Stage IR is gone (install.lost_stages), so in no
         project that uninstall could take them from. All of them together: each one left stops the install."""
-        from .. import install
-
         self._busy()
-        lost = {s["id"] for s in install.lost_stages()}
-        other = [i for i in ids if i not in lost]
-        if other or not ids:
-            raise RuntimeError(f"not a stage whose Stage IR is gone: {', '.join(other) or 'none given'}")
-        self._install = install.uninstall_job(ids, log=self._log()).start()
+        self._install = self._installer().uninstall_lost_job(ids, self._log()).start()
         return self._install.snapshot()
 
     def old_named_stages(self) -> dict | None:
@@ -1861,6 +1917,8 @@ class Api:
         app starts: {"ids": their ACR ids}. None when there are none: nothing is installed again until they are out."""
         from .. import install
 
+        if self._installer().remote:
+            return None  # that PC's window asks
         try:
             ids = install.old_named()
         except Exception:  # noqa: BLE001 - a work folder that cannot be read: the install says why
@@ -1883,10 +1941,8 @@ class Api:
     @_safe
     def install_check(self) -> dict:
         """Whether the install is still current: the other stage mods it stacked on unchanged (exit code 3: not)."""
-        from .. import install
-
         self._busy()
-        self._install = install.check_job(log=self._log()).start()
+        self._install = self._installer().check_job(self._log()).start()
         return self._install.snapshot()
 
     @_safe
@@ -1895,17 +1951,20 @@ class Api:
         from .. import install
 
         self._busy()
+        self._here()
         self._install = install.fix_job(what, log=self._log()).start()
         return self._install.snapshot()
+
+    def _here(self, what: str = "it") -> None:
+        if self._installer().remote:
+            raise RuntimeError(f"the game is on another PC: do {what} there, in the app's window")
 
     def _log(self):
         return self._session.log.append if self._session else print
 
     def game_running(self) -> bool:
         """Whether the game is open: the page asks again and again while 8 · Install is shown."""
-        from .. import install
-
-        return install.game_running()
+        return self._installer().game_running()
 
     def install_status(self) -> dict | None:
         return self._install.snapshot() if self._install else None
@@ -1956,6 +2015,7 @@ class Api:
         from ..install import play
 
         self._busy()
+        self._here("Test play")
         project, sid, acr = self._play_stage(key)
         self._install = play.play_job(sid, acr, play.write_choice(project, sid, choice), self._log()).start()
         return self._install.snapshot()
