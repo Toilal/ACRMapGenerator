@@ -1,5 +1,6 @@
 """The 3D view's local file server: registered folders only, under a token, with CORS for the page."""
 
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -214,30 +215,32 @@ def test_the_window_title_has_the_version(monkeypatch):
     assert app.window_title() == "ACRMapGenerator"
 
 
-def test_the_page_has_its_answer_before_the_window_closes():
-    """pywebview on Linux waits for ever for a window closed as it answers the page: the app went on without one."""
-    import threading
-    import time
+CLOSED = """
+import sys, threading, time, types
+from acr_map_generator.gui import app
 
-    from acr_map_generator.gui.api import Api
+webview = types.ModuleType("webview.platforms.any")
+exec("def evaluate_js(lock):\\n    lock.acquire()", webview.__dict__)
 
-    order, closed = [], threading.Event()
+def save():
+    time.sleep(0.5)
+    print("saved")
+    if "answer" in sys.argv:
+        lock = threading.Lock()
+        lock.acquire()
+        webview.evaluate_js(lock)  # for a window that is gone: for ever
 
-    class Window:
-        def destroy(self):
-            order.append("closed")
-            closed.set()
+threading.Thread(target=save).start()
+app.end_calls()
+print("ended")
+"""
 
-    api = Api()
-    api._window = Window()
 
-    def call():  # as pywebview's thread for a call: the method, then its answer
-        api.close_app()
-        time.sleep(0.2)
-        order.append("answered")
-
-    threading.Thread(target=call).start()
-    assert closed.wait(5) and order == ["answered", "closed"] and api._may_close
+@pytest.mark.parametrize(("how", "said"), [("answer", ["saved"]), ("none", ["saved", "ended"])])
+def test_the_app_ends_once_its_window_closed_and_its_calls_are_done(how, said):
+    """pywebview can wait for ever to answer the page of a window that closed: the app went on without one."""
+    r = subprocess.run([sys.executable, "-c", CLOSED, how], capture_output=True, text=True, timeout=60)
+    assert (r.returncode, r.stdout.split()) == (0, said), r.stderr
 
 
 def test_a_location_folder_opens_its_route_file(tmp_path):
