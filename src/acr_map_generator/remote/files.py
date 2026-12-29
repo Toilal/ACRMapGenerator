@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -73,6 +74,11 @@ def light(project: Path, local: Path | None = None) -> dict[str, Path]:
     return {rel: p for rel, p in found.items() if allowed(project.name, rel) and p.is_file()}
 
 
+def stage_folders(project: Path) -> list[str]:
+    """The project's stages, by their folder's name."""
+    return sorted(p.name for p in project.iterdir() if is_id(p.name) and (p / f"{p.name}.toml").is_file())
+
+
 def stage_ir(project: Path, ir: Path) -> dict[str, Path]:
     """The files of a stage's Stage IR folder (<project>/<stage>/stage_ir/<IR id>)."""
     out = {f.relative_to(project).as_posix(): f for f in sorted(ir.rglob("*")) if f.is_file()}
@@ -92,6 +98,7 @@ class Hashes:
         except (OSError, ValueError):
             self._known = {}
         self._changed = False
+        self._lock = threading.Lock()  # _known, and the file: a job and the page use it at once
 
     def of(self, path: Path) -> list:
         """[size, SHA-256]."""
@@ -102,8 +109,9 @@ class Hashes:
             return [known[0], known[2]]
         with open(path, "rb") as f:
             sha = hashlib.file_digest(f, "sha256").hexdigest()
-        self._known[key] = [*now, sha]
-        self._changed = True
+        with self._lock:
+            self._known[key] = [*now, sha]
+            self._changed = True
         return [st.st_size, sha]
 
     def digests(self, files: dict[str, Path]) -> Digests:
@@ -111,12 +119,13 @@ class Hashes:
 
     def save(self) -> None:
         """Keep them, but for files that are gone."""
-        if not self._changed:
-            return
-        self._known = {k: v for k, v in self._known.items() if Path(k).is_file()}
-        self.store.parent.mkdir(parents=True, exist_ok=True)
-        write_atomic(self.store, json.dumps(self._known))
-        self._changed = False
+        with self._lock:
+            if not self._changed:
+                return
+            self._known = {k: v for k, v in self._known.items() if Path(k).is_file()}
+            self.store.parent.mkdir(parents=True, exist_ok=True)
+            write_atomic(self.store, json.dumps(self._known))
+            self._changed = False
 
 
 def checked(project: str, digests) -> Digests:

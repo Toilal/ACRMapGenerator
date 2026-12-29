@@ -4,6 +4,7 @@ project's files that changed, has it do the work on its copy, and follows it."""
 from __future__ import annotations
 
 import secrets
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -28,6 +29,7 @@ class RemoteInstaller:
     def __init__(self, machine: Machine):
         self._link = Link(machine)
         self._hashes = files.Hashes(paths.cache_dir() / "remote" / "hashes.json")
+        self._sending = threading.Lock()  # one transfer at a time: a commit makes the whole copy what it was given
         self._good = False  # it answered last time, and is of this version
 
     @property
@@ -84,10 +86,14 @@ class RemoteInstaller:
             if ir is not None and stage.path.parent.name in held:
                 irs[stage.path.parent.name] = ir
         small = self._digests(folder, {})
-        diff = self._compare(project.id, {**small, **self._digests(folder, irs, only_irs=True)}, list(irs))
+        diff = self._compare(folder, {**small, **self._digests(folder, irs, only_irs=True)}, list(irs))
         old = [*diff["missing"], *diff["stale"]]
-        if any(files.ir_of(rel) is None for rel in old) and not self._job_there():
-            self._send(folder, small, [], lambda sent, total: None)
+        if any(files.ir_of(rel) not in irs for rel in old) and self._sending.acquire(blocking=False):
+            try:
+                if not self._job_there():
+                    self._send(folder, small, [], lambda sent, total: None)
+            finally:
+                self._sending.release()
         theirs = self._link.call(
             "states",
             timeout=LONG_S,
@@ -127,12 +133,13 @@ class RemoteInstaller:
         self._hashes.save()
         return out
 
-    def _compare(self, project: str, digests: files.Digests, irs: list[str]) -> dict:
-        return self._link.call("compare", timeout=LONG_S, project=project, files=digests, irs=irs)
+    def _compare(self, folder: Path, digests: files.Digests, irs: list[str]) -> dict:
+        stages = files.stage_folders(folder)
+        return self._link.call("compare", timeout=LONG_S, project=folder.name, files=digests, irs=irs, stages=stages)
 
     def _send(self, folder: Path, digests: files.Digests, irs: list[str], sent: Callable[[int, int], None]) -> int:
-        """Make that PC's copy the project, but for the Stage IRs of stages not in irs; the bytes sent."""
-        diff = self._compare(folder.name, digests, irs)
+        """Make that PC's copy the project, but for the Stage IRs of its stages not in irs; the bytes sent."""
+        diff = self._compare(folder, digests, irs)
         if not diff["missing"] and not diff["stale"]:
             return 0
         total, done = files.size(digests, diff["send"]), 0
@@ -153,7 +160,8 @@ class RemoteInstaller:
             check_cancelled()
             private = rel.removeprefix(f"{files.COPIED_LOCAL}/")
             self._link.send(folder / rel if private == rel else local / private, digests[rel][1], digests[rel][0], more)
-        self._link.call("commit", timeout=LONG_S, project=folder.name, files=digests, irs=irs)
+        stages = files.stage_folders(folder)
+        self._link.call("commit", timeout=LONG_S, project=folder.name, files=digests, irs=irs, stages=stages)
         return total
 
     # --- the jobs ---
@@ -168,16 +176,17 @@ class RemoteInstaller:
         description = project.options(read)["description"]
 
         def begin(job: RemoteJob) -> dict:
-            digests = self._digests(folder, irs)
-            total = self._send(folder, digests, list(irs), job.sent)
-            log(f"  {total / 1e6:.0f} MB sent to {self.machine.name}" if total else "  nothing new to send")
-            return self._start(
-                "install",
-                project=project.id,
-                stages=[sid for sid, _, _ in todo],
-                all=[sid for _, sid in project.stages],
-                description=description,
-            )
+            with self._sending:
+                digests = self._digests(folder, irs)
+                total = self._send(folder, digests, list(irs), job.sent)
+                log(f"  {total / 1e6:.0f} MB sent to {self.machine.name}" if total else "  nothing new to send")
+                return self._start(
+                    "install",
+                    project=project.id,
+                    stages=[sid for sid, _, _ in todo],
+                    all=[sid for _, sid in project.stages],
+                    description=description,
+                )
 
         return RemoteJob("install", self._link, log, begin, sends=True)
 

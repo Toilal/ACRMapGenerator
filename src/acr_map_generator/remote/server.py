@@ -23,6 +23,7 @@ from .service import Service
 
 JSON_MOST = 32 << 20  # bytes of a call: a project's list of files is some 100 bytes a file
 PAIR_MOST = 4096
+REFRESH_S = 15.0  # between two looks at this PC's addresses
 IDLE_S = 90.0  # a connection with nothing said on it is closed
 NONCES_MOST, NONCE_S = 32, 60.0
 
@@ -202,7 +203,8 @@ def _say_what_is_missing() -> None:
 def main(port: int = PORT) -> None:
     """Remote mode until it is closed, or Ctrl+C."""
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(line_buffering=True)  # each line at once, into a file too
+        # each line at once, into a file too, whose encoding may not have every character
+        sys.stdout.reconfigure(line_buffering=True, errors="replace")
     try:
         server = Server(port, Identity())
     except OSError as e:
@@ -219,10 +221,17 @@ def main(port: int = PORT) -> None:
         print(f"Not announced on the network ({e}): type the address in the other app")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
+        told = False
         while True:
-            time.sleep(15)
-            if announcer:
-                announcer.refresh()
+            time.sleep(REFRESH_S)
+            try:
+                if announcer:
+                    announcer.refresh()
+                told = False
+            except Exception as e:  # noqa: BLE001 - the network is changing: tried again, and an install goes on
+                if not told:
+                    print(f"Not announced on the network for now ({type(e).__name__}: {e})")
+                told = True
     except KeyboardInterrupt:
         job = server.service.job
         if job and job.running:

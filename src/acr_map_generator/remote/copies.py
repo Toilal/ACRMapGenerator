@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import shutil
+import time
 import uuid
 from pathlib import Path
 from typing import BinaryIO
@@ -24,6 +25,7 @@ INCOMING = ".incoming"
 MACHINE = ".machine.json"  # {name}: the PC the copies are of, which stays when it is no longer paired
 CHUNK = 1 << 20
 KEEP_FREE = 1 << 30  # left free on the drive
+WAIT_S = 7 * 86400  # what arrived for a transfer never finished is kept this long
 
 
 def root(work: Path) -> Path:
@@ -46,18 +48,19 @@ class Copies:
         """The stage folders whose Stage IR is in the copy."""
         return sorted({p.parents[2].name for p in self.project(project).glob(f"*/{IR_DIR}/*/stage.json")})
 
-    def _files(self, project: str, irs: set[str]) -> dict[str, Path]:
-        """What the copy has, but the Stage IRs of stages not in irs."""
+    def _files(self, project: str, irs: set[str], stages: set[str]) -> dict[str, Path]:
+        """What the copy has, but the Stage IRs of the project's stages that are not in irs."""
         top = self.project(project)
         found = {f.relative_to(top).as_posix(): f for f in top.rglob("*") if f.is_file()}
-        return {rel: f for rel, f in found.items() if (stage := ir_of(rel)) is None or stage in irs}
+        return {rel: f for rel, f in found.items() if (s := ir_of(rel)) is None or s in irs or s not in stages}
 
-    def compare(self, project: str, digests: Digests, irs: list[str]) -> dict:
+    def compare(self, project: str, digests: Digests, irs: list[str], stages: list[str]) -> dict:
         """What differs between the copy and the project: {missing: to send, or arrived and not in place, stale: no
-        longer in the project}. irs: the stages whose Stage IR is in digests, the others' are not looked at."""
+        longer in the project}. stages: all the project's; irs: those whose Stage IR is in digests, the others' are not
+        looked at."""
         checked(project, digests)
         hashes = Hashes(self.folder / ".hashes.json")
-        have = hashes.digests(self._files(project, set(irs)))
+        have = hashes.digests(self._files(project, set(irs), set(stages)))
         hashes.save()
         return {
             "missing": [rel for rel, d in digests.items() if have.get(rel) != d],
@@ -104,11 +107,11 @@ class Copies:
         finally:
             part.unlink(missing_ok=True)
 
-    def commit(self, project: str, digests: Digests, irs: list[str], name: str) -> None:
+    def commit(self, project: str, digests: Digests, irs: list[str], stages: list[str], name: str) -> None:
         """Make the copy the project as announced: what arrived goes to its place, what is no longer in it goes. Not
         while an install reads the copies."""
         with lock.WorkLock(self.folder.parents[2]):
-            diff = self.compare(project, digests, irs)
+            diff = self.compare(project, digests, irs, stages)
             gone = [rel for rel in diff["missing"] if not self._arrived(digests[rel][1], digests[rel][0])]
             if gone:
                 raise RuntimeError(f"{len(gone)} files have not arrived, {gone[0]} for one")
@@ -128,7 +131,12 @@ class Copies:
             for rel in diff["stale"]:
                 (top / rel).unlink()
                 _tidy((top / rel).parent, top)
-            shutil.rmtree(self.incoming, ignore_errors=True)
+            self._forget_old()
+
+    def _forget_old(self) -> None:
+        for p in self.incoming.glob("*"):
+            if time.time() - p.stat().st_mtime > WAIT_S:
+                p.unlink(missing_ok=True)
 
 
 def _tidy(folder: Path, top: Path) -> None:

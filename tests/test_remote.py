@@ -229,6 +229,69 @@ def test_a_transfer_cut_short_goes_on_where_it_was(there, project, game_pc, monk
     assert not set(first) & set(sent[2:])
 
 
+def test_step_8_opened_during_a_transfer_leaves_it_alone(there, project, tmp_path, monkeypatch):
+    run(there.install_job(project, ["T"], lambda line: None))
+    folder = tmp_path / "projects" / "x"
+    (write_ir(folder / "t", "two") / "render" / "more.bin").write_text("more", encoding="utf-8")
+    send, seen = client.Link.send, []
+
+    def and_look(self, *a):
+        send(self, *a)
+        if not seen:
+            (folder / "logo.png").write_bytes(b"new")
+            seen.append(there.states(project)["stages"]["T"]["state"])
+
+    monkeypatch.setattr(client.Link, "send", and_look)
+    s = run(there.install_job(project, ["T"], lambda line: None))
+    assert (s["state"], seen) == ("done", ["outdated"]), s["error"]
+
+
+def test_a_small_change_keeps_what_arrived_of_a_transfer_cut_short(there, project, game_pc, tmp_path, monkeypatch):
+    run(there.install_job(project, ["T"], lambda line: None))
+    folder = tmp_path / "projects" / "x"
+    (write_ir(folder / "t", "two") / "render" / "more.bin").write_text("more", encoding="utf-8")
+    sent, send = [], client.Link.send
+
+    def cut(self, path, *a):
+        if sent:
+            raise client.NoAnswer("the cable")
+        sent.append(path.name)
+        send(self, path, *a)
+
+    monkeypatch.setattr(client.Link, "send", cut)
+    assert run(there.install_job(project, ["T"], lambda line: None))["state"] == "failed"
+    monkeypatch.setattr(client.Link, "send", lambda self, path, *a: sent.append(path.name) or send(self, path, *a))
+    (folder / "logo.png").write_bytes(b"new")
+    there.states(project)
+    assert run(there.install_job(project, ["T"], lambda line: None))["state"] == "done"
+    assert len(sent) == len(set(sent)) == 3  # the logo, and each file of the Stage IR once
+
+
+def test_a_stage_deleted_from_the_project_can_be_taken_out(there, project, game_pc, tmp_path):
+    import shutil
+
+    run(there.install_job(project, ["T"], lambda line: None))
+    shutil.rmtree(tmp_path / "projects" / "x" / "t")
+    out = there.states(Project(project.location, []))  # the project's only one: no stage left
+    assert all(q["ok"] for q in out["requirements"])
+    assert [s["id"] for s in out["lost"]] == [ACR]
+    assert run(there.uninstall_lost_job([ACR], lambda line: None))["state"] == "done"
+    assert there.states(Project(project.location, []))["lost"] == []
+
+
+def test_a_job_that_ended_is_told_after_another_apps_started(there, project, server, game_pc):
+    (game_pc / "hold").touch()
+    job = there.install_job(project, ["T"], lambda line: None).start()
+    wait_for(lambda: job.snapshot()["step"] == "build")
+    service = server.service
+    with service._lock:  # the first app hears nothing meanwhile
+        (game_pc / "hold").unlink()
+        service.job.wait(30)
+        service.check({"id": "b", "name": "B"}, {"job": "1"})
+    job.wait(30)
+    assert job.snapshot()["state"] == "done", job.snapshot()["error"]
+
+
 def test_a_failed_build_says_why_here(there, project, game_pc):
     (game_pc / "fail").touch()
     s = run(there.install_job(project, ["T"], lambda line: None))
@@ -495,14 +558,14 @@ def test_a_path_out_of_the_copy_is_refused(there, rel, game_pc):
     assert not files.allowed("x", rel)
     if isinstance(rel, str):
         with pytest.raises(RuntimeError, match="not a file of a project"):
-            there._link.call("commit", project="x", files={rel: [0, SHA_OF_NOTHING]}, irs=[])
+            there._link.call("commit", project="x", files={rel: [0, SHA_OF_NOTHING]}, irs=[], stages=[])
     assert not copies.root(game_pc).exists() or not list(copies.root(game_pc).rglob("*.*"))
 
 
 @pytest.mark.parametrize("project", ["..", "../x", "", "X", "con", "a/b", None])
 def test_a_project_is_a_name(there, project):
     with pytest.raises(RuntimeError, match="not a"):
-        there._link.call("compare", project=project, files={}, irs=[])
+        there._link.call("compare", project=project, files={}, irs=[], stages=[])
 
 
 def test_a_call_that_is_none_of_its_own_is_refused(there):
@@ -574,6 +637,78 @@ def test_the_projects_of_a_copy_are_apart(tmp_path, example_location):
         J().start().wait(5)
     assert seen == [other / "x"]  # a job started inside has them too
     assert stage_mod.stage_exists("x_t")
+
+
+def test_the_network_changing_does_not_stop_remote_mode(monkeypatch, capsys):
+    turns = []
+
+    class Announcer:
+        def __init__(self, *a):
+            pass
+
+        def refresh(self):
+            turns.append(1)
+            if len(turns) == 4:
+                raise KeyboardInterrupt
+            if len(turns) < 3:
+                raise OSError("no adapter")
+
+        def close(self):
+            pass
+
+    made = start()
+    monkeypatch.setattr(discovery, "Announcer", Announcer)
+    monkeypatch.setattr(server_mod, "REFRESH_S", 0)
+    monkeypatch.setattr(server_mod, "Server", lambda port, ident: made)
+    server_mod.main()
+    assert len(turns) == 4
+    assert capsys.readouterr().out.count("no adapter") == 1
+
+
+def test_a_file_being_read_is_replaced_a_moment_later(monkeypatch):
+    replace, tries = identity.os.replace, []
+
+    def busy(*a):
+        tries.append(1)
+        if len(tries) < 3:
+            raise PermissionError("in use")
+        replace(*a)
+
+    monkeypatch.setattr(identity.os, "replace", busy)
+    monkeypatch.setattr(identity.time, "sleep", lambda s: None)
+    f = identity.folder() / "paired.json"
+    identity.write_private(f, b'{"a": {}}')
+    assert identity.paired() == {"a": {}}
+
+    def unreadable(*a, **k):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(Path, "read_text", unreadable)
+    with pytest.raises(PermissionError):  # not "no app is paired"
+        identity.paired()
+
+
+def test_hashes_are_kept_while_others_are_made(tmp_path):
+    made = [tmp_path / f"{i}.bin" for i in range(600)]
+    for f in made:
+        f.write_bytes(f.name.encode())
+    hashes, wrong = files.Hashes(tmp_path / "hashes.json"), []
+
+    def make(part):
+        try:
+            for f in part:
+                hashes.of(f)
+                hashes.save()
+        except Exception as e:  # noqa: BLE001 - any is the failure looked for
+            wrong.append(e)
+
+    threads = [threading.Thread(target=make, args=(made[i::4],)) for i in range(4)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert wrong == []
+    assert len(json.loads((tmp_path / "hashes.json").read_text())) == 600
 
 
 def test_an_address_as_typed():

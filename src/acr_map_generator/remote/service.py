@@ -6,15 +6,24 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 
 from ..core import stage as stage_mod
 from ..install import folders, status
 from ..install.installer import Installer, Project, located
+from ..install.jobs import InstallJob
 from . import copies, files, identity
 
 DESCRIPTION_MOST = 20_000  # characters of the menu's info box
+
+
+@dataclass(frozen=True)
+class _Asked:
+    id: str  # chosen by the app: the same one asked for again is the same job
+    job: InstallJob
+    lines: list[str]  # its log
 
 
 class Service:
@@ -24,8 +33,7 @@ class Service:
         self._lock = threading.RLock()  # the copies, and the start of a job
         self._job = None  # the running or last job
         self._of: dict = {}  # its app
-        self._id = ""  # its id, chosen by the app: the same one asked for again is the same job
-        self._lines: list[str] = []  # its log
+        self._last: dict[str, _Asked] = {}  # each app's last job: read once it is done, whatever another app did since
 
     @property
     def job(self):
@@ -52,29 +60,30 @@ class Service:
         return {"stages": c.held(project.name)} if stage_mod.is_project(project) else {}
 
     def compare(self, app: dict, args: dict) -> dict:
-        project, digests, irs = _files(args)
+        project, digests, irs, stages = _files(args)
         c = self._copies(app)
         with self._lock:
-            diff = c.compare(project, digests, irs)
+            diff = c.compare(project, digests, irs, stages)
             return {**diff, "send": c.to_send(digests, diff["missing"]), "free": c.free()}
 
     def take(self, app: dict, sha: str, size: int, source: BinaryIO) -> None:
         self._copies(app).take(sha, size, source)
 
     def commit(self, app: dict, args: dict) -> dict:
-        project, digests, irs = _files(args)
+        project, digests, irs, stages = _files(args)
         with self._lock:
-            self._copies(app).commit(project, digests, irs, app["name"])
+            self._copies(app).commit(project, digests, irs, stages, app["name"])
         return {}
 
-    def _project(self, app: dict, args: dict) -> tuple[Path, Project]:
-        """The copy's folder of projects, and the project in it as step 8 takes it, its stages by their id."""
+    def _project(self, app: dict, args: dict, none: bool = False) -> tuple[Path, Project]:
+        """The copy's folder of projects, and the project in it as step 8 takes it, its stages by their id.
+        none: whether it may have no stage."""
         c = self._copies(app)
         folder = c.project(_text(args, "project"))
         location = stage_mod.read_location(folder)
         if location is None:
             raise RuntimeError("the project has no copy on the PC with the game")
-        stages = _ids(args, "stages")
+        stages = [] if none and args.get("stages") == [] else _ids(args, "stages")
         if not all(s.startswith(f"{folder.name}_") for s in stages):
             raise ValueError("stages: not the project's")
         description = args.get("description")
@@ -90,7 +99,7 @@ class Service:
         elsewhere is not this project's: not installed, taken: whose it is."""
         if not args.get("project"):
             return self._installer.states(None)
-        folder, project = self._project(app, args)
+        folder, project = self._project(app, args, none=True)
         with stage_mod.projects_in(folder), self._lock:
             out = self._installer.states(project)
         for row in out["stages"].values():
@@ -144,7 +153,8 @@ class Service:
     def _start(self, app: dict, args: dict, make) -> dict:
         ident = _text(args, "job")
         with self._lock:
-            if self._job and self._id == ident and self._of["id"] == app["id"]:
+            last = self._last.get(app["id"])
+            if last and last.id == ident:
                 return self.status(app, {})  # asked again: the answer was lost
             if self._job and self._job.running:
                 raise RuntimeError(f"an install of {self._of['name']} is running: wait until it is done")
@@ -161,28 +171,29 @@ class Service:
             else:
                 with stage_mod.projects_in(folder):
                     job.start()
-            self._job, self._of, self._id, self._lines = job, app, ident, lines
+            self._job, self._of = job, app
+            self._last[app["id"]] = _Asked(ident, job, lines)
         return self.status(app, {})
 
     def status(self, app: dict, args: dict) -> dict:
-        """This app's running or last job: its id, its snapshot, its log's lines from `since` and their count. Another
-        app's, while it runs: busy, its name."""
+        """This app's running or last job: its id, its snapshot, its log's lines from `since` and their count. While
+        another app's runs: busy, that app's name."""
         with self._lock:
-            job, of, ident, lines = self._job, self._of, self._id, self._lines
-        if job is None:
-            return {}
-        if of["id"] != app["id"]:
-            return {"busy": of["name"]} if job.running else {}
+            job, of, last = self._job, self._of, self._last.get(app["id"])
+        busy = {"busy": of["name"]} if job and job.running and of["id"] != app["id"] else {}
+        if last is None:
+            return busy
         since = args.get("since", 0)
-        snapshot = job.snapshot()  # before the lines: the last ones are there once it is done
-        end = len(lines)
+        snapshot = last.job.snapshot()  # before the lines: the last ones are there once it is done
+        end = len(last.lines)
         if type(since) is not int or not 0 <= since <= end:
             since = 0
-        return {"id": ident, "job": snapshot, "lines": lines[since:end], "next": end}
+        return {**busy, "id": last.id, "job": snapshot, "lines": last.lines[since:end], "next": end}
 
     def cancel(self, app: dict, args: dict) -> dict:
-        if self._job and self._of["id"] == app["id"]:
-            self._job.cancel()
+        last = self._last.get(app["id"])
+        if last and last.job.running:
+            last.job.cancel()
         return {}
 
     def spec(self, app: dict, args: dict) -> dict:
@@ -230,9 +241,9 @@ def _ids(args: dict, key: str) -> list[str]:
     return v
 
 
-def _files(args: dict) -> tuple[str, files.Digests, list[str]]:
+def _files(args: dict) -> tuple[str, files.Digests, list[str], list[str]]:
     project = _text(args, "project")
-    irs = args.get("irs")
-    if not isinstance(irs, list) or not all(files.is_id(s) for s in irs):
-        raise ValueError("irs: not a list of stages")
-    return project, files.checked(project, args.get("files")), irs
+    irs, stages = args.get("irs"), args.get("stages")
+    if not all(isinstance(v, list) and all(files.is_id(s) for s in v) for v in (irs, stages)):
+        raise ValueError("irs, stages: not lists of stages")
+    return project, files.checked(project, args.get("files")), irs, stages

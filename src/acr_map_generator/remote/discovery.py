@@ -50,8 +50,12 @@ class Announcer:
         """Announce the addresses again when they changed."""
         now = addresses()
         if now != self._at:
-            self._at = now
-            self._zc.update_service(self._info())
+            before, self._at = self._at, now
+            try:
+                self._zc.update_service(self._info())
+            except BaseException:
+                self._at = before  # to announce again next time
+                raise
 
     def close(self) -> None:
         self._zc.unregister_all_services()

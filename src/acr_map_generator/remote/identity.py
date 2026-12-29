@@ -11,13 +11,27 @@ import secrets
 import socket
 import ssl
 import threading
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 from ..core import paths
 
+_changing = threading.Lock()  # paired.json, read then written
+
 
 def folder() -> Path:
     return paths.app_data_dir() / "remote"
+
+
+def _when_free[T](work: Callable[[], T]) -> T:
+    """Windows refuses to replace a file that is being read, and to read one being replaced: tried again for two seconds."""
+    for _ in range(40):
+        try:
+            return work()
+        except PermissionError:
+            time.sleep(0.05)
+    return work()
 
 
 def write_private(path: Path, data: bytes) -> None:
@@ -27,13 +41,14 @@ def write_private(path: Path, data: bytes) -> None:
     tmp.unlink(missing_ok=True)
     with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
         f.write(data)
-    os.replace(tmp, path)
+    _when_free(lambda: os.replace(tmp, path))
 
 
 def read_json(path: Path) -> dict:
+    """{} without the file; one that is there and cannot be read raises OSError, as it is not empty."""
     try:
-        got = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        got = json.loads(_when_free(lambda: path.read_text(encoding="utf-8")))
+    except (FileNotFoundError, ValueError):
         return {}
     return got if isinstance(got, dict) else {}
 
@@ -85,7 +100,6 @@ class Identity:
     def __init__(self):
         self.pem = folder() / "certificate.pem"
         self.store = folder() / "paired.json"
-        self._lock = threading.Lock()
         if not self.pem.is_file():
             write_private(self.pem, _make_certificate())
         text = self.pem.read_text(encoding="ascii")
@@ -102,7 +116,7 @@ class Identity:
         """Pair an app: its token, given once. The same app paired again has its copies back, and a new token."""
         token = secrets.token_urlsafe(32)
         app = sha256(client)[:12]
-        with self._lock:
+        with _changing:
             apps = paired()
             apps[app] = {"name": name, "token": sha256(token)}
             write_private(self.store, json.dumps(apps, indent=1).encode())
@@ -123,6 +137,7 @@ def paired() -> dict[str, dict]:
 
 
 def unpair(app: str) -> None:
-    apps = paired()
-    if apps.pop(app, None) is not None:
-        write_private(folder() / "paired.json", json.dumps(apps, indent=1).encode())
+    with _changing:
+        apps = paired()
+        if apps.pop(app, None) is not None:
+            write_private(folder() / "paired.json", json.dumps(apps, indent=1).encode())
