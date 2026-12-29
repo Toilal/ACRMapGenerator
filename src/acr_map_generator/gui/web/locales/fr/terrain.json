@@ -312,6 +312,7 @@
   "terrain.scenery.stats": "{{trees}} · {{buildings}} (le dernier Build) : la légende de la carte les affiche",
   "terrain.scenery.notPlaced": "Pas encore placés : Build (6) les place, puis la légende de la carte les affiche",
   "terrain.scenery.tree": "Arbre",
+  "terrain.scenery.tree.other": "Oliviers, vergers, arbres de jardin",
   "terrain.ground.style": "Dessiné avec",
   "terrain.ground.aerial": "Photo aérienne",
   "terrain.ground.styles": "Les textures du jeu",

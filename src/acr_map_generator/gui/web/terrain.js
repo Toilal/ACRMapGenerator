@@ -1766,6 +1766,10 @@ $("scenery-clearance").onchange = (e) => {
 
 // what the last build placed (scenery_view), on the map when Show on the map is ticked: trees as dots, buildings as
 // their footprints
+// a tree's dot by its kind: [fill, edge]; dark and light, told apart without the hue too. The rest (olive, orchard,
+// garden: where a land cover map gives the kind) in one of their own
+const TREE_DOTS = { conifer: [TREES.tree_conifer.color, "#04262d"], broadleaf: [TREES.tree_broadleaf.color, "#4b6b12"], other: ["#d9a441", "#7a5210"] };
+const treeDot = (kind) => (kind in TREE_DOTS ? kind : "other");
 terrain.drawScenery = function () {
   const g = terrain.sceneryLayer;
   g.clearLayers();
@@ -1782,10 +1786,12 @@ terrain.drawScenery = function () {
   if (nt + nb) {
     for (const b of v.buildings)
       L.polygon(b.map(ll), { renderer: sceneryCanvas, color: "#5d4037", weight: 1, fillColor: "#a1887f", fillOpacity: 0.7, interactive: false }).addTo(g);
-    for (const [lon, lat, h, kind] of v.trees)
-      L.circleMarker([lat, lon], { renderer: sceneryCanvas, radius: 3, color: "#1b5e20", weight: 1, fillColor: "#43a047", fillOpacity: 0.85 })
-        .bindTooltip(`${kind || t("terrain.scenery.tree")}${h != null ? ` · ${Math.round(h)} m` : ""}`)
+    for (const [lon, lat, h, kind] of v.trees) {
+      const [fillColor, color] = TREE_DOTS[treeDot(kind)];
+      L.circleMarker([lat, lon], { renderer: sceneryCanvas, radius: 3, color, weight: 1, fillColor, fillOpacity: 0.9 })
+        .bindTooltip(`${TREES[`tree_${kind}`]?.name || kind || t("terrain.scenery.tree")}${h != null ? ` · ${Math.round(h)} m` : ""}`)
         .addTo(g);
+    }
   }
   terrain.applyScenery();
   queueMicrotask(() => boxes.legend()); // the legend's box (not inside a draw of its own)
@@ -1796,7 +1802,18 @@ terrain.sceneryLegend = function () {
   const nt = (v && v.trees ? v.trees.length : 0) + planting.count();
   const nb = v && v.buildings ? v.buildings.length : 0;
   if (!(nt + nb) || terrain.sceneryFor !== state.stage) return null;
-  return boxRow("scenery", boxSwatch("background:#43a047"), t("map.box.scenery", { trees: nt, buildings: nb }), t("map.box.scenery.title"));
+  // under the box, how many of each kind, in its dots' colour
+  const n = { conifer: 0, broadleaf: 0, other: 0 };
+  for (const x of (v && v.trees) || []) n[treeDot(x[3])]++;
+  if (planting.count()) for (const x of planting.trees) n[treeDot(x.kind)]++;
+  const kinds = Object.keys(n).filter((k) => n[k]);
+  const name = (k) => (k === "other" ? t("terrain.scenery.tree.other") : TREES[`tree_${k}`].plural);
+  const half = kinds.length > 1 ? 50 : 100;
+  const both = kinds.length ? `linear-gradient(90deg,${TREE_DOTS[kinds[0]][0]} ${half}%,${TREE_DOTS[kinds[1] || kinds[0]][0]} ${half}%)` : "#a1887f";
+  return el("div", { className: "legend-group" },
+    boxRow("scenery", boxSwatch(`background:${both}`), t("map.box.scenery", { trees: nt, buildings: nb }), t("map.box.scenery.title")),
+    ...(boxOn("scenery") ? kinds : []).map((k) =>
+      el("div", { className: "legend-kind" }, el("span", { className: "dot", style: `background:${TREE_DOTS[k][0]};border-color:${TREE_DOTS[k][1]}` }), `${name(k)}: ${n[k]}`)));
 };
 terrain.applyScenery = function () {
   planting.draw();

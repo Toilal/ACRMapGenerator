@@ -722,6 +722,9 @@ body.replay-tv :is(#v3-legend, #v3-mode-orbit, #v3-mode-drive) { display: none; 
 #v3-layers .v3-check input { margin: 0; }
 #v3-layers .v3-check::after { content: ""; width: 14px; height: 3px; border-radius: 2px; background: #3ddc84; margin-left: auto; }
 #v3-layers .v3-check[hidden] { display: none; }
+#legend .legend-group { display: block; }
+#legend .legend-kind { margin: 1px 0 1px 40px; }
+.legend-kind .dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid; flex: none; }
 #v3-layers #v3-scenery::after { height: 8px; width: 8px; border-radius: 50%; background: #43a047; }
 /* the same order and swatches as the map legend's boxes (boxes.js) */
 #v3-layers #v3-roadside::after { height: 6px; background: #cfd8dc; border: 1px solid #37474f; }
