@@ -13,7 +13,7 @@
   "bar.github": "GitHub",
   "bar.log.title": "지도 아래의 로그: 앱과 빌드가 한 일 (Ctrl+`)",
   "bar.log": "로그",
-  "bar.settings.title": "설정: 프로젝트 폴더, 게임 폴더, 빌더 작업 폴더, 프로젝트의 LiDAR 다운로드",
+  "bar.settings.title": "설정: 프로젝트 폴더, 게임 폴더, 빌더 작업 폴더, 프로젝트의 LiDAR 다운로드 (Ctrl+,)",
   "bar.settings": "설정",
   "bar.about.title": "이 앱에 대해",
   "bar.about": "정보",

@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the app never sees a password. The name shown can be changed there, and the account deleted. After the first
   login your author's key is registered as yours, so that the ACRMG Hub app can share the packs you export. A key that
   was stolen is reported there too: a new one is made, and your packs on the hub are signed again with it.
+- **Ctrl+, opens Settings**, in every step.
 - **Support** in the top bar, beside Log: a small box with Ko-fi and GitHub Sponsors, as in About.
 - **Draw first, name it after** (#590): with no project open, **Draw a stage** in the panel on the left (or N) starts at once:
   find the place, click along the road, Done. Then the project is named, its country filled in from the line, and the
@@ -53,6 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Build writes the builder's level into the Stage IR** (#243), for the stage packs to come. The Stage IR of every stage made
   before is out of date once: the next Build writes it again, without downloading anything.
+- **The app's name in the top bar is one word**, ACRMapGenerator, as in the window's title.
 - **The map tells which trees the game leaves out**: empty rings, with the reason on the mouse over (too close to the road,
   against a building, too far away). They looked like any other, also those over the road, which never were in the game.
   The legend counts them apart.
@@ -112,6 +114,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **8 · Install could stop on a long stage** with "visuals road corridor: vista ... 1 over": a triangle of the distant
+  ground was kept under a gap a point wide in the ground beside the road, and crossed the road.
 - **4 · Pacenotes answers a change at once on a long stage**: each change of a call read the whole Stage IR again, a second or
   more on a stage with many trees, and twice that with a variant picked.
 - **Snow on the trees of summer stages in the north** (Estonia, Finland, Sweden, Norway, Latvia, or Look: boreal): the
