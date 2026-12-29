@@ -931,13 +931,15 @@ class Api:
         return {"file": self._file_info()}
 
     def _weather_location(self) -> dict:
-        """The open project's location with its [location] weather (weather.py), as its project file has it."""
+        """The open project's location with its [location] weather (weather.py), as its project file has it, and "lat",
+        the latitude its first stage starts at (None without one)."""
         from ..core import stage as stage_mod
 
         loc = self._session.location
         project = stage_mod.project_dir(loc["id"])
         return {
             **loc,
+            "lat": self._session.latitude(),
             "weather": weather.read(project),
             **logo_style.location_keys(project),  # the logo's and the rally plates' keys, as written
             "edge_posts": stage_mod.read_edge_posts(project),

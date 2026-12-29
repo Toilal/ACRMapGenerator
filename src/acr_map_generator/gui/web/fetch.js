@@ -465,23 +465,30 @@ onLanguage(() => {
   renderLicence();
 });
 
+// a card of text over the map, beside a row of the location's panel, while the mouse is over the row: what a choice there
+// means. The roadside pictures' card (terrain.js), wider
+function showTextCard(at, ...parts) {
+  const card = terrain.rowCard;
+  card.classList.add("text-card");
+  card.replaceChildren(...parts);
+  terrain.placeRowCard(at);
+  card.style.left = `${$("map-wrap").getBoundingClientRect().left + 8}px`;
+}
+function hideTextCard() {
+  terrain.rowCard.hidden = true;
+  terrain.rowCard.classList.remove("text-card");
+}
+
 // each licence of a design (core/stage.py LICENCES) and the key of what it means: in a few words beside its name in the
 // list, in a sentence on the card the mouse over the field shows
 const LICENCE_KEYS = { "CC BY-SA 4.0": "bySa", "CC BY 4.0": "by", "CC0 1.0": "cc0", "": "unlicensed" };
 $("licence-field").onmouseenter = () => {
   const now = $("loc-licence").value;
   const row = ([name, key]) =>
-    el("div", { className: `licence${name === now ? " now" : ""}` }, el("b", { textContent: name || t("route.licence.none") }), ` · ${t(`route.licence.${key}.short`)}`, el("div", { textContent: t(`route.licence.${key}.text`) }));
-  const card = terrain.rowCard; // the roadside pictures' card, over the map beside the panel
-  card.classList.add("licence-card");
-  card.replaceChildren(el("b", { textContent: t("route.licence.card") }), ...Object.entries(LICENCE_KEYS).map(row), el("span", { textContent: t("route.licence.note") }));
-  terrain.placeRowCard($("licence-field"));
-  card.style.left = `${$("map-wrap").getBoundingClientRect().left + 8}px`;
+    el("div", { className: `line${name === now ? " now" : ""}` }, el("b", { textContent: name || t("route.licence.none") }), ` · ${t(`route.licence.${key}.short`)}`, el("div", { textContent: t(`route.licence.${key}.text`) }));
+  showTextCard($("licence-field"), el("b", { textContent: t("route.licence.card") }), ...Object.entries(LICENCE_KEYS).map(row), el("span", { textContent: t("route.licence.note") }));
 };
-$("licence-field").onmouseleave = () => {
-  terrain.rowCard.hidden = true;
-  terrain.rowCard.classList.remove("licence-card");
-};
+$("licence-field").onmouseleave = hideTextCard;
 
 // the licence of the project's design: the project file's [project] licence, set at once (set_licence)
 function renderLicence() {

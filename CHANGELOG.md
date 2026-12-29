@@ -36,6 +36,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **The weather's Auto goes by the latitude in a country it does not know**: Sweden's from 57°, Alsace's from 45°, Greece's
+  below. It was Greece's in every such country, Poland and Canada too. The countries it knows keep theirs. A stage
+  installed from another country with Auto may ask for an Update. With the mouse over Auto (the location's panel), a card
+  says which region it picks and why.
 - **The licences of a stage's design are explained** (the location's panel): a few words beside each in the list, and with
   the mouse over the field, a card on what each lets others do.
 - **The two exports are together in the location's panel** (a click on the location's name in the tree, or a right-click on
