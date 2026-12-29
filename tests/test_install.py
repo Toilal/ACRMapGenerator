@@ -384,7 +384,7 @@ def test_an_installed_stage_whose_ir_is_gone_stops_the_install_before_the_builds
 def test_the_game_is_looked_for_once(builder, monkeypatch, running):
     """The row and its detail are of the same look: the game may close between two."""
     looks = []
-    monkeypatch.setattr(install.needs, "_run", lambda args: None)
+    monkeypatch.setattr(install.needs, "_run", lambda args, **kw: None)
     monkeypatch.setattr(install.needs, "game_running", lambda: looks.append(1) or running)
     closed = [r for r in install.requirements() if r["key"] == "closed"]
     assert len(looks) == 1
@@ -588,23 +588,28 @@ def test_the_rows_with_a_fix_name_what_they_wait_for(builder, monkeypatch):
     assert all(r.get("after") is None for r in reqs.values() if not r.get("fix"))
 
 
+SLOW = object()
+
+
 def _said(monkeypatch, answers: dict) -> list:
-    """needs._run answers by the program's name: its output, or its exit code; one not in `answers` does not start."""
+    """The programs answer by their name: their output, their exit code, or SLOW; one not in `answers` does not start."""
     asked = []
 
-    def run(args):
+    def run(args, **kw):
         name = Path(args[0]).stem
         asked.append((name, args[1]))
         got = answers.get(name)
         if callable(got):
             got = got(args[1])
         if got is None:
-            return None
+            raise FileNotFoundError(args[0])
+        if got is SLOW:
+            raise subprocess.TimeoutExpired(args, kw["timeout"])
         return subprocess.CompletedProcess(
             args, got if isinstance(got, int) else 0, got if isinstance(got, str) else "", ""
         )
 
-    monkeypatch.setattr(install.needs, "_run", run)
+    monkeypatch.setattr(install.needs, "run_text", run)
     monkeypatch.setattr(install.needs, "_versions", {})
     monkeypatch.setattr(install.needs, "game_running", lambda: False)
     return asked
@@ -659,6 +664,39 @@ def test_a_tool_that_does_not_run_is_missing(builder, monkeypatch):
     assert not reqs["mappings_tool"]["ok"] and "--force" not in reqs["mappings_tool"]["command"]
 
 
+def test_a_tool_slow_to_answer_is_taken(builder, monkeypatch):
+    bin_dir = builder / "work" / "bin" / "bin"
+    bin_dir.mkdir(parents=True)
+    for n in ("retoc", "acr-mappings"):
+        (bin_dir / f"{n}.exe").write_bytes(b"")
+    _tools(builder, monkeypatch, "pwsh")
+    answers = {"pwsh": SLOW, "retoc": SLOW, "acr-mappings": lambda option: SLOW if option == "--help" else 2}
+    _said(monkeypatch, answers)
+    reqs = {r["key"]: r for r in install.requirements()}
+    assert all(reqs[k]["ok"] for k in ("pwsh", "retoc", "mappings_tool")) and "cargo" not in reqs
+    assert reqs["retoc"]["detail"] == str(bin_dir / "retoc.exe")
+    answers["retoc"] = "retoc_cli 0.1.5"  # asked again: it answers now
+    assert {r["key"]: r for r in install.requirements()}["retoc"]["detail"].startswith("0.1.5 (")
+
+
+def test_rust_without_a_toolchain_is_told_from_no_rust(builder, monkeypatch):
+    def row():
+        return next(r for r in install.requirements() if r["key"] == "cargo")
+
+    _tools(builder, monkeypatch, "cargo", "rustup")
+    _said(monkeypatch, {"cargo": 1})
+    cargo = builder / "path" / "cargo.exe"
+    assert not row()["ok"] and row()["detail"] == f"{cargo} does not run"
+    assert row()["command"] == "rustup default stable"
+    _said(monkeypatch, {"cargo": SLOW})
+    assert row()["ok"] and row()["detail"] == str(cargo)
+    monkeypatch.setattr(install.needs.shutil, "which", lambda n, path=None: str(cargo) if n == "cargo" else None)
+    _said(monkeypatch, {"cargo": 1})  # not rustup's
+    assert "Rustlang.Rustup" in row()["command"]
+    monkeypatch.setattr(install.needs.shutil, "which", lambda n, path=None: None)
+    assert row()["detail"] == "not found" and "Rustlang.Rustup" in row()["command"]
+
+
 @pytest.mark.parametrize(
     ("said", "ok"),
     [
@@ -680,6 +718,8 @@ def test_what_builds_the_tools_is_listed_before_them(builder, monkeypatch, said,
     if ok["cargo"]:
         assert reqs[keys.index("cargo")]["detail"] == "1.93.0"
     assert all(r["command"].startswith("winget install") for r in reqs if r["key"] in ok)
+    if "cpp" in ok:  # winget passes it to Build Tools that are there without their C++ part
+        assert " --force --override " in reqs[keys.index("cpp")]["command"]
 
 
 def test_the_mappings_need_the_dotnet_sdk(builder, monkeypatch):

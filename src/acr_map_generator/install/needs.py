@@ -23,9 +23,18 @@ VSWHERE = ("Microsoft Visual Studio", "Installer", "vswhere.exe")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
-def _run(args: list[str]) -> subprocess.CompletedProcess | None:
+class Slow(Exception):
+    """A program that started and has not answered in time."""
+
+
+def _run(args: list[str], tell_slow: bool = False) -> subprocess.CompletedProcess | None:
+    """None when it does not start, nor answer in time (tell_slow: Slow raised for this one)."""
     try:
         return run_text(args, timeout=20, check=False, creationflags=NO_WINDOW)
+    except subprocess.TimeoutExpired:
+        if tell_slow:
+            raise Slow from None
+        return None
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -34,20 +43,23 @@ _versions: dict[tuple, str] = {}  # of the tools that ran, by their file: asked 
 
 
 def tool_version(exe: str | Path) -> str | None:
-    """The tool's version by itself (--version), "" when it runs and does not tell; None when it is not there or does
-    not run."""
+    """The tool's version by itself (--version), "" when it runs and does not tell, or is slow to (an antivirus looks at
+    it, the PC is busy: asked again the next time); None when it is not there or does not run."""
     try:
         st = os.lstat(exe)  # the Store's pwsh is an alias that cannot be followed
     except OSError:
         return None
     key = (str(exe), st.st_mtime_ns, st.st_size)
     if key not in _versions:
-        r = _run([str(exe), "--version"])
-        if r is not None and r.returncode != 0:  # one without the option
-            r = _run([str(exe), "--help"])
-            found = None
-        else:
-            found = r and re.search(r"\d+\.\d+[\w.+-]*", r.stdout)
+        try:
+            r = _run([str(exe), "--version"], tell_slow=True)
+            if r is not None and r.returncode != 0:  # one without the option
+                r = _run([str(exe), "--help"], tell_slow=True)
+                found = None
+            else:
+                found = r and re.search(r"\d+\.\d+[\w.+-]*", r.stdout)
+        except Slow:
+            return ""
         if r is None or r.returncode != 0:
             return None
         _versions[key] = found.group() if found else ""
@@ -62,16 +74,22 @@ def _tool(exe: str | Path) -> tuple[bool, str]:
     return True, f"{version} ({exe})" if version else str(exe)
 
 
-def cargo() -> tuple[str, str] | None:
-    """Rust's version and the system it builds for ("x86_64-pc-windows-msvc"); None without a cargo that runs. Looked for
-    where rustup puts it too: an app open since before does not have it in its PATH."""
+def cargo() -> tuple[Path, str | None, str] | None:
+    """Where cargo is, Rust's version (None: it does not run, "": it is slow to tell) and the system it builds for
+    ("x86_64-pc-windows-msvc", "" when not known); None without cargo. Looked for where rustup puts it too: an app open
+    since before does not have it in its PATH."""
     home = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
     exe = shutil.which("cargo") or shutil.which("cargo", path=str(home / "bin"))
-    r = _run([exe, "--version", "--verbose"]) if exe else None
-    if r is None or r.returncode != 0:
+    if exe is None:
         return None
+    try:
+        r = _run([exe, "--version", "--verbose"], tell_slow=True)
+    except Slow:
+        return Path(exe), "", ""
+    if r is None or r.returncode != 0:
+        return Path(exe), None, ""
     said = dict(ln.split(": ", 1) for ln in r.stdout.splitlines() if ": " in ln)
-    return said.get("release", "").strip(), said.get("host", "").strip()
+    return Path(exe), said.get("release", "").strip(), said.get("host", "").strip()
 
 
 def cpp_tools() -> str | None:
@@ -129,15 +147,17 @@ FIX_AFTER = {
 
 def _add_rust(add: Callable[..., None]) -> None:
     """The rows of what builds retoc and acr-mappings: Rust, and the C++ tools it links with (not a -gnu one)."""
-    rust = cargo()
+    exe, version, host = cargo() or (None, None, "")
+    # rustup's cargo without a toolchain: installing rustup again would not give it one
+    no_toolchain = exe is not None and version is None and shutil.which("rustup", path=str(exe.parent)) is not None
     add(
         "cargo",
-        rust is not None,
+        version is not None,
         "Rust (cargo)",
-        rust[0] if rust else "not found",
-        command="winget install --id Rustlang.Rustup --source winget",
+        "not found" if exe is None else f"{exe} does not run" if version is None else version or str(exe),
+        command="rustup default stable" if no_toolchain else "winget install --id Rustlang.Rustup --source winget",
     )
-    if rust and not rust[1].endswith("-msvc"):
+    if host and not host.endswith("-msvc"):
         return
     cpp = cpp_tools()
     add(
@@ -145,7 +165,8 @@ def _add_rust(add: Callable[..., None]) -> None:
         cpp is not None,
         "Visual Studio C++ Build Tools",
         cpp or "not found",
-        command="winget install --id Microsoft.VisualStudio.2022.BuildTools --source winget --override "
+        # --force: with the Build Tools there and not their C++ part, winget would only look for an update
+        command="winget install --id Microsoft.VisualStudio.2022.BuildTools --source winget --force --override "
         '"--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"',
     )
 
