@@ -36,16 +36,17 @@ def _app_info(name: str = "ACR Map Generator") -> dict:
     """Name, version, summary, author (no email), repository and licence, from the package's metadata."""
     from importlib import metadata
 
+    from ..core.paths import app_version
+
     try:
         md = metadata.metadata("acr-map-generator")
-        version = metadata.version("acr-map-generator")
     except metadata.PackageNotFoundError:  # running from a source tree that is not installed
         return {"name": name, "version": "", "repository": REPOSITORY}
     urls = dict(u.split(", ", 1) for u in md.get_all("Project-URL") or [] if ", " in u)
     author = md.get("Author") or (md.get("Author-email") or "").split("<")[0].strip()
     return {
         "name": name,
-        "version": version,
+        "version": app_version(),
         "summary": md.get("Summary", ""),
         "author": author,
         "repository": urls.get("Repository", REPOSITORY),
