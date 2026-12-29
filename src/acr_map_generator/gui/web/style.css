@@ -336,7 +336,11 @@ input.rename { font: inherit; font-weight: 600; width: 100%; min-width: 0; paddi
 .toolbar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 /* the project's name, unsaved and its file: one group centred on the buttons, its texts on one baseline (their
    fonts and sizes differ: centred one by one, the path's letters sat higher) */
-#projectbar button { white-space: nowrap; } /* "New project…" on one line in a narrow window */
+#projectbar button { white-space: nowrap; height: 32px; } /* "New project…" on one line in a narrow window */
+/* the line's texts have two sizes: each is centred by its capitals, not by its font's line, or the small ones sit higher.
+   The padding keeps the letters' tails from being cut off with a long path */
+#projectbar button, #project-title > *, .app-id > :is(span, a) { text-box: trim-both cap alphabetic; }
+#project-title > *, .app-id > :is(span, a) { display: block; padding-block: 5px; }
 #project-title { display: flex; align-items: baseline; gap: 12px; flex: 1 1 auto; min-width: 0; }
 /* paths and codes in the monospace font */
 #projectbar #file:not(.muted), .mono { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; }

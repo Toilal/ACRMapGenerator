@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **The top bar's texts are level with its buttons**: the project's line and the app's name sat a little higher.
 - **Distances count from the start line**: 0 km on the elevation graph is the start, no longer the first point of the line,
   and so is every distance along the stage: with the mouse over the road, in the lists of surfaces, roadside and checks, on
   the map's marks and in the 3D view. The run-up before the start is less than 0. With a variant picked, from its own start.
