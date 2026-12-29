@@ -53,6 +53,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Build writes the builder's level into the Stage IR** (#243), for the stage packs to come. The Stage IR of every stage made
   before is out of date once: the next Build writes it again, without downloading anything.
+- **The map tells which trees the game leaves out**: empty rings, with the reason on the mouse over (too close to the road,
+  against a building, too far away). They looked like any other, also those over the road, which never were in the game.
+  The legend counts them apart.
 - **Trees are conifers or broadleaves by the forest map, in France and Spain**: in a wood the map calls conifer or
   broadleaf, its trees are of that kind. They went by their shape, which hardly tells the two apart in a dense wood: on two
   stages in France, 82 % of the tall trees in beech woods stood as conifers. Mixed woods, hedges and gardens still go by
