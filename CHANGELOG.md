@@ -112,6 +112,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **4 · Pacenotes answers a change at once on a long stage**: each change of a call read the whole Stage IR again, a second or
+  more on a stage with many trees, and twice that with a variant picked.
 - **Snow on the trees of summer stages in the north** (Estonia, Finland, Sweden, Norway, Latvia, or Look: boreal): the
   spruces and the twigs under them were the game's Swedish ones, which have snow on them. They are now only on a stage whose
   road is snow or ice; the others get green spruces and pines, which the game can cover with snow in snowy weather. A stage built before changes with its next build.
