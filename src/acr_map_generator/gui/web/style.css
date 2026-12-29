@@ -369,6 +369,12 @@ body.resizing-height { cursor: row-resize; user-select: none; }
   border-top: 1px solid var(--line); background: var(--panel); color: var(--text); }
 #statusbar #status { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #statusbar #status-detail { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the PC with the game (remote.js), at the right end: whether it answers */
+#rm-state { flex: none; padding: 0 4px; border: 0; background: none; color: var(--text); font-size: 12px; }
+#rm-state:hover { text-decoration: underline; }
+#rm-state::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--error); }
+#rm-state.ok::before { background: light-dark(#2e8b3d, #4cc764); }
+#rm-state.wait::before { background: var(--muted); }
 #spinner { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%;
   animation: spin .8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }

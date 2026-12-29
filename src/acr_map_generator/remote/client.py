@@ -50,8 +50,12 @@ def _store() -> Path:
     return folder() / "game_pc.json"
 
 
+_keeping = threading.RLock()  # the page looks at the connection while it changes the pairing
+
+
 def _keep(**changes) -> None:
-    write_private(_store(), json.dumps({**read_json(_store()), **changes}, indent=1).encode())
+    with _keeping:
+        write_private(_store(), json.dumps({**read_json(_store()), **changes}, indent=1).encode())
 
 
 def paired_with() -> Machine | None:
@@ -222,9 +226,10 @@ class Link:
                 c.close()
                 continue
             self.machine = replace(self.machine, address=address, port=found["port"])
-            now = paired_with()
-            if now and now.id == self.machine.id:
-                _keep(machine=asdict(self.machine))
+            with _keeping:
+                now = paired_with()
+                if now and now.id == self.machine.id:
+                    _keep(machine=asdict(replace(now, address=address, port=found["port"])))
             return c
         return None
 
@@ -268,6 +273,19 @@ class Link:
             return _answer(c)
 
         self._with(put)
+
+
+def state(link: Link) -> str:
+    """How the PC with the game is now: "ok", "down" (no answer), "unpaired" or "version" (not this one)."""
+    try:
+        if differs(link.hello()):
+            return "version"
+        link.call("here", timeout=CONNECT_S)
+    except NotPaired:
+        return "unpaired"
+    except NoAnswer:
+        return "down"
+    return "ok"
 
 
 def differs(hello: dict) -> dict | None:

@@ -1,5 +1,5 @@
 """What the PC with the game is known by, in the app data folder's remote/: a certificate it makes for itself, once, an
-identifier, and the apps paired with it (their token's hash, never the token)."""
+identifier, the key to pair with, and the apps paired with it (their token's hash, never the token)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from pathlib import Path
 
 from ..core import paths
 from ..install.lock import FileLock
+from . import pairing
 
 
 def folder() -> Path:
@@ -109,6 +110,18 @@ class Identity:
         ctx.minimum_version = ssl.TLSVersion.TLSv1_3
         ctx.load_cert_chain(self.pem)
         return ctx
+
+    def pairing_key(self, new: bool = False) -> str:
+        """The key to pair with, the same at each start; new: another one in its place. The apps paired stay so."""
+        f = folder() / "pairing-key"
+        if not new:
+            try:
+                return pairing.typed(f.read_text(encoding="utf-8"))
+            except (FileNotFoundError, ValueError):  # none yet, or not a key
+                pass
+        key = pairing.new_key()
+        write_private(f, key.encode())
+        return key
 
     def pair(self, client: str, name: str) -> str:
         """Pair an app: its token, given once. The same app paired again has its copies back, and a new token."""

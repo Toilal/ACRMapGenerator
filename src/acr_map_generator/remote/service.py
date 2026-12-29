@@ -240,6 +240,10 @@ class Service:
     def game_running(self, app: dict, args: dict) -> dict:
         return {"running": self._installer.game_running()}
 
+    def here(self, app: dict, args: dict) -> dict:
+        """Nothing but an answer: remote mode runs, and the app is paired."""
+        return {}
+
     def unpair(self, app: dict, args: dict) -> dict:
         """The app forgets this PC. Its copies and its stages in the game stay."""
         identity.unpair(app["id"])
@@ -259,6 +263,7 @@ CALLS = {
     "play_offered": Service.play_offered,
     "cars": Service.cars,
     "play": Service.play,
+    "here": Service.here,
     "status": Service.status,
     "cancel": Service.cancel,
     "spec": Service.spec,

@@ -7,7 +7,39 @@ const remote = {
   found: [], // remote_find()
   picked: null, // the one chosen in the list
   copies: null, // remote_copies()
+  state: {}, // remote_state()
+  turn: 0, // of remote.watch: the last one started goes on
 };
+
+const REMOTE_WATCH_MS = 5000; // between two looks at the PC with the game
+
+// the PC with the game in the status bar, all the time: whether it answers
+remote.drawState = () => {
+  const { name, where, state: now } = remote.state;
+  const b = $("rm-state");
+  b.hidden = !name;
+  if (!name) return;
+  b.className = now === "ok" || now === "wait" ? now : "";
+  b.textContent = t(`settings.remote.state.${now}`, { name });
+  b.title = t("settings.remote.state.title", { name, where });
+};
+
+remote.watch = async () => {
+  const turn = ++remote.turn;
+  let got;
+  try {
+    got = await api("remote_state");
+  } catch (e) {
+    got = remote.state.name ? { ...remote.state, state: "down" } : {};
+  }
+  if (turn !== remote.turn) return;
+  const back = got.state === "ok" && remote.state.name === got.name && !["ok", "wait"].includes(remote.state.state);
+  remote.state = got;
+  remote.drawState();
+  if (back && state.stepNo === STEP.install) inst.refresh(); // what it said was missing is there again
+  setTimeout(() => turn === remote.turn && remote.watch(), REMOTE_WATCH_MS);
+};
+onLanguage(() => remote.drawState());
 
 remote.fail = (message) => {
   $("rm-error").textContent = message || "";
@@ -74,6 +106,9 @@ remote.change = async (call, ...args) => {
   remote.fail("");
   try {
     remote.draw((await api(call, ...args)).remote);
+    remote.state = remote.s.on ? { name: remote.s.name, where: remote.s.where, state: "wait" } : {};
+    remote.drawState();
+    remote.watch();
     if (state.stepNo === STEP.install) inst.refresh();
     return true;
   } catch (e) {
@@ -139,6 +174,8 @@ remote.drawCopies = () => {
 };
 
 window.addEventListener("pywebviewready", () => {
+  $("rm-state").onclick = () => state.showSettings();
+  remote.watch();
   $("rm-find").onclick = remote.find;
   $("rm-go").onclick = remote.pair;
   $("rm-key").onkeydown = (e) => {

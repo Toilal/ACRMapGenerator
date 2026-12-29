@@ -19,7 +19,7 @@ from typing import BinaryIO
 from ..core import paths
 from . import APP, PORT, PROTOCOL, discovery, pairing
 from .files import SHA
-from .identity import Identity, clean_name, pc_name
+from .identity import Identity, clean_name, paired, pc_name
 from .service import Service
 
 JSON_MOST = 32 << 20  # bytes of a call: a project's list of files is some 100 bytes a file
@@ -30,11 +30,11 @@ NONCES_MOST, NONCE_S = 32, 60.0
 
 
 class Pairer:
-    """The key shown, and the pairings going on: a key is good for one app."""
+    """The key shown, and the pairings going on."""
 
     def __init__(self, identity: Identity):
         self.identity = identity
-        self.key = pairing.new_key()
+        self.key = identity.pairing_key()
         self._lock = threading.Lock()
         self._nonces: dict[str, tuple[str, float]] = {}  # the app's nonce: this side's, and until when
 
@@ -46,8 +46,10 @@ class Pairer:
             if len(self._nonces) >= NONCES_MOST:
                 raise RuntimeError("too many pairings at once: try again in a minute")
             self._nonces[theirs] = (mine, now + NONCE_S)
-            key = self.key
-        return {"nonce": mine, "proof": pairing.proof(key, pairing.REMOTE, self.identity.fingerprint, theirs, mine)}
+        return {
+            "nonce": mine,
+            "proof": pairing.proof(self.key, pairing.REMOTE, self.identity.fingerprint, theirs, mine),
+        }
 
     def end(self, theirs: str, proof, client: str, name: str) -> str | None:
         """The app's token, None when its proof is not the key's."""
@@ -58,9 +60,7 @@ class Pairer:
             good = pairing.proof(self.key, pairing.APP, self.identity.fingerprint, theirs, mine)
             if not pairing.same(proof, good):
                 return None
-            token = self.identity.pair(client, name)
-            self.key = pairing.new_key()  # once kept: the one shown is good until then
-        return token
+            return self.identity.pair(client, name)
 
 
 class Server(ThreadingHTTPServer):
@@ -163,12 +163,12 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             token = self.server.pairer.end(nonce, args["proof"], client, name)
         except (OSError, RuntimeError) as e:
-            self.server.log(f"Not paired with {name}: {e}. The key is still good")
+            self.server.log(f"Not paired with {name}: {e}")
             return self._refuse(409, f"the pairing could not be kept there: {e}")
         if token is None:
             self.server.log(f"A pairing from {self.client_address[0]} was refused: the key was not the one shown")
             return self._refuse(403, "the key is not the one shown")
-        self.server.log(f"Paired with {name}. To pair another app: {pairing.shown(self.server.pairer.key)}")
+        self.server.log(f"Paired with {name}")
         return self._answer({"token": token})
 
     def _app(self) -> dict | None:
@@ -231,20 +231,26 @@ def _say_what_is_missing() -> None:
             print(f"  {r['title']}: {r['detail']}")
 
 
-def main(port: int = PORT) -> None:
-    """Remote mode until it is closed, or Ctrl+C."""
+def main(port: int = PORT, new_key: bool = False) -> None:
+    """Remote mode until it is closed, or Ctrl+C. new_key: another pairing key than the one of the last time."""
     from ..install import play
 
     if hasattr(sys.stdout, "reconfigure"):
         # each line at once, into a file too, whose encoding may not have every character
         sys.stdout.reconfigure(line_buffering=True, errors="replace")
+    identity = Identity()
+    if new_key:
+        identity.pairing_key(new=True)
     try:
-        server = Server(port, Identity())
+        server = Server(port, identity)
     except OSError as e:
         sys.exit(f"Remote mode cannot use port {port} ({e.strerror or e}): is it open already? Another one: --port")
     where = ", ".join(f"{ip}:{port}" for ip in discovery.addresses()) or f"port {port}"
     print(f"Remote mode on {pc_name()} ({where})")
     print(f"Pairing key: {pairing.shown(server.pairer.key)}")
+    names = [str(a.get("name") or k) for k, a in paired().items()]
+    if names:
+        print(f"Paired already, with no need of the key: {', '.join(names)}")
     print("In the app on the other PC: Settings, The game on another PC. Close this window to stop.")
     play.clean_left()
     _say_what_is_missing()

@@ -11,7 +11,8 @@ acr-map-generator list                       all stages
 acr-map-generator stage-ir <id> [--fit-host | --from-m A --to-m B] [--id ID]   one-off IR export
 acr-map-generator preview <id>               hillshade PNG with roads, route and centreline
 acr-map-generator sources [kind]             data providers
-acr-map-generator --remote [--port N]        remote mode: installs the stages of an app on another PC (remote/)
+acr-map-generator --remote [--port N] [--regenerate-pairing-key]
+                                             remote mode: installs the stages of an app on another PC (remote/)
 """
 
 from __future__ import annotations
@@ -202,6 +203,11 @@ def main() -> None:
         help="remote mode, on the PC with the game: installs the stages that the app on another PC sends",
     )
     ap.add_argument("--port", type=int, help="with --remote: the port it listens on")
+    ap.add_argument(
+        "--regenerate-pairing-key",
+        action="store_true",
+        help="with --remote: a new pairing key in place of the one kept; the apps already paired stay paired",
+    )
     sub = ap.add_subparsers(dest="command")
     steps = [s.name for s in pipeline.STEPS]
 
@@ -307,7 +313,9 @@ def main() -> None:
 
         if args.command:
             ap.error("--remote goes alone")
-        return server.main(args.port or remote.PORT)
+        return server.main(args.port or remote.PORT, new_key=args.regenerate_pairing_key)
+    if args.regenerate_pairing_key:
+        ap.error("--regenerate-pairing-key goes with --remote")
     if not args.command:
         ap.error("a command is needed, or --remote")
     migrate_old_work()

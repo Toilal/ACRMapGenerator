@@ -17,10 +17,15 @@ On the PC with the game:
 On the PC you draw on, in **Settings, The game on another PC**: Find the PC, choose it, type the key, Pair. If it is not
 in the list, type the address that the console shows.
 
+This is done once: both PCs remember it, also after a restart. The key is needed only to pair another app, and stays the
+same at each start. For a new one: `acr-map-generator --remote --regenerate-pairing-key`. The apps already paired stay
+so (Settings on the PC with the game, Unpair, takes one away).
+
 ## Then
 
 Start remote mode on the PC with the game, and use 8 · Install as usual: it shows that PC's requirements and what is
-installed there. Closing the console stops remote mode, and an install going on with it.
+installed there. The status bar always shows that PC: green when it is connected, red when it does not answer, is no longer
+paired or has another version of the app. Closing the console stops remote mode, and an install going on with it.
 
 - The project must be saved. Its files are copied to the other PC, and after that only those that changed. A transfer
   cut short goes on where it was.
@@ -49,6 +54,7 @@ internet.
 
 - The connection is encrypted (TLS 1.3). Pairing checks the key on both sides without sending it, and ties it to that
   PC's certificate; an app that finds another certificate later sends it nothing.
-- A key pairs one app, then changes. An app not paired can only read the version and try to pair.
+- The key is kept on the PC with the game, for its user only, and pairs any app until it is regenerated. After Unpair,
+  regenerate it too when someone else knows it. An app not paired can only read the version and try to pair.
 - A paired app can send a project's files, install, take out and check its own stages, open the game at one of them, take out
   stages whose Stage IR is gone, and nothing else: no command, no other folder. Still, the builder runs on what it sends: pair only your own PCs.

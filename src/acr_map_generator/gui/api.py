@@ -163,6 +163,7 @@ class Api:
         self._ask_natively = False  # the page did not answer it: the next close asks with the system's box
         self._install = None  # the running or last install.InstallJob (8 · Install)
         self._remote = None  # the remote.installer.RemoteInstaller in use: _installer()
+        self._remote_watch = None  # the remote.client.Link of remote_state: a transfer holds the installer's
         self._files = None  # the local file server (map overlays, 3D view, voices): _file_server()
         self._errors = []  # list[str]: errors since the Log last read them, a project open or not (error_lines)
 
@@ -405,6 +406,24 @@ class Api:
     def _not_installing(self) -> None:
         if self._install and self._install.running:
             raise RuntimeError("an install is running: change it once it is done")
+
+    @_safe
+    def remote_state(self) -> dict:
+        """Whether the PC that does step 8 answers now (remote.client.state): {name, where, state}; {} when it is this
+        one. Asked again and again by the page."""
+        from ..remote import client
+
+        there, link = client.machine(), self._remote_watch
+        if link is not None and link.machine != there:
+            link.close()
+            link = None
+        if there is not None and link is None:
+            link = client.Link(there)
+        self._remote_watch = link
+        if link is None:
+            return {}
+        state = client.state(link)
+        return {"name": link.machine.name, "where": link.machine.where, "state": state}
 
     @_safe
     def remote_find(self) -> list[dict]:

@@ -607,15 +607,81 @@ def test_the_remote_refuses_an_app_that_does_not_know_the_key(server):
     assert identity.paired() == {}
 
 
-def test_a_key_is_good_for_one_app_and_is_never_sent(server, monkeypatch):
+def test_the_key_is_never_sent(server, monkeypatch):
     key, said = server.pairer.key, []
     ask = client._ask
     monkeypatch.setattr(client, "_ask", lambda c, m, p, args, *a, **k: said.append(json.dumps(args)) or ask(c, m, p, args, *a, **k))  # fmt: skip
     client.pair(["127.0.0.1"], server.server_address[1], pairing.shown(key).lower())  # as typed: dashes, small letters
     assert said and not any(key in s for s in said)
-    assert server.pairer.key != key
-    with pytest.raises(RuntimeError, match="the key is not the one"):
-        client.pair(["127.0.0.1"], server.server_address[1], key)
+    client.pair(["127.0.0.1"], server.server_address[1], key)  # good for the next app too
+
+
+def test_the_key_and_the_pairing_are_there_at_the_next_start(there, server):
+    port, key = server.server_address[1], server.pairer.key
+    stop(server)
+    again = start(port)
+    try:
+        assert again.pairer.key == key
+        assert client.state(client.Link(client.machine())) == "ok"  # the app started again too: read from its file
+    finally:
+        stop(again)
+    new = identity.Identity().pairing_key(new=True)
+    assert new != key
+    again = start(port)
+    try:
+        assert again.pairer.key == new
+        assert client.state(client.Link(client.machine())) == "ok"  # paired still
+        with pytest.raises(RuntimeError, match="the key is not the one"):
+            client.pair(["127.0.0.1"], port, key)
+    finally:
+        stop(again)
+
+
+def test_a_key_file_that_is_no_key_is_made_again():
+    f = identity.folder() / "pairing-key"
+    identity.write_private(f, b"\xff\xfe not a key")
+    key = identity.Identity().pairing_key()
+    assert pairing.typed(key) == key == identity.Identity().pairing_key()
+
+
+def test_the_page_knows_whether_the_pc_answers(there, server, monkeypatch):
+    api = Api()
+    port = server.server_address[1]
+    got = api.remote_state()
+    assert got == {"name": there.machine.name, "where": f"127.0.0.1:{port}", "state": "ok"}
+    stop(server)
+    assert api.remote_state()["state"] == "down"
+    again = start(port)
+    try:
+        assert api.remote_state()["state"] == "ok"
+        monkeypatch.setattr(client, "differs", lambda hello: {"old": ""})
+        assert api.remote_state()["state"] == "version"
+    finally:
+        stop(again)
+
+
+def test_the_page_knows_that_the_pairing_is_gone(there):
+    api = Api()
+    (app,) = identity.paired()
+    identity.unpair(app)
+    assert api.remote_state()["state"] == "unpaired"
+    client.use(False)
+    assert api.remote_state() == {}  # this PC does step 8
+
+
+def test_regenerating_the_key_goes_with_remote_mode(monkeypatch, capsys):
+    from acr_map_generator import cli
+
+    monkeypatch.setattr(sys, "argv", ["acr-map-generator", "--regenerate-pairing-key"])
+    with pytest.raises(SystemExit):
+        cli.main()
+    assert "goes with --remote" in capsys.readouterr().err
+    seen = []
+    monkeypatch.setattr(server_mod, "main", lambda port, new_key: seen.append(new_key))
+    for extra in ([], ["--regenerate-pairing-key"]):
+        monkeypatch.setattr(sys, "argv", ["acr-map-generator", "--remote", *extra])
+        cli.main()
+    assert seen == [False, True]
 
 
 def test_a_proof_is_of_the_certificate_seen():
