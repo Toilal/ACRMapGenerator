@@ -110,15 +110,9 @@ def _load_gtk() -> None:
 
 
 def clean_play() -> None:
-    """Test play's link in the game's ~mods, when one was left there (install/play.py): the game started from Steam would
-    go straight to that session. Never stops the app."""
     from ..install import play
 
-    try:
-        if play.clean():
-            print("Test play: a session left in the game's mods folder was taken out")
-    except Exception as e:  # noqa: BLE001 - no game, a folder that cannot be read
-        print(f"Test play: the game's mods folder was not checked ({e})")
+    play.clean_left()
 
 
 def wait_for_port(port: int, seconds: float = 3.0) -> bool:

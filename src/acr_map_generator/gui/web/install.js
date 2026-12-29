@@ -376,7 +376,7 @@ function rowActions(o, s) {
     out.push(b);
   }
   if (s.state === "installed" || s.state === "outdated") {
-    const play = el("button", { textContent: t("install.row.play"), hidden: !!inst.states.remote }); // opened on this PC only
+    const play = el("button", { textContent: t("install.row.play") });
     Object.assign(play.dataset, { act: "play", word: "play", state: s.state });
     play.onclick = (e) => {
       e.stopPropagation();

@@ -233,6 +233,8 @@ def _say_what_is_missing() -> None:
 
 def main(port: int = PORT) -> None:
     """Remote mode until it is closed, or Ctrl+C."""
+    from ..install import play
+
     if hasattr(sys.stdout, "reconfigure"):
         # each line at once, into a file too, whose encoding may not have every character
         sys.stdout.reconfigure(line_buffering=True, errors="replace")
@@ -244,6 +246,7 @@ def main(port: int = PORT) -> None:
     print(f"Remote mode on {pc_name()} ({where})")
     print(f"Pairing key: {pairing.shown(server.pairer.key)}")
     print("In the app on the other PC: Settings, The game on another PC. Close this window to stop.")
+    play.clean_left()
     _say_what_is_missing()
     threading.Thread(target=server.serve_forever, daemon=True).start()
     announcer, told = None, False
@@ -270,3 +273,4 @@ def main(port: int = PORT) -> None:
         if announcer:
             announcer.close()
         server.shutdown()
+        play.clean_left()

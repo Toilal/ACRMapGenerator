@@ -1955,9 +1955,9 @@ class Api:
         self._install = install.fix_job(what, log=self._log()).start()
         return self._install.snapshot()
 
-    def _here(self, what: str = "it") -> None:
+    def _here(self) -> None:
         if self._installer().remote:
-            raise RuntimeError(f"the game is on another PC: do {what} there, in the app's window")
+            raise RuntimeError("the game is on another PC: do it there, in the app's window")
 
     def _log(self):
         return self._session.log.append if self._session else print
@@ -1976,48 +1976,44 @@ class Api:
 
     # --- Test play (8 · Install): the game opened straight at an installed stage (install/play.py) ---
 
-    def _play_stage(self, key: str) -> tuple[Path | None, str, str]:
-        """The open project's folder (None: a route file not saved as a project), the stage's id and its ACR id."""
-        from .. import install
+    def _play_folder(self) -> Path | None:
+        """The open project's folder, which the choice is kept for; None for a route file not saved as a project."""
         from ..core import stage as stage_mod
 
-        if self._session is None:
-            raise RuntimeError("open a project first")
-        loc, sid = self._session.location["id"], self._session.stage(key).stage_id
-        project = stage_mod.project_dir(loc)
-        return project if stage_mod.is_project(project) else None, sid, install.acr_id(loc, sid)
+        folder = stage_mod.project_dir(self._session.location["id"])
+        return folder if stage_mod.is_project(folder) else None
 
     @_safe
     def test_play_options(self, key: str) -> dict:
         """What the Test play dialog shows of an installed stage (install.play.options)."""
         from ..install import play
 
-        return play.options(*self._play_stage(key))
+        project = self._project()
+        has = self._installer().play_offered(project, key)
+        return play.options(self._play_folder(), project.stage_id(key), has)
 
     @_safe
     def test_play_cars(self) -> list:
         """The installed game's cars, read from it when they were not yet (install.play.read_cars)."""
-        from ..install import play
-
-        return play.read_cars()
+        return self._installer().read_cars()
 
     @_safe
     def test_play_prefer(self, car: str | None) -> str | None:
         """The car every project's Test play starts with from now on (None: each project's last one again)."""
         from ..install import play
 
-        return play.prefer_car(car)
+        return play.prefer_car(car, self._installer().cars())
 
     @_safe
     def test_play(self, key: str, choice: dict) -> dict:
-        """Open the game at this stage's service park with the session chosen, kept for the next time (in the background;
-        see install_status)."""
+        """Open the game, on the PC it is on, at this stage's service park with the session chosen, kept for the next time
+        (in the background; see install_status)."""
         from ..install import play
 
         self._busy()
-        self._here("Test play")
-        project, sid, acr = self._play_stage(key)
-        self._install = play.play_job(sid, acr, play.write_choice(project, sid, choice), self._log()).start()
+        project, installer = self._project(), self._installer()
+        choice = play.write_choice(self._play_folder(), project.stage_id(key), choice, installer.cars())
+        self._install = installer.play_job(project, key, choice, self._log()).start()
         return self._install.snapshot()
 
     @_safe

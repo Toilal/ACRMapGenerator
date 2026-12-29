@@ -12,7 +12,7 @@ from pathlib import Path
 from ..core import paths
 from ..core import stage as stage_mod
 from ..export import menu_images
-from ..install import stage_spec, status
+from ..install import play, stage_spec, status
 from ..install.installer import Project, to_install
 from ..job import Cancelled, Job, check_cancelled
 from . import files
@@ -32,6 +32,7 @@ class RemoteInstaller:
         self._hashes = files.Hashes(paths.cache_dir() / "remote" / "hashes.json")
         self._sending = threading.Lock()  # one transfer at a time: a commit makes the whole copy what it was given
         self._good = False  # it answered last time, and is of this version
+        self._cars: list[dict] = play.CARS  # of the game there, once asked
         self._silent = 0.0  # until when it is not asked whether the game runs
 
     @property
@@ -225,6 +226,23 @@ class RemoteInstaller:
 
     def check_job(self, log) -> RemoteJob:
         return self._job("check", "check", log)
+
+    # --- Test play ---
+
+    def play_offered(self, project: Project, label: str) -> dict:
+        has = self._link.call("play_offered", timeout=LONG_S, project=project.id, stages=[project.stage_id(label)])
+        self._cars = has["cars"]
+        return has
+
+    def cars(self) -> list[dict]:
+        return self._cars
+
+    def read_cars(self) -> list[dict]:
+        self._cars = self._link.call("cars", timeout=LONG_S)["cars"]
+        return self._cars
+
+    def play_job(self, project: Project, label: str, choice: dict, log) -> RemoteJob:
+        return self._job("play", "play", log, project=project.id, stages=[project.stage_id(label)], choice=choice)
 
     def _job(self, kind: str, call: str, log, **args) -> RemoteJob:
         return RemoteJob(kind, self._link, log, lambda job: self._start(call, **args))

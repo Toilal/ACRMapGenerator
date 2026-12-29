@@ -163,6 +163,29 @@ class Service:
     def check(self, app: dict, args: dict) -> dict:
         return self._start(app, args, lambda log: (self._installer.check_job(log), None))
 
+    # --- Test play ---
+
+    def play_offered(self, app: dict, args: dict) -> dict:
+        folder, project = self._project(app, args)
+        self._own(project, folder)
+        return self._installer.play_offered(project, project.stages[0][0])
+
+    def cars(self, app: dict, args: dict) -> dict:
+        return {"cars": self._installer.read_cars()}
+
+    def play(self, app: dict, args: dict) -> dict:
+        """Open the game here at a stage of the app's. The choice is cleaned as the window's is (play.clean_choice)."""
+        choice = args.get("choice")
+        if not isinstance(choice, dict):
+            raise ValueError("choice: not a session")
+
+        def job(log):
+            folder, project = self._project(app, args)
+            self._own(project, folder)
+            return self._installer.play_job(project, project.stages[0][0], choice, log), folder
+
+        return self._start(app, args, job)
+
     def _start(self, app: dict, args: dict, make) -> dict:
         ident = _text(args, "job")
         with self._lock:
@@ -233,6 +256,9 @@ CALLS = {
     "uninstall": Service.uninstall,
     "uninstall_lost": Service.uninstall_lost,
     "check": Service.check,
+    "play_offered": Service.play_offered,
+    "cars": Service.cars,
+    "play": Service.play,
     "status": Service.status,
     "cancel": Service.cancel,
     "spec": Service.spec,

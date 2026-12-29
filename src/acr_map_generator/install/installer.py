@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .. import logo_style, weather
-from . import folders, jobs, needs, stage_spec, status
+from . import folders, jobs, needs, play, stage_spec, status
 
 Log = Callable[[str], None]
 
@@ -122,6 +122,21 @@ class Installer:
             return {"path": "", "text": None}
         f = folders.specs_dir(work) / f"{project.acr_id(label).lower()}.json"
         return {"path": str(f), "text": f.read_text(encoding="utf-8-sig") if f.is_file() else None}
+
+    # Test play (play.py). The choice made last is kept by the window, where the stage is drawn.
+
+    def play_offered(self, project: Project, label: str) -> dict:
+        return play.offered(project.acr_id(label))
+
+    def cars(self) -> list[dict]:
+        """The game's cars as known now; read_cars asks the game."""
+        return play.cars()
+
+    def read_cars(self) -> list[dict]:
+        return play.read_cars()
+
+    def play_job(self, project: Project, label: str, choice: dict, log: Log) -> jobs.InstallJob:
+        return play.play_job(project.stage_id(label), project.acr_id(label), choice, log)
 
     def game_running(self) -> bool:
         return needs.game_running()

@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -14,7 +15,7 @@ from acr_map_generator import install
 from acr_map_generator.core import paths
 from acr_map_generator.core import stage as stage_mod
 from acr_map_generator.gui.api import Api
-from acr_map_generator.install import jobs, needs, status
+from acr_map_generator.install import gamewatch, jobs, needs, play, status
 from acr_map_generator.install.installer import Installer, Project, located
 from acr_map_generator.install.lock import WorkLock
 from acr_map_generator.job import Job
@@ -39,7 +40,8 @@ if script == "scripts/gen-ir-spec.ps1":
     loc = {"Row": at("-LocationRow"), "Description": text, "Template": "Alsace", "Plates": True, "GenLogo": True,
            "LogoStyle": at("-LogoStyle")}
     spec = {"Id": at("-Id"), "IrDir": at("-Ir"), "Location": loc, "EdgePosts": "-EdgePosts" in args, "Sky": {},
-            "ServicePark": "P", "Weather": at("-Weather"), "Level": "/Game/AcrMg/Stages/x"}
+            "ServicePark": "P", "Weather": at("-Weather"), "Level": "/Game/AcrMg/Stages/x",
+            "Variants": [{"Row": at("-Id") + "FullForward"}]}
     for key, arg in (("VisualStyle", "-VisualStyle"), ("VisualStyles", "-VisualStyles")):
         if arg in args:
             spec[key] = at(arg)
@@ -191,6 +193,78 @@ def test_a_stage_is_installed_updated_and_taken_out_from_the_other_pc(there, pro
 
     assert run(there.uninstall_job(project, ["T"], log.append))["state"] == "done"
     assert there.states(project)["stages"]["T"]["state"] == "none"
+
+
+@pytest.fixture
+def played(game_pc, monkeypatch):
+    """Test play on the PC with the game, but for Windows, the builder's script and Steam: what they were given."""
+    seen = {}
+    new = {**play.CARS[0], "id": "New", "name": "New"}  # in the game there, not known here
+    monkeypatch.setattr(play, "_ready", lambda: install.folders.game_dir())
+    monkeypatch.setattr(play, "cars", lambda: [*play.CARS, new])
+    monkeypatch.setattr(play, "read_cars", play.cars)
+    monkeypatch.setattr(gamewatch, "pids", lambda: [])
+    monkeypatch.setattr(play, "open_game", lambda game, pak, log: seen.update(pak=pak))
+    builder = jobs.pwsh
+
+    def pwsh(name, *args):
+        if name != "scripts/play-session.ps1":
+            return builder(name, *args)
+        a = seen["args"] = dict(zip(args[::2], args[1::2]))
+        make = "import sys; from pathlib import Path; p = Path(sys.argv[1]); p.mkdir(parents=True); (p / sys.argv[2]).touch()"
+        return [sys.executable, "-c", make, a["-Out"], f"{play.PAK}.utoc"]
+
+    monkeypatch.setattr(jobs, "pwsh", pwsh)
+    return seen
+
+
+def test_test_play_opens_the_game_on_the_other_pc(there, project, played, tmp_path):
+    with pytest.raises(RuntimeError, match="no copy"):
+        there.play_offered(project, "T")
+    run(there.install_job(project, ["T"], lambda line: None))
+    has = there.play_offered(project, "T")
+    assert [v["name"] for v in has["variants"]] == [""] and has["weathers"]
+    assert "New" in {c["id"] for c in there.cars()}
+    choice = {"variant": "", "car": "New", "weather": "clear", "hour": 9.5, "wet": 0.2}
+    assert play.write_choice(None, "x_t", choice, there.cars()) == choice
+    s = run(there.play_job(project, "T", choice, lambda line: None))
+    assert (s["kind"], s["state"], [x["step"] for x in s["steps"]]) == ("play", "done", ["prepare", "open"])
+    assert (played["args"]["-Track"], played["args"]["-Car"]) == (f"{ACR}FullForward", "New")
+    assert played["pak"] is not None
+
+
+def test_the_window_plays_on_the_other_pc_and_keeps_the_choice_here(there, project, played, monkeypatch):
+    run(there.install_job(project, ["T"], lambda line: None))
+    api = Api()
+    api._session = SimpleNamespace(location=project.location, log=[])
+    monkeypatch.setattr(api, "_installer", lambda: there)
+    monkeypatch.setattr(api, "_project", lambda: project)
+    assert api.test_play_options("T")["choice"] == play.DEFAULT
+    assert "New" in {c["id"] for c in api.test_play_cars()}
+    api.test_play("T", {**play.DEFAULT, "car": "New", "weather": "storm"})
+    api._install.wait(30)
+    assert api.install_status()["state"] == "done"
+    assert played["args"]["-Car"] == "New"
+    choice = api.test_play_options("T")["choice"]
+    assert (choice["car"], choice["weather"]) == ("New", "storm")
+
+
+@pytest.mark.parametrize("choice", [None, "x", {"car": ["x"]}, {"variant": "'; calc", "car": "x"}])
+def test_a_session_that_is_not_one_opens_nothing(there, project, played, choice):
+    run(there.install_job(project, ["T"], lambda line: None))
+    assert run(there.play_job(project, "T", choice, lambda line: None))["state"] == "failed"
+    assert not played
+
+
+def test_another_app_s_stage_is_not_played(there, project, played, monkeypatch):
+    run(there.install_job(project, ["T"], lambda line: None))
+    from acr_map_generator.remote.service import Service
+
+    monkeypatch.setattr(Service, "_taken", lambda self, acr, folder: "a project of PC 2")
+    with pytest.raises(RuntimeError, match="PC 2"):
+        there.play_offered(project, "T")
+    assert run(there.play_job(project, "T", play.DEFAULT, lambda line: None))["state"] == "failed"
+    assert not played
 
 
 def test_only_what_changed_is_sent(there, project, game_pc, tmp_path, monkeypatch):
@@ -656,8 +730,6 @@ def test_the_window_and_remote_mode_do_not_install_at_once(there, project, game_
 
 
 def test_the_page_installs_there_once_paired(server, project, game_pc, monkeypatch):
-    from types import SimpleNamespace
-
     api = Api()
     assert api.settings()["remote"] == {"on": False, "name": None, "where": ""}
     assert "remote" not in api.install_states()

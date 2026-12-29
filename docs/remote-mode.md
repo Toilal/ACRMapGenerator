@@ -29,7 +29,9 @@ installed there. Closing the console stops remote mode, and an install going on 
   no other install starts until then.
 - When the two versions differ, nothing is installed: update the older one.
 - A stage of the PC with the game, or of another paired app, that has the same name in the game is never replaced.
-- Reading the mappings and Test play are done on the PC with the game, in the app's window.
+- **Test play** opens the game on the other PC, at the stage. The cars and the variants are those of the game there; what
+  you choose is kept on the PC you draw on. Steam must be installed there, and someone signed in to Windows.
+- Reading the mappings is done on the PC with the game, in the app's window.
 
 To install on this PC again, uncheck **Install on ...** in Settings. The pairing stays.
 
@@ -48,5 +50,5 @@ internet.
 - The connection is encrypted (TLS 1.3). Pairing checks the key on both sides without sending it, and ties it to that
   PC's certificate; an app that finds another certificate later sends it nothing.
 - A key pairs one app, then changes. An app not paired can only read the version and try to pair.
-- A paired app can send a project's files, install, take out and check its own stages, take out stages whose Stage IR is
-  gone, and nothing else: no command, no other folder. Still, the builder runs on what it sends: pair only your own PCs.
+- A paired app can send a project's files, install, take out and check its own stages, open the game at one of them, take out
+  stages whose Stage IR is gone, and nothing else: no command, no other folder. Still, the builder runs on what it sends: pair only your own PCs.
