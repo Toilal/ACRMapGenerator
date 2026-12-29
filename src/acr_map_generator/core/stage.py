@@ -567,6 +567,8 @@ class SceneryConfig(_Strict):
     # (process/ground_classes.py): the green ones (crops, meadows), the ripe ones (cereal, by the aerial photo)
     fill_green_fields: bool = True
     fill_ripe_fields: bool = True
+    # their grass right up to the road (clearance_m from its edge), not only beyond the verge's first 2.5 m
+    fields_to_road: bool = False
 
     @property
     def far_m(self) -> float:

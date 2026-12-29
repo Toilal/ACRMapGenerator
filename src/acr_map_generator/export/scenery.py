@@ -1299,18 +1299,21 @@ def place_fields(
     buildings: list[dict] = (),
     keep_out=None,
     on_road=None,
+    walled=None,
 ) -> dict:
     """The fields' grass (plan): {"grass": [as place_cover's], "fields": {kind: plants}, "over the limit": n}, for the
     kinds of FIELDS turned on. classes(points) -> the ground's class (export/land_cover.class_lookup); height(x, y) ->
     the ground there as built (NaN: none). Patches where the ground is the field's under all of the patch and near enough
-    a plane, single clumps on what they leave bare. All of it beyond the roadside band (EDGE_M), out of the lined
-    ditches (keep_out), off the side roads (on_road) and the buildings. room: how many plants at most, thinned evenly
+    a plane, single clumps on what they leave bare. All of it beyond the roadside band (EDGE_M), or up to the clearance
+    from the road's edge with fields_to_road (among the band's own small plants), out of the lined ditches (keep_out)
+    and the walls (walled, as place_cover's), off the side roads (on_road) and the buildings. room: how many plants at most, thinned evenly
     past that."""
     from scipy.spatial import cKDTree
 
     cfg = stage.config.scenery
     reach = min(cfg.max_distance_m, FIELD_REACH)
     clearance = max(cfg.clearance_m, SCENERY_CLEARANCE_M) + SAFETY
+    nearest = clearance if cfg.fields_to_road else EDGE_M
     turn = np.arange(8) * np.pi / 4
     cos, sin = np.cos(turn), np.sin(turn)
     parts = []  # (kind, mesh, x y, yaw, scale, ground, distance), arrays but the first two
@@ -1322,19 +1325,27 @@ def place_fields(
         for mesh, gap in ((patch, step), (single, FIELD_STEP)):
             m, salt = GROUND_COVER[mesh], 300 + 10 * n + 5 * (mesh == single)
             p = _lattice(edge, reach, gap, salt)
-            if mesh == single:
+            if mesh == single and not cfg.fields_to_road:
                 p = p[_unit(p[:, 0], p[:, 1], salt + 4) < FIELD_KEEP]
             p = p[np.isin(classes(p), names)]
-            if mesh == single and len(done):  # where no patch lies
-                p = p[cKDTree(done).query(p)[0] > step]
             d, at, side = edge(p, with_along=True, with_side=True)
-            need = np.full(len(p), EDGE_M)
+            if mesh == single and cfg.fields_to_road:  # beside the road, where they are small, all of them
+                kept = (d < EDGE_M) | (_unit(p[:, 0], p[:, 1], salt + 4) < FIELD_KEEP)
+                p, d, at, side = p[kept], d[kept], at[kept], side[kept]
+            if mesh == single and len(done):  # where no patch lies; beside the road, where none reaches
+                big = GROUND_COVER[patch]
+                bare = cKDTree(done).query(p)[0] > np.where(d < EDGE_M, min(big.hx, big.hy), step)
+                p, d, at, side = p[bare], d[bare], at[bare], side[bare]
+            need = np.full(len(p), nearest)
             if keep_out is not None:
                 need = np.maximum(need, keep_out(at, side))
             ok = (along[0] <= at) & (at <= along[1]) & (d <= reach) & (d > need)
-            p, d, need = p[ok], d[ok], need[ok]
+            p, d, need, at, side = p[ok], d[ok], need[ok], at[ok], side[ok]
             lo, hi = FIELD_SCALE if mesh == patch else COVER_SCALE.get(mesh, GRASS_SCALE)
             s = lo + _unit(p[:, 0], p[:, 1], salt + 2) * (hi - lo)
+            if mesh == single and cfg.fields_to_road:  # smaller the nearer the road, to clear it whichever way turned
+                fit = (d - need) / np.hypot(m.hx, m.hy)
+                s = np.where(d < EDGE_M, np.clip(fit, MIN_FIT * lo, s), s)
             yaw = _unit(p[:, 0], p[:, 1], salt + 3) * 2 * np.pi
             z = height(p[:, 0], p[:, 1])
             ok = np.isfinite(z)
@@ -1351,6 +1362,10 @@ def place_fields(
             f = f[_ring_clearance(edge, p[f], hx[f], hy[f], yaw[f], 0.5) >= need[f]]
             if on_road is not None and len(f):
                 f = f[~_on_other_road(on_road, p[f], hx[f], hy[f], yaw[f], clearance)]
+            if walled is not None and cfg.fields_to_road and len(f):
+                pts, start = _ring_points(p[f], hx[f], hy[f], yaw[f], 0.5)
+                hit = walled(*edge(pts, with_along=True, with_side=True))
+                f = f[~(np.logical_or.reduceat(hit, start) | walled(d[f], at[f], side[f]))]
             if mesh == patch:
                 done = p[f]
             parts.append((kind, mesh, p[f], yaw[f], s[f], z[f], d[f]))
@@ -1444,7 +1459,7 @@ def build_objects(stage: Stage, ground: Ground, cl: np.ndarray, hw, origin: tupl
         cover["grass"] = [c for c, g in zip(cover["grass"], gone) if not g]
         fields = place_fields(stage, classes, edge, along, lambda x, y: built(x, y, ground.sample(x, y)),
                               caps(by_ref)["grass"] - len(cover["grass"]), placed["buildings"],
-                              _ditch_keep_out(roadside), on_road)  # fmt: skip
+                              _ditch_keep_out(roadside), on_road, _walls(roadside))  # fmt: skip
         cover["grass"] += fields["grass"]
         cover["left_out"]["over the limit"] += fields["over the limit"]
         placed["fields"] = fields["fields"]

@@ -803,9 +803,9 @@ def test_far_trees_and_ground_cover_never_share_a_decor_template():
     assert not trees & cover
 
 
-def _fields(classes, height=lambda x, y: np.zeros(np.shape(x)), room=10**6, **kw):
+def _fields(classes, height=lambda x, y: np.zeros(np.shape(x)), room=10**6, to_road=False, **kw):
     cl, hw = _road()
-    st = _stage(max_distance_m=60, fill_green_fields=True, fill_ripe_fields=True)
+    st = _stage(max_distance_m=60, fill_green_fields=True, fill_ripe_fields=True, fields_to_road=to_road)
     edge = ex.EdgeDistance(cl, hw)
     out = ex.place_fields(st, classes, edge, (0.0, 400.0), height, room, **kw)
     return out, np.array([(g["x"], g["y"]) for g in out["grass"]]).reshape(-1, 2), edge
@@ -837,6 +837,31 @@ def test_fields_filled_each_with_its_grass_off_the_road_and_the_yard():
     q = np.column_stack([gx.ravel(), gy.ravel()])
     assert cKDTree(p).query(q)[0].max() < 4.6 and cKDTree(p).query(q * (1, -1))[0].max() < 2.6
     assert _fields(_halves)[0] == out  # the same at every build
+
+
+def test_fields_up_to_the_road():
+    wall = lambda d, along, side: (np.asarray(d) < 1.0) & (np.asarray(along) < 100)  # noqa: E731
+    off, p0, edge = _fields(_halves, walled=wall)
+    out, p, _ = _fields(_halves, walled=wall, to_road=True)
+    assert off == _fields(_halves)[0]  # the option off: as before, a wall in the verge no matter
+    boxes = [
+        ex._box_ring(np.array([g["x"], g["y"]]), c.hx * g["scale"], c.hy * g["scale"], g["yaw"], 0.5)
+        for g in out["grass"]
+        for c in [ex.GROUND_COVER[g["mesh"]]]
+    ]
+    gap = np.array([edge(b).min() for b in boxes])
+    assert ex.SCENERY_CLEARANCE_M <= gap.min() < 0.6  # up to the clearance, never nearer
+    before_wall = np.array([b[:, 0].max() < 99 for b in boxes])
+    assert gap[before_wall].min() >= 1.0 - 1e-6
+    # the strip filled, on both sides, where it was bare
+    from scipy.spatial import cKDTree
+
+    x = np.arange(120, 280, 0.5)
+    for y in (4.5, -4.5):  # 1.5 m from the road's edge
+        q = np.column_stack([x, np.full(len(x), y)])
+        at = np.vstack([b for b, g in zip(boxes, gap) if g < ex.EDGE_M])
+        assert (cKDTree(at).query(q)[0] < 1.5).mean() > 0.9
+    assert (edge(p0) > ex.EDGE_M).all()
 
 
 def test_a_field_on_uneven_ground_gets_single_clumps_and_a_slope_patches():

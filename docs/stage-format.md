@@ -613,6 +613,7 @@ enabled = true
                            # low plants among them on 0.1, 0.25, 0.4 of the grass
 # fill_green_fields = true # green crops and meadows filled with tall green grass, out to max_distance_m (100 m at most)
 # fill_ripe_fields = true # ripe cereal fields filled with tall dry grass, as far
+# fields_to_road = false   # that grass right up to the road too (clearance_m from its edge), not only past 2.5 m
 ```
 
 **How far the trees go, and how many.** Two settings say where trees go; caps in the code say how many at most.
@@ -672,8 +673,10 @@ near trees alone used to fill the one cap of 30,000, and the far trees were left
   the stage (France, Estonia, Spain), its green crops and meadows are filled with tall green grass and its ripe cereal
   (arable land that is yellow in the aerial photo) with tall dry grass, out to `max_distance_m`, 100 m at most. Drawn
   with two of the game's meshes of about 30 tufts each, 4.4 m and 2.2 m apart, each tilted to its ground; single
-  clumps where a patch does not fit (a field's margin, uneven ground). Nothing in the first 2.5 m from the road, on side
-  roads, in yards or at buildings. In a ripe field the green clumps more than 3.5 m from the road are left out. They count among the
+  clumps where a patch does not fit (a field's margin, uneven ground). None of it on side roads, in
+  yards, in ditches lined with concrete or gravel or at buildings, nor in the first 2.5 m from the road, where the roadside's own small
+  plants grow; with `fields_to_road` (off) the fields' grass goes in among them, up to `clearance_m` from the road's edge,
+  its single clumps smaller the nearer the road. In a ripe field the green clumps more than 3.5 m from the road are left out. They count among the
   400,000 grass clumps, after the others, thinned evenly past that. Only when the builder places the game's meshes by
   reference. On the one PC tried, a 7.5 km stage with 94,000 of them ran hardly any slower.
 - **Clearance**: no tree's, building's, tuft's or stone's plan footprint comes within `clearance_m` (never under
