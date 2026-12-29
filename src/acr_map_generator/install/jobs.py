@@ -10,12 +10,13 @@ import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Self
 
 from .. import menu_pictures
 from .. import native_terrain_texturing as ntt
 from ..core.files import console_text
 from ..job import Cancelled, Job
-from . import folders, kept, needs, prebuilt, stage_spec, status
+from . import folders, kept, lock, needs, prebuilt, stage_spec, status
 
 ANSI = re.compile(chr(27) + r"\[[0-9;?]*[A-Za-z]")  # PowerShell's colours in its output (ESC [ ... m)
 # PowerShell's error for a script stopped by `throw` (its ConciseView): "Exception: <script>:<line>", the line of code,
@@ -140,6 +141,7 @@ class InstallJob(Job):
         self.env = env
         self.cwd = cwd
         self._proc: subprocess.Popen | None = None
+        self._held: lock.WorkLock | None = None
         self.steps: list[dict] = [{"stage": s, "step": n, "status": "waiting"} for s, n, _ in steps]
         self.error: str | None = None
         self.exit_code: int | None = None  # the last command's
@@ -147,6 +149,21 @@ class InstallJob(Job):
         self.failed_stage: str | None = None  # the stage whose step failed; None: a step for them all (or none failed)
         self.failed_step: str | None = None
         self._output: list[str] = []  # the running command's lines, for failure_reasons
+
+    def start(self) -> Self:
+        """One job at a time on a work folder, whichever process runs it (lock.WorkLock)."""
+        work = self.env.get("ACRXS_WORK")
+        if work:
+            self._held = lock.WorkLock(Path(work))
+            self._held.acquire()
+        return super().start()
+
+    def _work(self) -> None:
+        try:
+            super()._work()
+        finally:
+            if self._held:
+                self._held.release()
 
     def cancel(self) -> None:
         super().cancel()
