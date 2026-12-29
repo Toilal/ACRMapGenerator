@@ -34,10 +34,10 @@ import numpy as np
 from ..core import paths
 from ..core.planting import planted
 from ..core.raster import Ground
-from ..core.stage import SCENERY_CLEARANCE_M, Stage
+from ..core.stage import SCENERY_CLEARANCE_M, Stage, on_snow
 from ..process.scenery import EDGE_STEP, SHRUB_MIN_H, EdgeDistance, town_lookup
 from .facades import FACADE_COLOURS, facade_field, facade_template
-from .game_assets import HOUSE_STYLES, HOUSES, MORE_PALETTES, MORE_TREES, CoverMesh, TreeMesh
+from .game_assets import HOUSE_STYLES, HOUSES, MORE_PALETTES, MORE_TREES, SNOWY_TREES, CoverMesh, TreeMesh
 from .ir_objects import box, collider, game_mesh, template, yaw_quat, yaw_quats
 
 TREE_LOD = 0  # LOD1 has the same triangles with fading "Transition" materials and impostor cards, which fade or turn
@@ -310,10 +310,12 @@ LOW_MIX = {
     "boreal": {
         "open": (("Sorrel_01", 0.25), ("WillowFlower_01", 0.2), ("Willow_01", 0.2), ("WildGrass03", 0.2),
                  ("BareBushSweden_02", 0.15)),
-        "floor": (("SpruceDebriSweden_01", 0.3), ("SpruceDebriSweden_02", 0.3), ("Dead_Leaves_01", 0.2),
+        "floor": (("PlantDebri_01", 0.3), ("BranchDebri_01", 0.3), ("Dead_Leaves_01", 0.2),
                   ("Sorrel_01", 0.2)),
     },
 }  # fmt: skip
+# the boreal forest floor's twigs on a stage of snow: the Swedish ones, with snow painted on them (as SNOWY_TREES)
+SNOWY_LOW = {"PlantDebri_01": "SpruceDebriSweden_01", "BranchDebri_01": "SpruceDebriSweden_02"}
 LOW_KEEP = {"sparse": 0.1, "normal": 0.25, "dense": 0.4}
 LOW_STEP = 0.5
 FLOOR_CHM = 2.0
@@ -387,7 +389,21 @@ def palette_name(stage: Stage) -> str:
 
 
 def palette(stage: Stage) -> dict[str, list[str]]:
-    return PALETTES[palette_name(stage)]
+    """Tree kind -> the meshes it is drawn with: the palette's; the boreal one's spruces snowy on a stage of snow."""
+    name = palette_name(stage)
+    kinds = PALETTES[name]
+    if name != "boreal" or not on_snow(stage):
+        return kinds
+    return {k: [SNOWY_TREES.get(n, n) for n in names] for k, names in kinds.items()}
+
+
+def low_mix(stage: Stage) -> dict[str, tuple]:
+    """LOW_MIX's part for the stage's palette; the boreal one's twigs snowy on a stage of snow."""
+    name = palette_name(stage)
+    parts = LOW_MIX.get(name, LOW_MIX["mediterranean"])
+    if name != "boreal" or not on_snow(stage):
+        return parts
+    return {k: tuple((SNOWY_LOW.get(n, n), w) for n, w in mix) for k, mix in parts.items()}
 
 
 def decor_template(name: str) -> str:
@@ -1032,7 +1048,7 @@ def place_cover(
                     parts[to], where[to] = mix, (zone == 0) & (d > nearest) & (d <= to)
                     nearest = to
             else:
-                parts = LOW_MIX.get(style, LOW_MIX["mediterranean"])
+                parts = low_mix(stage)
                 floor = q[:, 3] >= FLOOR_CHM
                 where = {"open": ~floor, "floor": floor}
             mesh_names = list(dict.fromkeys(n for part in parts.values() for n, _ in part))

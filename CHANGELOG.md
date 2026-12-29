@@ -39,6 +39,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Snow on the trees of summer stages in the north** (Estonia, Finland, Sweden, Norway, Latvia, or Look: boreal): the
+  spruces and the twigs under them were the game's Swedish ones, which have snow on them. They are now only on a stage whose
+  road is snow or ice; the others get green spruces and pines, which the game can cover with snow in snowy weather. A stage built before changes with its next build.
 - **Linux: no more GTK error at each start** where the app opens its window with Qt, which `--extra gui` installs. Where
   neither GTK nor Qt can be loaded, it says so, why, and what to install, in place of a traceback.
 - **Linux: the window shows the version that is installed** (#606): after an update, or in another branch of the source tree, the window

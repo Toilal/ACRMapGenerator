@@ -141,6 +141,7 @@ def _stage(**cfg):
         config=SimpleNamespace(
             scenery=SceneryConfig(enabled=True, **cfg),
             location=SimpleNamespace(country="ES"),
+            route=SimpleNamespace(surface="GravelHard"),
             planting=PlantingConfig(),
         )
     )
@@ -277,6 +278,25 @@ def test_every_palette_mesh_is_known():
     for kinds in ex.PALETTES.values():
         for names in kinds.values():
             assert names and set(names) <= set(ex.TREE_MESHES)
+
+
+def test_the_swedish_plants_with_snow_on_them_only_on_a_stage_of_snow():
+    def drawn(surface, palette="boreal"):
+        st = _stage(palette=palette)
+        st.config.route.surface = surface
+        names = [n for kind in ex.palette(st).values() for n in kind]
+        return names + [n for mix in ex.low_mix(st).values() for n, _ in mix]
+
+    snowy = {*ex.SNOWY_TREES.values(), *ex.SNOWY_LOW.values()}
+    plain = {*ex.SNOWY_TREES, *ex.SNOWY_LOW}
+    for surface in ("GravelHard", "GravelFine", "TarmacSmooth"):
+        assert not snowy & set(drawn(surface)) and plain <= set(drawn(surface))
+    for surface in ("SnowSweden", "IceLivigno"):
+        assert snowy <= set(drawn(surface)) and not plain & set(drawn(surface))
+        assert not snowy & set(drawn(surface, "temperate"))
+    assert snowy <= {*ex.TREE_MESHES, *ex.GROUND_COVER}
+    # the conifers of the others: those whose materials take the snow of the game's weather
+    assert all("MonteCarlo" in n for n in ex.PALETTES["boreal"]["conifer"])
 
 
 def test_merge_objects():

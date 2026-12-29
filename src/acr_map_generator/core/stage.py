@@ -845,6 +845,12 @@ class Stage:
         return {"category": category, "mix_pct": mix}
 
 
+def on_snow(stage: Stage) -> bool:
+    """A winter stage: its road's own surface ([route] surface) is snow or ice. Its spectators wear winter clothes, its
+    northern trees have snow on them."""
+    return CATEGORY.get(stage.config.route.surface) == "Snow"
+
+
 def _is_stage_file(p: Path) -> bool:
     """<project>/<stage>/<stage>.toml."""
     return (
