@@ -309,7 +309,7 @@
   "terrain.scenery.clearance.set": "aucun arbre ni bâtiment à moins de {{m}} m de la route",
   "terrain.scenery.trees.n_one": "{{count}} arbre",
   "terrain.scenery.trees.n_other": "{{count}} arbres",
-  "terrain.scenery.out": "écartés : {{n}}",
+  "terrain.scenery.out": "Écartés : {{n}}",
   "terrain.scenery.out.title": "Trouvés au bord de la route, mais absents du jeu : trop près de la route, contre un bâtiment ou trop loin",
   "terrain.scenery.out.road": "Trop près de la route : absent du jeu",
   "terrain.scenery.out.building": "Contre un bâtiment : absent du jeu",

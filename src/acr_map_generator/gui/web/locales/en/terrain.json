@@ -309,7 +309,7 @@
   "terrain.scenery.clearance.set": "no tree or building nearer the road than {{m}} m",
   "terrain.scenery.trees.n_one": "{{count}} tree",
   "terrain.scenery.trees.n_other": "{{count}} trees",
-  "terrain.scenery.out": "left out: {{n}}",
+  "terrain.scenery.out": "Left out: {{n}}",
   "terrain.scenery.out.title": "Found beside the road, but not in the game: too close to the road, against a building or too far away",
   "terrain.scenery.out.road": "Too close to the road: not in the game",
   "terrain.scenery.out.building": "Against a building: not in the game",
