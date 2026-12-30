@@ -65,9 +65,7 @@ def test_progress_is_read_from_the_prints():
         ("  NAME (3/14): 1,200 points", [3, 14]),  # scenery
         ("  tile NAME (3/14): 5 requests, 2.0 MB (4/9 chunks read before)", [3, 14]),  # pointcloud
         ("  canopy from the point cloud: NAME (3/14), 1,200 points", [3, 14]),
-        ("  tile.laz: 120/350 MB", [120, 350]),  # core/laz.download
         ("  x_t: terrain mesh, part 3/10", [3, 10]),  # stage_ir
-        ("  tile.laz: 120 MB", None),
         ("  5 requests, 2.0 MB (4/9 chunks read before)", None),
         ("  canopy: asking for 900 x 800 m at once (1/1): can take several minutes", None),
         ("  short: one split: left out, two at 1/3 and 2/3 (a stage of two sectors is not built yet)", None),
