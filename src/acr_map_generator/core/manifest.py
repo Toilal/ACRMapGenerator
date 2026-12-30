@@ -136,5 +136,10 @@ def layer_path(area: Area, kind: str) -> Path | None:
     return p if p.exists() else None
 
 
+def made_in(area: Area, kind: str) -> str | None:
+    """The working CRS a layer was made in, None where it is not known."""
+    return (load(area)["layers"].get(kind) or {}).get("crs")
+
+
 def attributions(area: Area) -> list[str]:
     return sorted({a for layer in load(area)["layers"].values() if (a := layer.get("attribution"))})

@@ -808,6 +808,8 @@ def _state(st: Stage, step: Step, recorded: dict, fps: dict) -> tuple[str, str]:
         return "missing", "never built" if rec is None else "outputs missing"
     if step.source and (changed := source_changed(st, *step.source)):
         return "stale", f"data source changed: {changed[0]} -> {changed[1]}"
+    if step.name == "route" and (made := manifest.made_in(st.area, "route")) and made != st.area.crs:
+        return "stale", f"projection changed: {made} -> {st.area.crs}"
     if step.name == "imagery" and (fb := _imagery_fallback(st)):
         return "stale", FELL_BACK.format(**fb)
     if rec.get("fingerprint") != fps[step.name]:

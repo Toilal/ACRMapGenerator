@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Pits hundreds of metres deep along the coast** in IGN's terrain (Corsica, the mainland's coasts): the cells at the edge of the data
   were mixed with its "no data" value.
+- **The command line's `new` gave every stage France's projection** (#689): outside mainland France, the route imported next
+  measured wrong and the country's own terrain was not used. The projection is now the country's at the start of the line.
+  `import-route` with `--crs` now changes it in a stage that exists too, and the next Build makes the route again: import
+  such a stage's route again with it.
 
 ## [0.14.2] - 2026-12-31
 
