@@ -191,7 +191,7 @@
   "build.surface.trees": "나무 아래(지면 점이 적음): 선을 따라 띠 · 노랑: 중심선(Space를 누르고 있으면 선을 숨김)",
   "build.canopy.drawing": "식생 그리는 중",
   "build.canopy.head": "수관",
-  "build.canopy.none": "아직 Fetch 안 됨: 나라에 자체 LiDAR가 있으면(프랑스, 웨일스, 에스토니아) Fetch가 가져옵니다(canopy 단계).",
+  "build.canopy.none": "아직 Fetch 안 됨: 나라에 자체 LiDAR가 있으면(프랑스, 웨일스, 에스토니아, 스위스) Fetch가 가져옵니다(canopy 단계).",
   "build.canopy.under": "나무 아래: {{from}}부터 {{to}}까지",
   "build.canopy.legend": "수관(LiDAR 식생 높이)",
   "build.canopy.res": "{{res}} m · 양쪽 {{buffer}} m · {{show}} m 미만은 그리지 않음(풀, 작물)",

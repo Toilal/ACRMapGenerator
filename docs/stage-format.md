@@ -586,7 +586,7 @@ whose points carry the vegetation classes (ASPRS 4/5) for trees and the building
 points/m² or more (`process/scenery.py` `data_support`, and checked again on the points read; what was found is in
 `build/scenery/index.json` under `check`). Fetch finds them, where this is on (or the build, if it was not fetched
 since); the rally day's rules wait for them, to keep the spectators out of the woods and buildings. Today: Catalonia (ICGC), France (IGN LiDAR HD) and Estonia (Maa- ja
-Ruumiamet; its building class comes from the topographic map's outlines). Elsewhere the app says why not, and the
+Ruumiamet; its building class comes from the topographic map's outlines) and Switzerland (swisstopo). Elsewhere the app says why not, and the
 build places nothing.
 
 The app's Terrain step (2) sets it per stage (the data's status, trees, buildings, ground cover, the distance, the

@@ -142,6 +142,7 @@ TREE_MESHES.update(MORE_TREES)
 BYTES_PER_TRIANGLE = 210
 COUNTRY_PALETTE = {"ES": "mediterranean", "PT": "mediterranean", "GR": "mediterranean", "IT": "mediterranean",
                    "HR": "mediterranean", "FR": "temperate", "GB": "temperate", "DE": "temperate",
+                   "CH": "temperate",
                    "EE": "boreal", "FI": "boreal", "SE": "boreal", "NO": "boreal", "LV": "boreal"}  # fmt: skip
 DEFAULT_PALETTE = "mediterranean"  # palette = "auto" in a country COUNTRY_PALETTE does not list: a guess, shown as one
 BUILDING_TEMPLATE = "acrmg_building"  # a box: a footprint no game house fits

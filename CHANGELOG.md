@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Switzerland has its own LiDAR data** (#38): terrain at 50 cm, the canopy height, and trees and buildings from
+  swisstopo's classified point cloud, fetched by the app. Older point cloud files have to be downloaded whole, 140 to
+  630 MB per square kilometre the road passes; the newer ones are read near the road only.
+
 ## [0.14.1] - 2026-12-31
 
 ### Fixed
