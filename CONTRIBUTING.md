@@ -28,10 +28,13 @@ By submitting a contribution you agree that it is licensed under the licence of 
   plays to that user, such as the co-driver's voices. What it reads is kept on that PC, in the app data folder. It never goes in
   the repository, a project, a Stage IR or an `.acrmgpack`, and is not sent to another PC or a server. When it cannot be
   read, the app works without it. Stages are still made from open data only.
-- **No game files, no generated data in the repository.** Don't commit game assets, `.pak` /
-  `.ucas` / `.utoc` / `.uasset` files, `.usmap` mappings, Oodle libraries, screenshots showing game art, logs with
-  personal paths, or anything from `data/` (downloaded geodata, meshes) or `out/` (Stage IRs). `scripts/check_repo_content.py`
-  enforces this for tracked files.
+- **No game files in the repository.** Don't commit game assets, `.pak` / `.ucas` / `.utoc` / `.uasset` files, `.usmap`
+  mappings, Oodle libraries or new screenshots showing game art.
+- **No downloaded data or build results in the repository.** What the app downloads for a stage, or makes from it, is large
+  and can be made again: LiDAR tiles, terrain grids, point clouds, meshes, Stage IRs. Logs with personal paths stay out
+  too. Small files the app or the docs need are fine, such as the borders in `core/borders.geojson` or the example in
+  `examples/`.
+- **`scripts/check_repo_content.py` checks both** for tracked files: the file types, the folders, and 1 MB at most for each file.
 - **The generator stops at the Stage IR.** Turning it into a game mod is the job of the builder (`builder/`, from
   acr-extrastages), which the app runs on the user's PC to install the stage. Don't add anything that shares or uploads
   the game files made that way (`.pak`, `.ucas`, `.utoc`): what is shared is the project, the Stage IR or the `.acrmgpack`.
