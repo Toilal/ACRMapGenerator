@@ -32,8 +32,9 @@ By submitting a contribution you agree that it is licensed under the licence of 
   `.ucas` / `.utoc` / `.uasset` files, `.usmap` mappings, Oodle libraries, screenshots showing game art, logs with
   personal paths, or anything from `data/` (downloaded geodata, meshes) or `out/` (Stage IRs). `scripts/check_repo_content.py`
   enforces this for tracked files.
-- **Stops at Stage IR.** Building, packaging and installing game mods is acr-extrastages' job. Don't add tooling here
-  that builds, bundles or uploads game paks.
+- **The generator stops at the Stage IR.** Turning it into a game mod is the job of the builder (`builder/`, from
+  acr-extrastages), which the app runs on the user's PC to install the stage. Don't add anything that shares or uploads
+  the game files made that way (`.pak`, `.ucas`, `.utoc`): what is shared is the project, the Stage IR or the `.acrmgpack`.
 - **Offline, single-player.** Stages are meant for offline, single-player play, the same policy as acr-extrastages.
   Don't add features aimed at multiplayer, leaderboards or competitive modes, or at hiding stages from the game or
   from anti-cheat.
