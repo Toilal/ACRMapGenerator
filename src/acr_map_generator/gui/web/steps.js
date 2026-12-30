@@ -369,8 +369,12 @@ function wireProjects() {
   let view3dSaving = 0;
   // the field being typed in is left alone, but the one named
   const drawView3d = (option) => {
-    for (const e of view3dInputs)
-      if (e !== document.activeElement || e.dataset.option === option) e.value = shown.view3d[e.dataset.option] / unitOf(e);
+    for (const e of view3dInputs) {
+      if (e === document.activeElement && e.dataset.option !== option) continue;
+      const value = shown.view3d[e.dataset.option];
+      if (e.type === "checkbox") e.checked = value;
+      else e.value = value / unitOf(e);
+    }
   };
   let shown = null; // the settings last shown: drawn again in another language
   const showSettings = (s) => {
@@ -522,6 +526,7 @@ What was found in it stays, so its stages still build. It is downloaded again on
   for (const e of view3dInputs)
     e.onchange = () => {
       const option = e.dataset.option;
+      if (e.type === "checkbox") return setView3d({ [option]: e.checked }, option);
       if (Number.isNaN(e.valueAsNumber)) return drawView3d(option); // left empty
       e.value = Math.min(+e.max, Math.max(0, e.valueAsNumber));
       setView3d({ [option]: e.valueAsNumber * unitOf(e) }, option);

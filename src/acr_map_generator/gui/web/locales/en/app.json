@@ -46,6 +46,8 @@
   "settings.view3d.ground": "The game's ground textures up to (m)",
   "settings.view3d.triangles": "Triangles in view at most (millions)",
   "settings.view3d.help": "How far from the camera the trees, the houses and the ground are drawn as in the game. Farther, they are simple shapes and plain colours; with 0, everywhere. When there are too many triangles for the last number, only the nearest trees and houses are the game's: lower it if the view is slow, raise it on a fast graphics card.",
+  "settings.view3d.lessSharp": "Lower the resolution while moving if the graphics card is slow",
+  "settings.view3d.lessSharp.title": "Less sharp but smoother; the view is sharp again as soon as it rests. Unticked: always sharp.",
   "settings.updates": "Updates",
   "settings.updates.check": "Check for a new version when the app starts",
   "settings.project": "This project",

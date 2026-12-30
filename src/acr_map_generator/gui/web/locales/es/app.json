@@ -46,6 +46,8 @@
   "settings.view3d.ground": "Texturas del suelo del juego hasta (m)",
   "settings.view3d.triangles": "Triángulos a la vista como máximo (millones)",
   "settings.view3d.help": "Hasta qué distancia de la cámara se dibujan los árboles, las casas y el suelo como en el juego. Más lejos son formas sencillas y colores planos; con 0, en todas partes. Si hay demasiados triángulos para el último número, solo los árboles y las casas más cercanos son los del juego: bájelo si la vista va lenta, súbalo con una tarjeta gráfica rápida.",
+  "settings.view3d.lessSharp": "Bajar la resolución en movimiento si la tarjeta gráfica es lenta",
+  "settings.view3d.lessSharp.title": "Menos nítida pero más fluida; la vista vuelve a ser nítida en cuanto se detiene. Sin marcar: siempre nítida.",
   "settings.updates": "Actualizaciones",
   "settings.updates.check": "Buscar una versión nueva al arrancar la aplicación",
   "settings.project": "Este proyecto",

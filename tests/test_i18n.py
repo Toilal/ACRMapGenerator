@@ -292,9 +292,19 @@ def test_the_3d_views_options():
     first = {name: default for name, (default, _) in view3d.OPTIONS.items()}
     assert a.info()["view3d"] == a.settings()["view3d"] == first
     assert a.set_view3d({"trees_m": 0})["view3d"] == {**first, "trees_m": 0}
+    assert a.set_view3d({"less_sharp": False})["view3d"]["less_sharp"] is False
+    assert a.set_view3d({"less_sharp": True})["view3d"]["less_sharp"] is True
     a.set_view3d({"triangles": 3e6})
     assert a.info()["view3d"] == {**first, "trees_m": 0, "triangles": 3_000_000}
-    for bad in ({"trees_m": -1}, {"trees_m": 1e9}, {"trees_m": float("nan")}, {"trees_m": "5"}, {"other": 1}):
+    for bad in (
+        {"trees_m": -1},
+        {"trees_m": 1e9},
+        {"trees_m": float("nan")},
+        {"trees_m": "5"},
+        {"trees_m": True},
+        {"less_sharp": 1},
+        {"other": 1},
+    ):
         assert "error" in a.set_view3d(bad)
     assert a.info()["view3d"]["trees_m"] == 0
     assert a.set_view3d(None)["view3d"] == first and "view3d" not in paths.load_settings()

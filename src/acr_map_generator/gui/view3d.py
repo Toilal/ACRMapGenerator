@@ -1,26 +1,30 @@
 """Settings, The 3D view: how far from the camera it shows the game's own trees, houses and ground textures (gui/web/
-viewer3d.js), for every project. Farther, the simple shapes and the plain colours; at 0 nothing of the game is asked for."""
+viewer3d.js), for every project. Farther, the simple shapes and the plain colours; at 0 nothing of the game is asked for.
+And whether it is drawn less sharp while it moves on a slow graphics card."""
 
 from __future__ import annotations
 
 from ..core import paths
 
 SETTING = "view3d"  # settings.json: {name: value}, those changed
-OPTIONS = {  # name: (default, most)
+OPTIONS = {  # name: (default, most); a yes or no: (default, None)
     "trees_m": (350, 3000),
     "houses_m": (900, 5000),
     "triangles": (1_500_000, 20_000_000),  # of the trees and houses in view, at most
     "ground_m": (10_000, 10_000),  # past the view's fog
+    "less_sharp": (True, None),  # while it moves, on a graphics card that falls behind
 }
 
 
-def _within(name: str, value) -> int | None:
+def _within(name: str, value) -> int | bool | None:
+    if OPTIONS[name][1] is None:
+        return value if type(value) is bool else None
     if type(value) not in (int, float) or not 0 <= value <= OPTIONS[name][1]:  # NaN is not
         return None
     return round(value)
 
 
-def options() -> dict[str, int]:
+def options() -> dict[str, int | bool]:
     kept = paths.load_settings().get(SETTING)
     kept = kept if isinstance(kept, dict) else {}
     chosen = {name: _within(name, kept.get(name)) for name in OPTIONS}

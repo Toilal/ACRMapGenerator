@@ -2291,7 +2291,8 @@ const viewNow = () => {
   return [...c.position, ...c.quaternion, c.fov, c.aspect, v3.drive.s].map((x) => x.toFixed(5)).join();
 };
 
-// A graphics card that takes long for a frame draws fewer pixels while the view moves, and all of them once it rests.
+// A graphics card that takes long for a frame draws fewer pixels while the view moves, and all of them once it rests
+// (Settings, The 3D view: or always all of them).
 // By the time the card itself says it took (the frames a second also drop in a covered window); no such clock: always
 // whole
 const SHARES = [1, 0.75, 0.5]; // of the pixels of each side
@@ -2367,14 +2368,14 @@ function tick(t) {
   }
   const now = viewNow();
   if (now !== seen.view) card.moved = t;
-  const moving = t - card.moved < REST,
-    step = moving ? card.step : 0;
+  const eased = t - card.moved < REST && options().less_sharp,
+    step = eased ? card.step : 0;
   if (now === seen.view && step === card.drawn && !seen.woken && t > seen.until && t - seen.at < 1000) return;
   seen.woken = false;
   seen.view = now;
   seen.at = t;
   drawShare(step);
-  if (moving) timed(drawView);
+  if (eased) timed(drawView);
   else drawView(); // at rest the card runs slower: says nothing of how it moves
 }
 function drawView() {
