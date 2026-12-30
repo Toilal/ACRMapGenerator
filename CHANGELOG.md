@@ -60,6 +60,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Installing is faster with stages that have variants** (a reverse or a shorter drive): each install checks every
+  installed stage, and that took from 18 to 74 s for each one with variants. With nine stages, four of them with
+  variants, the check takes 18 s, not 175 s. It checks the same things.
 - **Build writes the builder's level into the Stage IR** (#243), for the .acrmgpack files. The Stage IR of every stage made
   before is out of date once: the next Build writes it again, without downloading anything.
 - **About shows the terms of use and the licences**: the terms open there, and each program, package and font the app uses
