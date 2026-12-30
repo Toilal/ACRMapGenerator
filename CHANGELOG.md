@@ -42,6 +42,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Installing is faster with stages that have variants** (a reverse or a shorter drive): each install checks every
+  installed stage, and that took from 18 to 74 s for each one with variants. With nine stages, four of them with
+  variants, the check takes 18 s, not 175 s. It checks the same things.
 - **About shows the terms of use and the licences**: the terms open there, and each program, package and font the app uses
   is listed with its licence; open one to read its text. It was a link to a page on GitHub.
 - **6 · Build shows how far more of the long steps are** (#662): its bar fills for the point cloud, the scenery and the
