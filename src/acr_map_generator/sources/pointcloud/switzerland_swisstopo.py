@@ -23,7 +23,7 @@ from ...core import laz
 from ...core.area import Area
 from ...core.copc import Points, Reader
 from ...core.registry import USER_AGENT, SourceInfo, register
-from ..swisstopo import ATTRIBUTION, CRS, ENVELOPE, LICENCE, POINTS, TILE, tiles
+from ..swisstopo import ATTRIBUTION, CRS, ENVELOPE, LICENCE, POINTS, TERMS, TILE, tiles
 
 _reader = Reader(gap=0.1, workers=6)  # 400 m of road: 9 s, one request at a time 26 s
 
@@ -41,7 +41,7 @@ class SwitzerlandPointCloud:
         coverage="Switzerland",
         licence=LICENCE,
         attribution=ATTRIBUTION,
-        url="https://www.swisstopo.admin.ch/en/height-model-swisssurface3d",
+        url=TERMS,
         country="CH",
         envelope=ENVELOPE,
         crs=CRS,

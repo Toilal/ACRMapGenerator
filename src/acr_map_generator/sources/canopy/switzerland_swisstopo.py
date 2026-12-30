@@ -9,7 +9,7 @@ from pathlib import Path
 from ...core import warp
 from ...core.area import Area
 from ...core.registry import SourceInfo, register
-from ..swisstopo import ATTRIBUTION, ENVELOPE, LICENCE, SURFACE, TERRAIN, rasters
+from ..swisstopo import ATTRIBUTION, ENVELOPE, LICENCE, SURFACE, TERMS, TERRAIN, rasters
 
 
 class SwitzerlandCanopy:
@@ -20,7 +20,7 @@ class SwitzerlandCanopy:
         coverage="Switzerland",
         licence=LICENCE,
         attribution=ATTRIBUTION,
-        url="https://www.swisstopo.admin.ch/en/height-model-swisssurface3d-raster",
+        url=TERMS,
         country="CH",
         envelope=ENVELOPE,
     )

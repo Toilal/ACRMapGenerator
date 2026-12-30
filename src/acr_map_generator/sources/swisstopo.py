@@ -28,6 +28,7 @@ from ..core.registry import USER_AGENT
 CRS = "EPSG:2056"  # CH1903+ / LV95, the tiles' CRS
 LICENCE = "swisstopo free geodata (OGD), commercial use allowed with the source named"
 ATTRIBUTION = "© swisstopo"
+TERMS = "https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices"  # linked from a stage's credits
 ENVELOPE = borders.bounds("CH")
 STAC = "https://data.geo.admin.ch/api/stac/v1/collections/{collection}/items"
 TERRAIN = "ch.swisstopo.swissalti3d"

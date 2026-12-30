@@ -16,7 +16,7 @@ import rasterio
 from ...core import warp
 from ...core.area import Area
 from ...core.registry import SourceInfo, register
-from ..swisstopo import ATTRIBUTION, ENVELOPE, LICENCE, TERRAIN, rasters
+from ..swisstopo import ATTRIBUTION, ENVELOPE, LICENCE, TERMS, TERRAIN, rasters
 from .copernicus_dem import CopernicusDem
 
 WORKERS = 8  # tiles read at once: the distance around a stage takes one or two hundred
@@ -32,7 +32,7 @@ class SwitzerlandTerrain:
         coverage="Switzerland",
         licence=LICENCE,
         attribution=ATTRIBUTION,
-        url="https://www.swisstopo.admin.ch/en/height-model-swissalti3d",
+        url=TERMS,
         country="CH",
         envelope=ENVELOPE,
     )
