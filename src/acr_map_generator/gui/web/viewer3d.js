@@ -651,12 +651,21 @@ async function gameTextures() {
   if (!wanted.length) return;
   const get = (read) => gameFiles(wanted, read);
   const lacking = () => wanted.filter((p) => !v3.maps?.layers.has(p));
-  await drawTextures((await get(false)).urls, run);
-  if (run !== v3.loading) return;
+  const stopped = () => {
+    if (run !== v3.loading) return true;
+    if (options().ground_m) return false;
+    v3.mapsFor = 0; // asked for again once the settings want them
+    return true;
+  };
+  const { urls } = await get(false);
+  if (stopped()) return;
+  await drawTextures(urls, run);
+  if (stopped()) return;
   if (lacking().length) groundNote("map.v3.ground.reading");
   const r = await get(true);
-  if (run === v3.loading) await drawTextures(r.urls, run);
-  if (run !== v3.loading) return;
+  if (stopped()) return;
+  await drawTextures(r.urls, run);
+  if (stopped()) return;
   const left = lacking();
   if (!left.length) return groundNote(null);
   const undrawn = left.some((p) => p in r.urls);
