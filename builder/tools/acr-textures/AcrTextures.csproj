@@ -18,6 +18,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\acr-ref\OodleFile.cs" Link="Shared\OodleFile.cs" />
+    <Compile Include="..\acr-ref\GameMesh.cs" Link="Shared\GameMesh.cs" />
     <PackageReference Include="CUE4Parse" Version="1.2.2.202610" />
     <PackageReference Include="Microsoft.Bcl.Memory" Version="10.0.12" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
