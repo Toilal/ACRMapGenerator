@@ -16,7 +16,7 @@ from .. import menu_pictures
 from .. import native_terrain_texturing as ntt
 from ..core.files import console_text
 from ..job import Cancelled, Job
-from . import folders, kept, lock, needs, prebuilt, stage_spec, status, tied
+from . import folders, kept, needs, prebuilt, stage_spec, status, tied, work_lock
 
 # steps that go on when the app ends, the work folder locked until then: those that write in ~mods, and the one that
 # starts the game, with Steam when it is closed
@@ -145,7 +145,7 @@ class InstallJob(Job):
         self.env = env
         self.cwd = cwd
         self._proc: subprocess.Popen | None = None
-        self._held: lock.WorkLock | None = None
+        self._held: work_lock.WorkLock | None = None
         self.steps: list[dict] = [{"stage": s, "step": n, "status": "waiting"} for s, n, _ in steps]
         self.error: str | None = None
         self.exit_code: int | None = None  # the last command's
@@ -155,10 +155,10 @@ class InstallJob(Job):
         self._output: list[str] = []  # the running command's lines, for failure_reasons
 
     def start(self) -> Self:
-        """One job at a time on a work folder, whichever process runs it (lock.WorkLock)."""
+        """One job at a time on a work folder, whichever process runs it (work_lock.WorkLock)."""
         work = self.env.get("ACRXS_WORK")
         if work:
-            self._held = lock.WorkLock(Path(work))
+            self._held = work_lock.WorkLock(Path(work))
             self._held.acquire()
         return super().start()
 
@@ -399,7 +399,7 @@ def install_job(
     gone = lost_ir(work, {acr.lower() for _, _, acr in stages})
     if gone:
         raise RuntimeError(gone)
-    with lock.WorkLock(work):
+    with work_lock.WorkLock(work):
         kept.keep_missing(work, {acr.lower() for _, _, acr in stages}, log)
     env = environment(game, work, found)
     steps: list = [s for what in fixes for s in _fix_steps(what, game, work, env)]
@@ -455,7 +455,7 @@ def uninstall_job(acr_ids: list[str], log: Callable[[str], None]) -> InstallJob:
     def remove() -> None:
         remove_ids(work, drop, log)
 
-    with lock.WorkLock(work):
+    with work_lock.WorkLock(work):
         kept.keep_missing(work, drop, log)
     rest = [f for f in status.installed_with(work, log) if f.stem.lower() not in drop]
 

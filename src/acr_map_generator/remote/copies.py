@@ -18,7 +18,7 @@ from typing import BinaryIO
 
 from ..core.files import write_atomic
 from ..core.stage import IR_DIR, is_project
-from ..install import folders, lock
+from ..install import folders, work_lock
 from .files import SHA, Digests, Hashes, checked, ir_of, is_id
 
 INCOMING = ".incoming"
@@ -110,7 +110,7 @@ class Copies:
     def commit(self, project: str, digests: Digests, irs: list[str], stages: list[str], name: str) -> None:
         """Make the copy the project as announced: what arrived goes to its place, what is no longer in it goes. Not
         while an install reads the copies."""
-        with lock.WorkLock(self.folder.parents[2]):
+        with work_lock.WorkLock(self.folder.parents[2]):
             diff = self.compare(project, digests, irs, stages)
             gone = [rel for rel in diff["missing"] if not self._arrived(digests[rel][1], digests[rel][0])]
             if gone:
@@ -211,7 +211,7 @@ def find(work: Path | None, app: str, project: str) -> tuple[Path, dict]:
 def delete(work: Path | None, app: str, project: str) -> None:
     """Delete a copy, once none of its stages is in the game."""
     folder, _ = find(work, app, project)
-    with lock.WorkLock(work):
+    with work_lock.WorkLock(work):
         still = installed_from(folder, work)
         if still:
             raise RuntimeError(f"still in the game: {', '.join(still)}: take them out first")

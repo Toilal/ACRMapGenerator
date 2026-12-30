@@ -18,7 +18,7 @@ from acr_map_generator.core import stage as stage_mod
 from acr_map_generator.gui.api import Api
 from acr_map_generator.install import gamewatch, jobs, needs, play, status
 from acr_map_generator.install.installer import Installer, Project, located
-from acr_map_generator.install.lock import WorkLock
+from acr_map_generator.install.work_lock import WorkLock
 from acr_map_generator.job import Job
 from acr_map_generator.remote import client, copies, discovery, files, identity, pairing
 from acr_map_generator.remote import installer as remote_installer
@@ -1150,7 +1150,7 @@ def test_a_removal_refused_leaves_the_running_install_its_files(there, project, 
 HOLDS = """
 import subprocess, sys
 from pathlib import Path
-from acr_map_generator.install.lock import WorkLock
+from acr_map_generator.install.work_lock import WorkLock
 held = WorkLock(Path(sys.argv[1]))
 held.acquire()
 child = held.popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=sys.stdin)

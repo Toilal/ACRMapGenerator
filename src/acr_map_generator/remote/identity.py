@@ -15,7 +15,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ..core import paths
-from ..install.lock import FileLock
+from ..install.work_lock import FileLock
 from . import pairing
 
 
