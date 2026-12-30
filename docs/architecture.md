@@ -10,7 +10,9 @@ open data (LiDAR, OSM, ...) ──► generator (src/) ──► Stage IR ──
 ```
 
 - **Generator (`src/`, Python):** fetching open geodata, extracting the road and its profile, building physics
-  ground and scenery, writing Stage IR (and the stage package for previews). It never touches game files.
+  ground and scenery, writing Stage IR (and the stage package for previews). It makes stages from open data only, never
+  from game files. The app around it is in `src/` too: it runs the builder to install stages, and reads the co-driver's
+  voices from the user's own game.
 - **Builder (`builder/`, .NET / PowerShell):** everything that touches game files (cooking, baked physics, menu
   tables, paks, install). It is ACR Extra Stages (cherrymcgerry) from my fork, included as a git subtree, and
   reads only the Stage IR from the generator. Keeping the IR as the only interface means the generator only ever
@@ -311,7 +313,8 @@ hold the stage-file values it reads: a value read but not hashed leaves its outp
 - **Licences.** Code is MIT OR Apache-2.0, stage files CC BY-SA 4.0 ([licensing.md](licensing.md)).
   Every provider must allow commercial use of derived content and states its terms in `SourceInfo`.
   IGN: Etalab 2.0 (attribute IGN). OSM: ODbL (attribute OpenStreetMap contributors).
-- **Privacy.** HTTP clients send a generic `User-Agent: acr-map-generator/0.1`. No personal data in requests.
+- **Privacy.** HTTP clients send a generic `User-Agent: acr-map-generator/0.1`. No personal data in requests, except to
+  ACRMG Hub when the user has an account there (`core/account.py`).
 - **Units and frames.** Metres throughout. Working CRS for France/Corsica: EPSG:2154 (Lambert-93).
   Stage frame: X east, Y south, Z up (UE's left-handed frame). Stage IR / glTF: x east, y up, z south.
 - **Python** via `uv` (3.12). On Windows the system `python` is the Store stub, so don't use it.
