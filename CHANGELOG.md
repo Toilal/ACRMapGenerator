@@ -7,8 +7,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.14.0-beta] - 2026-12-31
+
 ### Added
 
+- **Export .acrmgpack files** (#243): **Export .acrmgpack…** in 8 · Install, or `acr-map-generator pack`, puts the built stages
+  you pick in one file (`.acrmgpack`), with their variants, credits, the location's logo and tile. Each stage needs its
+  pacenotes. The aerial photo is left out where the ground is in the game's own textures, which makes the file much
+  smaller. The file is signed with your own key, made in Settings or at the first export, with a password if you want
+  one, and kept in the work folder's `.keys`: keep a backup of it (Settings, **Back up the key…**), as only that key can
+  update your stages on the hub. Never share `.keys` or the backup: whoever has the key can publish stages as you. Your
+  email is in the file only when you tick it. You choose whether ACRMG Hub gives the stages to everyone (as it is at first) or only to
+  those who support ACRMG with a donation: they are then encrypted in the file. A file for
+  everyone has your project's licence. One for supporters is for their own use (the new licence **Personal use only**)
+  until you open it to everyone on ACRMG Hub, then it has your project's too. The export window names them. ACRMG Hub, an app of its own, installs the file: once it is written,
+  **Share on ACRMG Hub…** opens it there to be shared, or says where to get the app ([format](docs/acrmgpack.md)). During the hub's beta, new locations there need approval first: write
+  to hub@acrmg.com.
+- **Log in to ACRMG Hub** (#243): Settings, **ACRMG Hub account**. The login is on the hub's own page in your browser, so
+  the app never sees a password. The name shown can be changed there, and the account deleted. After the first
+  login your author's key is registered as yours, so that the ACRMG Hub app can share the stages you export. A key that
+  was stolen is reported there too: a new one is made, and your stages on the hub are signed again with it.
 - **Living spectators, with sound** (3 · Props, Rally items; #344), on at first: the game's own crowd stands where the
   still figures stood. They move, follow the car with their eyes, cheer as it comes, react to a crash, and put up umbrellas in
   the rain; some film with their phone, some have a camera, a flag or a smoke flare; and each group is heard. They are
@@ -45,6 +63,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Installing is faster with stages that have variants** (a reverse or a shorter drive): each install checks every
   installed stage, and that took from 18 to 74 s for each one with variants. With nine stages, four of them with
   variants, the check takes 18 s, not 175 s. It checks the same things.
+- **Build writes the builder's level into the Stage IR** (#243), for the .acrmgpack files. The Stage IR of every stage made
+  before is out of date once: the next Build writes it again, without downloading anything.
 - **About shows the terms of use and the licences**: the terms open there, and each program, package and font the app uses
   is listed with its licence; open one to read its text. It was a link to a page on GitHub.
 - **6 · Build shows how far more of the long steps are** (#662): its bar fills for the point cloud, the scenery and the

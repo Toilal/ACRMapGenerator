@@ -389,7 +389,7 @@ if (-not $SkipRegistry) {
             if ($l.LogoTag -eq $false) { $fa += '-NoTag' }
             if ($l.LogoBackground) { $fa += @('-Background', $l.LogoBackground) }
             if ($l.LogoText) {
-                $fa += @('-Text', $l.Name.ToUpperInvariant(), '-TextColour', $(if ($l.LogoTextColour) { $l.LogoTextColour } else { 'white' }))
+                $fa += @('-Text', $(if ($l.PlateName) { $l.PlateName } else { $l.Name }).ToUpperInvariant(), '-TextColour', $(if ($l.LogoTextColour) { $l.LogoTextColour } else { 'white' }))
                 if ($null -ne $l.LogoTextOffsetY) { $fa += @('-TextOffsetY', ([double]$l.LogoTextOffsetY).ToString([Globalization.CultureInfo]::InvariantCulture)) }
             }
             foreach ($k in 'Zoom', 'OffsetX', 'OffsetY', 'Rotate') {

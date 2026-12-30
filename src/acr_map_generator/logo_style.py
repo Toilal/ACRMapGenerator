@@ -722,14 +722,14 @@ def part_layers(builder: Path, part: str, image: Path, style: str) -> dict:
     }
 
 
-def previews(builder: Path, name: str) -> dict[str, str]:
-    """Each style's logo with this location name, as the builder draws it (scripts/menu-location-logos.ps1, run once
+def previews(builder: Path, name: str, styles: tuple[str, ...] = tuple(STYLES)) -> dict[str, str]:
+    """Each style's logo (or those of `styles`) with this location name, as the builder draws it (scripts/menu-location-logos.ps1, run once
     for all of them): style -> PNG data URL. Needs PowerShell 7 (pwsh), as Install does."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
         specs = tmp_dir / "specs"
         specs.mkdir()
-        for s in STYLES:
+        for s in styles:
             spec = {"Location": {"Row": s, "Name": name, "GenLogo": True, "LogoStyle": s}}
             (specs / f"{s}.json").write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
         out = tmp_dir / "out"
@@ -742,7 +742,7 @@ def previews(builder: Path, name: str) -> dict[str, str]:
             raise RuntimeError(f"menu-location-logos.ps1 failed: {(run.stderr or run.stdout).strip()[-400:]}")
         return {
             s: "data:image/png;base64," + base64.b64encode((out / f"{s}.png").read_bytes()).decode("ascii")
-            for s in STYLES
+            for s in styles
             if (out / f"{s}.png").is_file()
         }
 

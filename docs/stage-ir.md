@@ -85,6 +85,8 @@ Extensions:
   measure). `validation.start_line.width_m` is read by the app's Install step: it warns when the start is narrower
   than the game may start a stage on (#90), the stage's or one of its variants' (each variant's file has its own).
 - `menu`: the menu images copied to `menu/` and where each came from (`local` ones are never released).
+- `builder`: the builder's level this Stage IR is made for (`core/ir_level.py`): `made_for`, and `needs`, the lowest level
+  that still builds it properly. For [stage packs](acrmgpack.md#older-and-newer-versions); the builder ignores it.
 - `sources.section_m`, `sources.requested_start_m`: the exported section and the start asked for, in stage metres.
 
 ## Sections and variants

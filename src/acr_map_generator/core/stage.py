@@ -1032,10 +1032,12 @@ def set_location_author(folder: Path, author: dict | None) -> bool:
 
 # The licence of a project's stage design (its routes, stage files, placements), in the project file's [project]
 # licence: one of these (the app's choice), or none. A new project starts with DEFAULT_LICENCE, as examples/ are.
+PERSONAL = "Personal use only"  # install and drive, not pass on: also of a pack while it is for supporters only
 LICENCES = {
     "CC BY-SA 4.0": "https://creativecommons.org/licenses/by-sa/4.0/",
     "CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/",
     "CC0 1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
+    PERSONAL: "https://github.com/icq4ever/ACRMapGenerator/blob/main/docs/licensing.md#personal-use-only",
 }
 DEFAULT_LICENCE = "CC BY-SA 4.0"
 

@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -410,7 +411,7 @@ def test_stages_deleted_from_their_project_are_taken_out_from_the_app(builder, m
     assert "AcrMgPerafortSS1" in api.uninstall_lost(["AcrMgPerafortSS1"])["error"]  # its Stage IR is there
     assert api.uninstall_lost(lost)["kind"] == "uninstall"
     steps = api._install.plan
-    assert "acrmgperafortss1.json" in steps[0][2][-1] and "acrmgperafortss2" not in steps[0][2][-1]
+    assert "acrmgperafortss1.json" in steps[0][2]()[-1] and "acrmgperafortss2" not in steps[0][2]()[-1]
     steps[1][2]()
     assert install.lost_stages(work) == []
 
@@ -754,7 +755,7 @@ def test_uninstall_takes_the_stage_out_and_installs_the_rest(builder, monkeypatc
     (install.specs_dir(work) / "lefthere01.json").write_text("{}")  # a spec never built (left from work by hand)
     lines: list[str] = []
     job = install.uninstall_job(["AcrMgPerafortSS1"], log=lines.append)
-    command = job.plan[0][2][-1]  # SS2 is installed again, only SS2
+    command = job.plan[0][2]()[-1]  # SS2 is installed again, only SS2
     assert command.endswith(
         f"-Prefix '{install.PREFIX}' -Stages '{install.menu_specs_dir(work) / 'acrmgperafortss2.json'}'"
     )
@@ -866,6 +867,41 @@ def test_what_is_kept_follows_the_build(builder, monkeypatch):
     d = install.kept_ir(installed, work)
     assert json.loads((d / "stage.json").read_text(encoding="utf-8"))["variants"] == [{"name": "short"}]
     assert [f.name for f in install.kept_dir(work).iterdir()] == ["acrmgperafortss1"]
+
+
+def test_a_location_renamed_in_the_menu_keeps_what_was_kept(builder, monkeypatch):
+    """A pack's location of the same name in the game: the project's gets (dev), and its Stage IR can still go."""
+    from acr_map_generator.install import jobs
+
+    work, now = builder / "work", time.time()
+    ir, pack = _ir(builder, "other_ss2", now), _ir(builder, "pack_ss1", now)
+    for acr, d in [("AcrMgOtherSS2", ir), ("AcrMgPackSS1", pack)]:
+        _installed(builder, acr, d, now, location={"Name": "Alpha"})
+    install.ir_record(pack, "AcrMgPackSS1", work, {"kind": "pack"})
+    content = install.content_dir(work)
+    (content / "acrmgpackss1.pending.json").replace(content / "acrmgpackss1.json")
+    got = _menu_spec(_install_job(builder, monkeypatch, ["perafort_ss1"]), -1, "AcrMgOtherSS2")
+    assert (got["Location"]["Name"], got["Location"]["PlateName"]) == ("Alpha (dev)", "Alpha")
+    assert Path(got["IrDir"]) == install.kept_dir(work) / "acrmgotherss2"
+    shutil.rmtree(ir)
+    assert jobs.lost_ir(work, set()) is None
+
+
+def test_a_stage_whose_container_is_there_is_kept_too(builder, monkeypatch):
+    """install_items with nothing to build (a pack's stage): only its spec is new, and what the tables take is kept."""
+    from acr_map_generator.install import jobs
+
+    work, ir = builder / "work", _ir(builder, "pack_ss1", time.time())
+    _install_job(builder, monkeypatch, ["perafort_ss1"])  # what the builder needs is there
+    item = jobs.Item("pack_ss1", ir, "AcrMgPackSS1", lambda d: [], lambda: None, {"kind": "pack"}, build=False)
+    job = jobs.install_items([("pack_ss1", ir, "AcrMgPackSS1")], lambda w: [item], print)
+    assert [n for _, n, _ in job.plan] == ["spec", "record", "keep spec", "credits", "install"]
+    spec = install.pending_dir(work) / "acrmgpackss1.json"
+    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec.write_text(json.dumps({"Id": "AcrMgPackSS1"}), encoding="utf-8")
+    job.plan[1][2]()
+    job.plan[2][2]()
+    assert install.kept_ir(install.specs_dir(work) / "acrmgpackss1.json", work) is not None
 
 
 def test_the_install_takes_a_stage_installed_for_the_first_time(builder, monkeypatch):
@@ -1284,7 +1320,7 @@ def test_the_stages_built_before_the_prefix_are_taken_out_together(builder, monk
     assert api.remove_old_named()["kind"] == "uninstall"
     (_, name, command), (_, remove, step) = api._install.plan
     assert (name, remove) == ("install", "remove")
-    assert command[-1].endswith(
+    assert command()[-1].endswith(
         f"-Stages '{install.menu_specs_dir(work) / 'acrmgperafortss1.json'}'"
     )  # only the new one
     step()
@@ -1426,3 +1462,25 @@ def test_the_scripts_leave_the_finished_tools_alone():
     for script in ("mods/additive/build.ps1", "mods/stage/build.ps1", "scripts/play-session.ps1"):
         text = (install.folders.BUILDER / script).read_text(encoding="utf-8")
         assert f"-not $env:{install.prebuilt.READY}" in text.split("dotnet publish")[0], script
+
+
+def test_two_apps_do_not_install_at_once(tmp_path):
+    """ACRMG and ACRMG Hub share the work folder: a job of one is refused while the other's runs, and not after it."""
+    env = {**os.environ, "ACRXS_WORK": str(tmp_path)}
+    go, ran = threading.Event(), []
+
+    def job(step):
+        return install.InstallJob("install", [(None, "x", step)], env=env, cwd=tmp_path, log=lambda line: None).start()
+
+    first = job(lambda: go.wait(30) and None)
+    while first.step is None:
+        time.sleep(0.01)
+    second = job(lambda: ran.append(1))
+    second.wait(30)
+    assert second.state == "failed" and "is installing" in second.error and not ran
+    go.set()
+    first.wait(30)
+    assert first.state == "done"
+    third = job(lambda: ran.append(1))
+    third.wait(30)
+    assert third.state == "done" and ran

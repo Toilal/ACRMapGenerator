@@ -84,7 +84,7 @@ jobs:
           $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
           $setup = "ACRMapGenerator-$env:VERSION-windows-x64-setup.exe"
-          $num = if ($env:VERSION -match '^\d+\.\d+\.\d+$') { "$env:VERSION.0" } else { "0.0.0.0" }  # setup.exe's file version
+          $num = if ($env:VERSION -match '^(\d+\.\d+\.\d+)(-beta(\.\d+)?)?$') { "$($Matches[1]).0" } else { "0.0.0.0" }  # setup.exe's file version
           & $nsis -V2 "-DVERSION=$env:VERSION" "-DNUMVER=$num" "-DDIST=$pwd\dist\ACRMapGenerator" "-DOUT=$pwd\$setup" packaging\acrmg.nsi
           if ($LASTEXITCODE) { exit 1 }
           "SETUP=$setup" >> $env:GITHUB_ENV

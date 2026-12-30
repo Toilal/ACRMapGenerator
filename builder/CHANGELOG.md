@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A spec's `Location.PlateName` (fork extension): the name drawn on the location's logo and rally plates, when the menu's
+  `Location.Name` has something more in it. Without it both are `Name`, as before.
+
 ### Fixed
 
 - A seam a point wide in the drawn ground no longer keeps the vista's triangle under it (fork extension,

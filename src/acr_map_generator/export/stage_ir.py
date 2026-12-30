@@ -27,7 +27,7 @@ from pyproj import Transformer
 from scipy.interpolate import CubicSpline
 from scipy.spatial import cKDTree
 
-from ..core import credits, manifest
+from ..core import credits, ir_level, manifest
 from ..core.curve import arc_length
 from ..core.files import read_feature
 from ..core.placement import TimingPlan, place_timing
@@ -873,6 +873,7 @@ def export_stage_ir(
     ir = {
         "schema": SCHEMA,
         "version": VERSION,
+        "builder": ir_level.written(),  # extension: the builder's level it is made for (docs/acrmgpack.md)
         "id": ir_id,
         "name": name,
         "location": {

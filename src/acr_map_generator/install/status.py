@@ -98,20 +98,37 @@ def builder_changed(acr: str, work: Path, now: str) -> bool:
     return rec.get("builder") != now
 
 
-def _write_record(path: Path, ir: Path, files: dict[str, list[int]], content: str, builder: str | None) -> None:
+def origin(acr: str, work: Path) -> dict:
+    """Where an installed stage came from (ir_record): {"kind": "project", ...} or {"kind": "pack", ...} (packs/store.py);
+    a project for one installed before it was recorded."""
+    try:
+        rec = json.loads((folders.content_dir(work) / f"{acr.lower()}.json").read_text(encoding="utf-8"))
+        return rec.get("origin") or {"kind": "project"}
+    except (OSError, ValueError, AttributeError):
+        return {"kind": "project"}
+
+
+def _write_record(
+    path: Path,
+    ir: Path,
+    files: dict[str, list[int]],
+    content: str,
+    builder: str | None,
+    origin: dict | None,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    rec = {"ir": str(ir.resolve()), "content": content, "builder": builder, "files": files}
+    rec = {"ir": str(ir.resolve()), "content": content, "builder": builder, "origin": origin, "files": files}
     tmp.write_text(json.dumps(rec), encoding="utf-8")
     os.replace(tmp, path)
 
 
-def ir_record(ir: Path, acr: str, work: Path) -> Path:
-    """The Stage IR's content, and the builder's, as a container is built from them, in content_dir as <acr id>.pending.json (jobs.keep_spec
+def ir_record(ir: Path, acr: str, work: Path, origin: dict | None = None) -> Path:
+    """The Stage IR's content, the builder's and where the stage came from (origin), as a container is built from them, in content_dir as <acr id>.pending.json (jobs.keep_spec
     makes it the installed one with the spec)."""
     files = ir_files(ir)
     out = folders.content_dir(work) / f"{acr.lower()}.pending.json"
-    _write_record(out, ir, files, ir_content(ir, files), builder_content())
+    _write_record(out, ir, files, ir_content(ir, files), builder_content(), origin)
     return out
 
 
@@ -133,7 +150,7 @@ def ir_changed(ir: Path, acr: str, work: Path, installed_at: float) -> bool:
     if content != rec.get("content"):
         return True
     try:  # the same content written again: its new dates, so the next look reads nothing
-        _write_record(rec_path, ir, files, content, rec.get("builder"))
+        _write_record(rec_path, ir, files, content, rec.get("builder"), rec.get("origin"))
     except OSError:
         pass
     return False
@@ -150,6 +167,16 @@ def installed_with(work: Path, log: Callable[[str], None]) -> list[Path]:
         else:
             log(f"  {f.name}: no container built for it ({folders.dist_dir(work)}): left out of the install")
     return out
+
+
+def write_spec(path: Path, spec: dict) -> None:
+    """An installed spec with another text for the menu: its date stays, as its container is still the one built from it
+    (stage_states takes a newer spec for one built again)."""
+    at = path.stat()
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.utime(tmp, ns=(at.st_atime_ns, at.st_mtime_ns))
+    os.replace(tmp, path)
 
 
 def old_named(work: Path | None = None) -> list[str]:

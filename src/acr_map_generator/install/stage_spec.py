@@ -206,13 +206,14 @@ def crowd(st: Stage) -> str | None:
     ([rally] living_crowd off). Read at the install, as the marshals. Winter on a snowy road and summer with Greece's
     weather, as the game's own stages; else autumn's, which the game changes for winter's by itself below 5 °C."""
     from ..core.rally import living_crowd_on
-    from ..core.stage import on_snow
+    from ..core.stage import on_snow, project_of
 
     if not living_crowd_on(st.config.rally):
         return None
     if on_snow(st):
         return "winter"
-    return "summer" if weather.region(st.config.location.model_dump()) == "Greece" else "autumn"
+    location = weather.of_project(project_of(st.path), st.config.location.model_dump())
+    return "summer" if weather.region(location) == "Greece" else "autumn"
 
 
 def set_road_look(stage_id: str, kind: str, look: str) -> None:

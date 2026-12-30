@@ -135,6 +135,8 @@
   "route.licence.by.text": "Others may share it and change it, for any purpose. They must name you. What they change they may share under other terms.",
   "route.licence.cc0.short": "no conditions",
   "route.licence.cc0.text": "Others may do anything with it, without naming you.",
+  "route.licence.personal.short": "install and drive only",
+  "route.licence.personal.text": "Others may install it and drive it, and show it in videos and pictures with your credit. They may not pass it on or upload it; they may link to where you share it.",
   "route.licence.unlicensed.short": "ask you first",
   "route.licence.unlicensed.text": "Nothing is said, so others have to ask you before they share it or change it.",
   "route.licence.note": "The design is the line, timing, surfaces and what you placed. CREDITS.md of each stage names its licence. Copies shared already keep the licence they had. The app's terms of use apply as well: selling a stage needs permission first.",

@@ -72,6 +72,14 @@ def kept_ir(spec_file: Path, work: Path) -> Path | None:
         return None
 
 
+def renamed(spec_file: Path, spec: dict, work: Path) -> None:
+    """Write an installed spec with another text for the menu (status.write_spec): what was kept for it stays its own."""
+    d = kept_ir(spec_file, work)
+    status.write_spec(spec_file, spec)
+    if d is not None:
+        (d / SPEC).write_text(_sha(spec_file), encoding="utf-8")
+
+
 def pending(acr: str, work: Path) -> Path:
     """Where a stage's is written as its build starts; done() makes it the installed one with the spec."""
     return folders.kept_dir(work) / f"{acr.lower()}.pending"

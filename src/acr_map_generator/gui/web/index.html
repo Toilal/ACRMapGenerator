@@ -68,6 +68,8 @@
     <span class="sep"></span>
     <button id="uninstall-all" title="Take every stage of this project out of the game (other projects' stay)" data-i18n-title="install.uninstallAll.title" disabled data-i18n="install.uninstallAll">Uninstall all</button>
     <button id="install-check" title="Whether the install is still current: the other stage mods it is stacked on unchanged since (after installing, updating or removing another stage mod, or a game update: install again)" data-i18n-title="install.check.title" data-i18n="install.check">Check</button>
+    <span class="sep"></span>
+    <button id="pack-open" title="The project's built stages in one file, for others to install and drive" data-i18n-title="pack.open.title" disabled data-i18n="pack.open">Export .acrmgpack…</button>
   </div>
 </div>
 <div id="file-warnings" hidden></div>
@@ -642,6 +644,17 @@
     <p id="st-builder-warning" class="warning small" hidden></p>
     <p id="st-install-error" class="error small" hidden></p>
     <div class="actions"><button type="button" id="st-builder-change" data-i18n="settings.change">Change…</button></div>
+    <label data-i18n="pack.key.heading">Author's key</label>
+    <p id="st-key-state" class="small"></p>
+    <p class="muted small" data-i18n="pack.key.help">Each .acrmgpack file is signed with your key, so people know that a new version is yours. Keep a backup off this PC: without the key you cannot update your stages on the hub from another PC.</p>
+    <p class="warning small"><b data-i18n="pack.key.never">Never share the .keys folder or its backup with anyone: whoever has the key can publish stages as you.</b></p>
+    <p class="small"><code id="st-key-folder"></code></p>
+    <p id="st-key-error" class="error small" hidden></p>
+    <div class="actions"><button type="button" id="st-key-restore" data-i18n="pack.key.restore">Use a key from a backup…</button><button type="button" id="st-key-make" data-i18n="pack.key.make">Make the key</button><button type="button" id="st-key-backup" data-i18n="pack.key.backup">Back up the key…</button></div>
+    <label data-i18n="account.heading">ACRMG Hub account</label>
+    <p class="muted small" data-i18n="account.help">To share your stages on ACRMG Hub, log in here once: your author's key is then registered as yours. The stages themselves are shared in the ACRMG Hub app. Nothing else needs the login. During the beta, new locations need approval first: write to hub@acrmg.com with your ID.</p>
+    <div id="hub-account"></div>
+    <div id="hub-key"></div>
     <label data-i18n="settings.updates">Updates</label>
     <label><input type="checkbox" id="st-check-updates"> <span data-i18n="settings.updates.check">Check for a new version when the app starts</span></label>
     <p class="muted small" data-i18n="settings.updates.help">The app asks GitHub for the latest release and shows a link to it at the top when it is newer. Nothing is downloaded or installed, and nothing about you or your projects is sent.</p>
@@ -656,6 +669,49 @@
     </div>
     <div class="actions"><button value="close" class="primary" data-i18n="common.close">Close</button></div>
     </div>
+  </form>
+</dialog>
+<dialog id="pack-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 data-i18n="pack.heading">Export an .acrmgpack file</h2>
+    <p class="muted small" data-i18n="pack.help">One .acrmgpack file with the stages ticked, for others to install and drive with ACRMG Hub. They cannot open or change the stages in it.</p>
+    <p id="pk-problem" class="error small" hidden></p>
+    <div id="pk-stages"></div>
+    <fieldset id="pk-access" class="small">
+      <legend data-i18n="pack.access">Who can install it from ACRMG Hub</legend>
+      <label><input type="radio" name="pk-access" value="free" checked> <span data-i18n="pack.access.free">Everyone</span></label>
+      <label><input type="radio" name="pk-access" value="supporter"> <span data-i18n="pack.access.supporter">Only those who support ACRMG with a donation</span></label>
+    </fieldset>
+    <p id="pk-sealed" class="muted small" hidden data-i18n="pack.sealed">The stages in the file are encrypted: only ACRMG Hub opens them, for those people. Until you open it to everyone on ACRMG Hub, nobody may pass on the file. The game files (.pak) made from it are never to be passed on. Not for a stage made from another author's design, unless they agree.</p>
+    <p id="pk-licence" class="small" hidden></p>
+    <label id="pk-email-row" class="small"><input type="checkbox" id="pk-email"> <span data-i18n="pack.email">Put my email in the file, for all to see</span></label>
+    <div id="pk-progress" hidden><div class="bar"><span id="pk-bar"></span></div><span id="pk-progress-text" class="muted small"></span></div>
+    <p id="pk-error" class="error small" hidden></p>
+    <div id="pk-result" hidden>
+      <p><b id="pk-done"></b></p>
+      <p class="small"><code id="pk-path"></code></p>
+      <p class="small muted">SHA-256 <code id="pk-sha"></code></p>
+      <p id="pk-private" class="small warning" hidden></p>
+      <p id="pk-nologo" class="small warning" hidden data-i18n="pack.noLogo">The logo's picture for the hub's lists could not be drawn: that needs PowerShell 7, as Install does.</p>
+      <p><button type="button" id="pk-share" class="primary" data-i18n="pack.share" data-i18n-title="pack.share.title" title="Opens the file in ACRMG Hub. The hub keeps a link, not the file: put the file online first (Google Drive, Dropbox, ...), share it with anyone who has the link, then give that link to the hub. During the beta, new locations need approval first: write to hub@acrmg.com with your ID" hidden>Share on ACRMG Hub…</button> <button type="button" id="pk-show" data-i18n="pack.show">Show in its folder</button></p>
+      <p id="pk-get-hub" class="small" hidden><span data-i18n="pack.getHub">To share it with everyone, install ACRMG Hub. During the beta, new locations need approval first: write to hub@acrmg.com with your ID.</span> <button type="button" id="pk-get" data-i18n="pack.getHub.open">Get ACRMG Hub</button></p>
+    </div>
+    <div class="pk-key">
+      <p id="pk-key-state" class="small"></p>
+      <p><button type="button" id="pk-key" data-i18n="pack.key.manage">Author's key…</button></p>
+    </div>
+    <div class="actions"><button id="pk-close" value="cancel" formnovalidate data-i18n="pack.close">Close</button><button type="button" id="pk-stop" hidden data-i18n="map.cancel">Cancel</button><button type="button" id="pk-export" class="primary" data-i18n="pack.export">Export…</button></div>
+  </form>
+</dialog>
+<dialog id="key-dialog" class="small-dialog">
+  <form method="dialog">
+    <h2 id="key-heading"></h2>
+    <p id="key-help" class="muted small"></p>
+    <p id="key-never" class="warning small"><b data-i18n="pack.key.never">Never share the .keys folder or its backup with anyone: whoever has the key can publish stages as you.</b></p>
+    <label class="small"><span data-i18n="pack.key.password">Password</span> <input type="password" id="key-pass" autocomplete="off"></label>
+    <label id="key-again-row" class="small"><span data-i18n="pack.key.again">The same again</span> <input type="password" id="key-again" autocomplete="off"></label>
+    <p id="key-error" class="error small" hidden></p>
+    <div class="actions"><button type="button" id="key-cancel" data-i18n="map.cancel">Cancel</button><button id="key-ok" class="primary" data-i18n="pack.key.ok">OK</button></div>
   </form>
 </dialog>
 <dialog id="move-dialog" class="small-dialog">
@@ -772,10 +828,14 @@
 <script src="welcome.js"></script>
 <script src="edges.js"></script>
 <script src="build.js"></script>
+<script src="install_words.js"></script>
 <script src="install.js"></script>
 <script src="play.js"></script>
 <script src="weather.js"></script>
 <script src="logo.js"></script>
+<script src="pack.js"></script>
+<script src="account.js"></script>
+<script src="hub_key.js"></script>
 <script src="menu.js"></script>
 <script src="pictures.js"></script>
 <script src="notes.js"></script>

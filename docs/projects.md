@@ -42,6 +42,14 @@ When the old work folder has projects, the app asks whether to **move** them to 
 them (all of each project, builds included); nothing is changed when that fails half-way. The command line reads the
 same setting.
 
+Its `.keys` folder holds your author's key, which signs the stage packs you export ([acrmgpack.md](acrmgpack.md)). It
+is never part of a project or a pack. **Never share this folder or a backup of the key with anyone**: whoever has the
+key can publish packs as you. It goes along when Settings changes the work folder; a new one that has a key of
+its own keeps that. Give the key a password when others can read the folder (a shared PC, a synced folder).
+
+The login to ACRMG Hub (Settings) is not in the work folder: it is in the app data folder, on Windows encrypted for your
+Windows user, and goes along with nothing.
+
 A project opened from another folder works where it is, and the app remembers it.
 
 **From 0.5.0:** projects used to go in the work folder itself, and Settings chose that folder (the projects folder).
@@ -52,6 +60,7 @@ when it opens, whether to move them into its `Projects`.
 
 ```
 ACR Map Generator/              the work folder
+  .keys/                        your author's key: author.pem, and author.pub, its public half
   Projects/                     the projects folder
     la_fauge/                     a project (folder name = location id)
       la_fauge.acrmg                the project file: [location] id, menu name, country; [author]; [install]; app_version
@@ -109,7 +118,7 @@ What is yours and what the app makes again:
 | | | |
 |---|---|---|
 | `<location>.acrmg`, `<stage>/<stage>.route.geojson`, `<stage>/<stage>.toml`, `<stage>.pacenotes*.json`, images | what you make | small: keep it, share it |
-| `<stage>/stage_ir/` | the results | about 60 MB a stage; the build makes it again |
+| `<stage>/stage_ir/` | the results | about 100 to 300 MB a stage; the build makes it again |
 | `<stage>/build/`, `_cache/`, `.manifest.json` | the cache | hundreds of MB a stage; can be deleted, at the cost of downloading again (by hand for [Spain](data-sources.md#spain-files-downloaded-by-hand)) |
 | `zz_acrmg_*` in the builder work folder and the game's `Paks\~mods` | the stage mod | made from the Stage IR by Install, with the game's own assets |
 

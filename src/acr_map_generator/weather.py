@@ -66,6 +66,20 @@ def region(location: dict) -> str:
     return auto_region(location.get("country"), location.get("lat")) if choice == AUTO else check(choice)
 
 
+def of_project(project: Path, location: dict) -> dict:
+    """The location with its "lat" where auto needs it: the latitude the project's first stage starts at, from its
+    files (the app's own is Session.latitude), so that an export and an install get the same region."""
+    choice, country = location.get("weather") or AUTO, (location.get("country") or "").upper()
+    if choice != AUTO or country in country_regions() or location.get("lat") is not None:
+        return location
+    from .core.stage import project_route_file
+    from .core.trace import read_trace, stage_entries
+
+    route = project_route_file(project)
+    lines = [e.line.coords for e in stage_entries(read_trace(route))] if route.is_file() else []
+    return location | {"lat": next((round(c[0][1], 4) for c in lines if c), None)}
+
+
 def info(location: dict) -> dict:
     """For the app: the choice, the region it gives, auto's and every region's figures. A choice the app does not
     know (the project file edited by hand) is shown as auto's region, with the error; Install refuses it."""
