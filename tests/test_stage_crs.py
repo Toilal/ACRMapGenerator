@@ -133,14 +133,16 @@ def test_files_named_by_their_place_go_when_the_crs_changes(tmp_path, monkeypatc
     kept = area.kind_dir(layer) / file
     kept.parent.mkdir(parents=True, exist_ok=True)
     kept.write_bytes(b"Lambert-93")
-    manifest.record_derived(area, layer, kept, inputs=[], osm_derived=False)
+    own = area.kind_dir(layer) / "index.json"  # the layer's own file, another than those kept
+    own.write_text("{}")
+    manifest.record_derived(area, layer, own, inputs=[], osm_derived=False)
     step = pipeline.BY_NAME[name]
 
     pipeline._drop_other_crs(SimpleNamespace(area=area), step)
     assert kept.exists()
     moved = SimpleNamespace(area=replace(area, crs="EPSG:32631"))
     pipeline._drop_other_crs(moved, step)
-    assert not kept.exists()
+    assert not kept.exists() and not own.exists()
 
     kept.write_bytes(b"UTM")  # by a fetch stopped before its end
     pipeline._drop_other_crs(moved, step)
@@ -155,7 +157,9 @@ def test_a_build_drops_them_before_the_step_runs(projects, monkeypatch):
     area = stage_mod.load_stage("la_fauge_ss1").area
     old = area.kind_dir("terrain_fine") / "tile_1_2.tif"
     old.write_bytes(b"old")
-    manifest.record_derived(replace(area, crs="EPSG:32631"), "terrain_fine", old, inputs=[], osm_derived=False)
+    own = area.kind_dir("terrain_fine") / "index.json"
+    own.write_text("{}")
+    manifest.record_derived(replace(area, crs="EPSG:32631"), "terrain_fine", own, inputs=[], osm_derived=False)
     seen = []
     step = replace(pipeline.BY_NAME["corridor"], run=lambda st: seen.append(old.exists()))
     monkeypatch.setitem(pipeline.BY_NAME, "corridor", step)
