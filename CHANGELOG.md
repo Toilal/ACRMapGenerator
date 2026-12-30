@@ -12,6 +12,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Switzerland has its own LiDAR data** (#38): terrain at 50 cm, the canopy height, and trees and buildings from
   swisstopo's classified point cloud, fetched by the app. Older point cloud files have to be downloaded whole, 140 to
   630 MB per square kilometre the road passes; the newer ones are read near the road only.
+- **La Réunion has IGN's LiDAR data** (#687), as mainland France: terrain at 50 cm, the canopy height, trees and buildings, aerial
+  imagery and land cover. A stage there is in the island's own projection, with its own time for the sky. Thanks to Toilal, who found
+  that the data is there and how to serve it.
+
+### Changed
+
+- After this update, a stage made in France asks for a new Build: the code that reads IGN's data has changed, not what it reads.
 
 ### Fixed
 

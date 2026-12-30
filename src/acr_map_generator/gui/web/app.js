@@ -133,11 +133,15 @@ function nationalArea(envelope, geom) {
   const [west, south, east, north] = envelope;
   const env = L.latLngBounds([south, west], [north, east]);
   if (!geom) return { boxes: [env], contains: (ll) => env.contains(ll), intersects: (b) => b.intersects(env) };
-  const boxes = geom.coordinates.map((poly) => L.latLngBounds(poly[0].map(([lng, lat]) => [lat, lng])));
+  // only the parts within the envelope: France's border has its overseas departments, each with a provider of its own
+  const parts = geom.coordinates
+    .map((rings) => ({ box: L.latLngBounds(rings[0].map(([lng, lat]) => [lat, lng])), rings }))
+    .filter((p) => p.box.intersects(env));
+  const boxes = parts.map((p) => p.box);
   return {
     boxes,
-    parts: geom.coordinates.map((rings, i) => ({ box: boxes[i], rings })),
-    contains: (ll) => boxes.some((b) => b.contains(ll)) && inBorder(geom, ll),
+    parts,
+    contains: (ll) => env.contains(ll) && boxes.some((b) => b.contains(ll)) && inBorder(geom, ll),
     intersects: (b) => boxes.some((x) => b.intersects(x)),
   };
 }

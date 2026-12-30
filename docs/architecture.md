@@ -50,6 +50,7 @@ src/acr_map_generator/
     reach.py       whether a country's servers answer from here, for the providers that name theirs (SourceInfo.hosts)
     borders.py     the borders of the countries and states providers serve (borders.geojson, from Natural Earth)
   sources/<kind>/<provider>.py   one module per data provider, self-registering
+    ign.py                       the parts of France IGN's providers serve (mainland, La Réunion): envelope, projection, layer names
     terrain/ign_lidarhd.py       IGN LiDAR HD MNT via Géoplateforme WMS-R
     terrain/wales_lidar.py       Welsh Government LiDAR DTM (1 m, one COG for Wales); canopy/wales_lidar.py: DSM - DTM
     terrain/estonia_maaruum.py   Maa- ja Ruumiamet DTM (1 m, 5 km sheets by download link); canopy/estonia_maaruum.py: nDSM;

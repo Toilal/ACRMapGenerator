@@ -1,7 +1,7 @@
 # Data sources
 
 Survey of open data for real-world rally stages, and the decisions behind what this tool uses.
-Currently implemented: IGN LiDAR HD (terrain, canopy height, point cloud) and BD ORTHO (aerial imagery) in France,
+Currently implemented: IGN LiDAR HD (terrain, canopy height, point cloud) and BD ORTHO (aerial imagery) in France and La Réunion,
 the national 1 m terrain and canopy height of Wales and Estonia, swisstopo's terrain, canopy height and point cloud in Switzerland, the ICGC's 50 cm terrain in Catalonia,
 Copernicus DEM (30 m) terrain elsewhere,
 OpenStreetMap (roads) everywhere, national aerial imagery in the countries of [Aerial imagery](#aerial-imagery)
@@ -12,7 +12,7 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 
 | Data | Source | Licence |
 |---|---|---|
-| Terrain (0.5–25 m) | IGN LiDAR HD (France incl. Corsica) | Etalab Licence Ouverte 2.0 |
+| Terrain (0.5–25 m) | IGN LiDAR HD (France incl. Corsica, La Réunion) | Etalab Licence Ouverte 2.0 |
 | Terrain and vegetation height in Wales (1 m) | Welsh Government LiDAR 2020-2023 (DataMapWales) | Open Government Licence v3.0 |
 | Terrain, vegetation height and road surface in Estonia (1 m) | Maa- ja Ruumiamet elevation models (DTM, nDSM) and classified LiDAR point cloud (the board's geoportal) | the board's open data licence (commercial use allowed, with the source and date) |
 | Terrain (50 cm), vegetation height and classified point cloud (12 points/m² and more) in Switzerland | swisstopo swissALTI3D, swissSURFACE3D Raster and swissSURFACE3D ([below](#switzerland)) | swisstopo free geodata (commercial use allowed, "© swisstopo") |
@@ -215,7 +215,7 @@ day. A Build does not wait for the server; `build <stage> --to landuse` asks it.
 
 ### France
 
-With Corsica, not the overseas departments. From IGN's Géoplateforme WFS (`https://data.geopf.fr/wfs/ows`, no key;
+With Corsica; of the overseas departments La Réunion only, [below](#la-réunion). From IGN's Géoplateforme WFS (`https://data.geopf.fr/wfs/ows`, no key;
 checked 2026-12-17). No map of France has all of it, so seven layers are laid over each other, the upper ones first (but crops, vines
 and sown grass lie over the woods, below):
 
@@ -262,6 +262,22 @@ and sown grass lie over the woods, below):
   (`surfaces_non_agricoles`: finer than the BD CARTO, but served under its year, the last one only: the next edition
   would fail every Fetch), the BD TOPO's sports grounds and zones of activity (next to
   nothing on the stages it was tried on, and no class that looks like them).
+
+### La Réunion
+
+IGN's data covers the island too (#687; asked 2026-12-31), under the same licence and on the same services, but in its own
+projection: RGR92 / UTM 40S (EPSG:2975), with layers of their own for the terrain and the canopy height
+(`...RGR92UTM40S`). What differs from one territory to the next is in `sources/ign.py`.
+
+- **LiDAR HD:** terrain and canopy height at 50 cm, and the classified point cloud in COPC tiles of 1 km.
+- **BD ORTHO:** the same layer as in France.
+- **Land cover:** BD TOPO, BD CARTO and the farm parcels (RPG). The BD Forêt V2 and the wetlands (BCAE 2) have nothing there
+  and are not asked for. Sugar cane and banana groves (BD TOPO) are fields.
+- **Its country is `RE`**, its own ISO code, so the sky is on the island's time (UTC+4). The game has no flag for it and
+  shows France's. Auto picks the temperate plants, Alsace's ground and Greece's weather, the game's warmest and the only one
+  without snow: the game has nothing tropical.
+
+The other overseas departments (Guadeloupe, Martinique, Guyane, Mayotte) have not been checked.
 
 ### Estonia
 
