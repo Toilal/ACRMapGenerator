@@ -2332,6 +2332,22 @@ class Api(AppApi):
         return sc
 
     @_safe
+    def ground_textures(self, wanted: list[str], read: bool = False) -> dict:
+        """The game's own textures for the 3D view's ground (install/game_textures.py), of those wanted: `urls` {its /Game/
+        path: the file's address}. Those kept, at once; read: first read from the game, or from the PC that has it, when they
+        are not there or the game has changed, with `why` some are not there (game_textures.Found) and that PC's name."""
+        from ..install import game_textures
+
+        if read:
+            installer = self._installer()
+            found = installer.game_textures(wanted)
+            name = installer.machine.name if installer.remote else ""
+        else:
+            found, name = game_textures.Found(game_textures.kept(wanted)), ""
+        urls = {p: self._file_server().file_url(f) for p, f in found.files.items()}
+        return {"urls": urls, "why": found.why, "detail": found.detail, "name": name}
+
+    @_safe
     def codriver_voices(self) -> dict:
         """The game's co-driver voices extracted so far (acr-map-generator codriver-voice): each with the URL its
         clips are served under and their index {call: {position: [file, ...]}}."""

@@ -16,10 +16,11 @@ from acr_map_generator import install
 from acr_map_generator.core import paths
 from acr_map_generator.core import stage as stage_mod
 from acr_map_generator.gui.api import Api
-from acr_map_generator.install import gamewatch, jobs, needs, play, status
+from acr_map_generator.install import game_textures, gamewatch, jobs, needs, play, status
 from acr_map_generator.install.installer import Installer, Project, located
 from acr_map_generator.install.work_lock import WorkLock
 from acr_map_generator.job import Job
+from acr_map_generator.native_terrain_texturing import TEXTURES
 from acr_map_generator.remote import client, copies, discovery, files, identity, pairing
 from acr_map_generator.remote import installer as remote_installer
 from acr_map_generator.remote import server as server_mod
@@ -1289,3 +1290,109 @@ def test_the_installer_here_and_there_have_the_same_calls():
     calls = {n for n in vars(Installer) if not n.startswith("_")}
     assert calls <= set(dir(RemoteInstaller))
     assert status.spec_ir("none", Path("nowhere")) is None
+
+
+# --- the game's ground textures, for the 3D view ---
+
+T_ONE, T_TWO = sorted(TEXTURES)[:2]
+
+
+@pytest.fixture
+def textured(tmp_path, monkeypatch):
+    """The game there has T_ONE and T_TWO, read from it when they are asked for (`build`: the game's); each PC keeps its
+    own, the one with the game being the server's threads."""
+    main = threading.current_thread()
+    pc = SimpleNamespace(build="1", asked=0, app=tmp_path / "app-textures", game=tmp_path / "game-textures")
+
+    def read(wanted, log=print):
+        pc.asked += 1
+        todo = game_textures.missing(wanted, pc.build)
+        with game_textures.incoming() as tmp:
+            new = {}
+            for p in todo:
+                new[p] = Path(tmp) / p.rsplit("/", 1)[-1], pc.build
+                new[p][0].write_bytes(f"{p} {pc.build}".encode())
+            game_textures.keep(new)
+        return game_textures.Found(game_textures.kept(wanted))
+
+    monkeypatch.setattr(game_textures, "folder", lambda: pc.app if threading.current_thread() is main else pc.game)
+    monkeypatch.setattr(game_textures, "read", read)
+    return pc
+
+
+def test_the_ground_textures_come_from_the_other_pc_once(there, textured, monkeypatch):
+    fetched = []
+    fetch = client.Link.fetch
+    monkeypatch.setattr(client.Link, "fetch", lambda self, sha, *a: (fetched.append(sha), fetch(self, sha, *a))[1])
+    got = there.game_textures([T_ONE, T_TWO])
+    assert got.why == "" and set(got.files) == {T_ONE, T_TWO}
+    assert got.files[T_ONE].parent == textured.app
+    assert got.files[T_ONE].read_bytes() == f"{T_ONE} 1".encode()
+    there.game_textures([T_ONE, T_TWO])
+    assert len(fetched) == 2
+    textured.build = "2"
+    assert there.game_textures([T_ONE]).files[T_ONE].read_bytes() == f"{T_ONE} 2".encode()
+
+
+def test_a_reading_there_does_not_hold_up_the_rest(there, textured, monkeypatch):
+    go, asked = threading.Event(), threading.Event()
+    read = game_textures.read
+
+    def slow(wanted, log=print):
+        asked.set()
+        assert go.wait(20)
+        return read(wanted)
+
+    monkeypatch.setattr(game_textures, "read", slow)
+    view = threading.Thread(target=there.game_textures, args=([T_ONE],))
+    view.start()
+    try:
+        assert asked.wait(10)
+        t = time.monotonic()
+        there._link.hello()  # as a job's progress and its Cancel do
+        assert time.monotonic() - t < 5
+    finally:
+        go.set()
+        view.join()
+
+
+def test_the_textures_kept_are_shown_with_the_other_pc_off(there, server, textured):
+    files_ = there.game_textures([T_ONE]).files
+    stop(server)
+    got = there.game_textures([T_ONE, T_TWO])
+    assert got.files == files_ and got.why == "noAnswer"
+
+
+def test_another_version_there_gives_no_texture(there, textured, monkeypatch):
+    monkeypatch.setattr(remote_installer, "differs", lambda hello: True)
+    assert there.game_textures([T_ONE]).why == "version" and textured.asked == 0
+
+
+def test_a_texture_damaged_on_the_way_is_not_kept(there, textured, monkeypatch):
+    there.game_textures([T_TWO])
+    monkeypatch.setattr(Path, "read_bytes", lambda self, real=Path.read_bytes: real(self)[::-1])
+    got = there.game_textures([T_ONE, T_TWO])
+    assert got.why == "failed" and "damaged" in got.detail and set(got.files) == {T_TWO}
+
+
+def test_nothing_but_the_ground_textures_can_be_asked_for(there, textured, tmp_path):
+    there.game_textures([T_ONE])
+    link = there._link
+    with pytest.raises((RuntimeError, ValueError)):
+        link.call("textures", wanted=["/Game/Cars/T_Secret"])
+    with pytest.raises((RuntimeError, ValueError)):
+        link.call("textures", wanted="all")
+    for sha in (SHA_OF_NOTHING, "../index.json", "index.json", "%2e%2e/index.json"):
+        with pytest.raises(RuntimeError, match="404"):
+            link.fetch(sha, 100, tmp_path / "got")
+    assert not (tmp_path / "got").exists()
+
+
+def test_an_app_no_longer_paired_gets_no_texture(there, textured, tmp_path):
+    there.game_textures([T_ONE])
+    sha, size, _ = game_textures.entries([T_ONE])[T_ONE]
+    (app,) = identity.paired()
+    identity.unpair(app)
+    with pytest.raises(client.NotPaired):
+        there._link.fetch(sha, size, tmp_path / "got")
+    assert there.game_textures([T_TWO]).why == "unpaired"

@@ -127,7 +127,7 @@ src/acr_map_generator/
                    was built again; map overlays), map_views.py (built_view: LiDAR centre line, width, grade,
                    timing, where the start goes; the IR, point cloud, terrain, surface, canopy, land cover, road edges),
                    scene3d.py (the 3D view's scene), rally_draft.py (the rally day in it as it is now, on the last
-                   build's ground), ground_look.py (its Ground look colours), pacenotes.py (the calls for the map, their
+                   build's ground), ground_look.py (its Ground look's colours and textures), pacenotes.py (the calls for the map, their
                    edits and versions),
                    replay.py (the replay's cameras, placed again at each change by hand),
                    pack_job.py (PackJob: 8 · Install's Export .acrmgpack in a background thread)
@@ -146,6 +146,8 @@ src/acr_map_generator/
                    into ~mods only while the game opens), gamewatch.py (whether the game runs, holds a file open),
                    installer.py (Installer: what step 8 asks for, of a project given by its location and stages, not
                    the open one), work_lock.py (WorkLock: one install at a time on a work folder, whichever process runs it),
+                   game_textures.py (the game's ground textures for the 3D view, read from the user's own install by the
+                   builder's acr-textures into game-textures/ in the app data folder: nothing of the game in the repo),
                    tied.py (the builder's processes end with the app, on Windows)
   remote/          8 · Install with the game on another PC ([remote-mode.md](remote-mode.md)): on that PC, server.py (`--remote`), pairing.py,
                    identity.py, service.py (what a paired app may ask for) and copies.py (the projects' copies, each

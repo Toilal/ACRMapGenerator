@@ -3,6 +3,7 @@ connection to it. Its certificate is looked at before anything is sent: only the
 
 from __future__ import annotations
 
+import hashlib
 import http.client
 import json
 import secrets
@@ -233,7 +234,7 @@ class Link:
             return c
         return None
 
-    def _with(self, work: Callable[[_Connection], dict]) -> dict:
+    def _with[T](self, work: Callable[[_Connection], T]) -> T:
         with self._lock:
             kept = self._c is not None
             while True:
@@ -251,6 +252,26 @@ class Link:
 
     def call(self, name: str, timeout: float = CALL_S, **args) -> dict:
         return self._with(lambda c: _ask(c, "POST", f"/call/{name}", args, self.machine.token, timeout))
+
+    def fetch(self, sha: str, size: int, to: Path) -> None:
+        """One of the game's ground textures (Service.textures), into the file `to`; checked by its SHA-256."""
+
+        def get(c: _Connection) -> bytes:
+            c.sock.settimeout(CALL_S)
+            c.request("GET", f"/texture/{sha}", headers={"Authorization": f"Bearer {self.machine.token}"})
+            r = c.getresponse()
+            data = r.read(size + 1)
+            if r.status == 200 and len(data) == size and r.isclosed():
+                return data
+            self.close()  # the rest of the answer, if any, is not read
+            if r.status == 401:
+                raise NotPaired("this app is no longer paired with it")
+            raise RuntimeError(f"the texture could not be fetched (error {r.status})")
+
+        data = self._with(get)
+        if hashlib.sha256(data).hexdigest() != sha:
+            raise RuntimeError("the texture came damaged: try again")
+        to.write_bytes(data)
 
     def send(self, path: Path, sha: str, size: int, sent: Callable[[int], None]) -> None:
         """A file's content; sent(bytes) as it goes."""

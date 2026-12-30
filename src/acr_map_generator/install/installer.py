@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .. import logo_style, weather
-from . import folders, jobs, needs, play, stage_spec, status
+from . import folders, game_textures, jobs, needs, play, stage_spec, status
 
 Log = Callable[[str], None]
 
@@ -134,6 +134,10 @@ class Installer:
 
     def read_cars(self) -> list[dict]:
         return play.read_cars()
+
+    def game_textures(self, wanted: list[str]) -> game_textures.Found:
+        """The game's ground textures for the 3D view, read from it when they are not kept."""
+        return game_textures.read(wanted)
 
     def play_job(self, project: Project, label: str, choice: dict, log: Log) -> jobs.InstallJob:
         return play.play_job(project.stage_id(label), project.acr_id(label), choice, log)

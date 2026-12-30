@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { rallyShape } from "./rally_shapes3d.js";
+import { FLAT, SORTED, classNumber, groundMaterial, loadGroundTextures, wantedTextures } from "./ground_textures3d.js";
 
 const SKY = 0xbfd4e6;
 const EYE = 1.4; // m above the road when driving
@@ -40,6 +41,10 @@ const v3 = {
   loading: 0,
   tv: null, // Cameras: {camera, car, ahead} (the IR's x, y, z): the view through a replay camera's lens
   orbit: null, // the view it was taken from
+  grounds: [], // the stages' ground with a Ground look: {ng, cover, looks: [a mesh's {aerial, native, own}, ...],
+  // codes: its meshes' surface codes, material}
+  maps: null, // the game's textures for them (loadGroundTextures), and `urls` they were made from
+  mapsFor: 0, // the loading (v3.loading) they were asked for; 0 to ask again, when some did not come
 };
 
 function el(tag, props = {}, ...kids) {
@@ -99,6 +104,9 @@ function status(key, opts) {
   document.getElementById("v3-status").textContent = key ? t(key, opts) : "";
 }
 
+// it marks where the corridor's terrain is drawn: the coarse distant terrain stays out of there
+const STENCIL = { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp };
+
 // --- loading stages: one (orbit or drive) or several together (the location) ---
 // drive: one stage's [[variants]] one (by name), its road on the full stage's level (6 · Build, #530)
 // now: one stage's rally items as they are now, which setRally brings: the last build's are not shown meanwhile
@@ -115,6 +123,7 @@ async function show(keys, drive = null, now = false) {
   v3.now = now;
   if (v3.key === id && v3.root) {
     applyRally();
+    applyGround(); // the textures that were missing may be there since
     return showPlayer(); // another step may show it now
   }
   v3.key = id;
@@ -200,6 +209,8 @@ async function show(keys, drive = null, now = false) {
     const ng = sc.native_ground;
     const cover = ng && ng.cover ? await loadCover(ng.cover) : null;
     if (run !== v3.loading) return;
+    const ground = { ng, cover, looks: [], codes: new Set() };
+    if (ng) v3.grounds.push(ground);
     status("map.v3.loadingTerrain", what);
     try {
       const gl = await loader.loadAsync(sc.collision);
@@ -211,13 +222,13 @@ async function show(keys, drive = null, now = false) {
         g.computeVertexNormals();
         markCovered(g, groups[i].position, covered);
         if (tex) drapeUV(g, sc.ground.bounds_xz);
-        // the stencil marks where the corridor's terrain is drawn: the coarse distant terrain stays out of there
-        const stencil = { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp };
-        const aerial = new THREE.MeshLambertMaterial({ map: tex, color: tex ? 0xffffff : 0x8a9a70, ...stencil });
+        const aerial = new THREE.MeshLambertMaterial({ map: tex, color: tex ? 0xffffff : 0x8a9a70, ...STENCIL });
         o.material = aerial;
         if (ng) {
           groundColours(g, code, ng, cover, sc.level_gates || sc.gates); // a variant's: on the level's gates (#530)
-          o.userData.looks = { aerial, native: new THREE.MeshLambertMaterial({ vertexColors: true, ...stencil }), own: ng.enabled };
+          o.userData.looks = { aerial, native: new THREE.MeshLambertMaterial({ vertexColors: true, ...STENCIL }), own: ng.enabled };
+          ground.looks.push(o.userData.looks);
+          ground.codes.add(code);
         }
         o.renderOrder = 0;
         inPieces(o);
@@ -260,6 +271,8 @@ async function show(keys, drive = null, now = false) {
     } catch (_) {}
   }
   status(scs.length > 1 ? "map.v3.stages" : null, { count: scs.length });
+  v3.groundsReady = run;
+  applyGround();
 }
 
 function clear() {
@@ -274,6 +287,10 @@ function clear() {
       }
     });
   }
+  for (const g of v3.grounds) for (const m of [g.material, ...g.looks.map((l) => l.native)]) m?.dispose();
+  v3.grounds = [];
+  dropMaps();
+  groundNote(null);
   v3.root = null;
   v3.rally = null;
   v3.ir = null; // its timing (runOn)
@@ -491,13 +508,16 @@ function nearestGate(gates) {
 // (NativeGround.cs): a code with a colour of its own (the road, the verge, the linings), else on the terrain by its slope
 // (rock, then dirt), else by the land cover map, else grass. Beside a road whose look has a worn edge (ng.worn), the
 // verge, the edge strip and the unlined ditches (ng.open) are the terrain there too, as the builder draws them. The
-// builder sorts whole triangles; the colours here run between the vertices.
+// builder sorts whole triangles; the colours here run between the vertices. groundClass is the same for the material with
+// the game's textures (ground_textures3d.js), which sorts each point.
 function groundColours(g, code, ng, cover, gates) {
   const c = (hex) => new THREE.Color(hex);
   const cls = { grass: c(ng.classes.grass), dirt: c(ng.classes.dirt), rock: c(ng.classes.rock) };
   const p = g.attributes.position,
     n = g.attributes.normal;
   const out = new Float32Array(p.count * 3);
+  const kinds = new Float32Array(p.count).fill(SORTED);
+  const kind = code !== ng.terrain ? classNumber(ng, code) : SORTED;
   const own = code !== ng.terrain ? c(ng.codes[code] || ng.classes.grass) : null;
   const opens = own && ng.worn.length && ng.open.includes(code); // drawn as the ground where the edge is worn
   const gateAt = opens ? nearestGate(gates) : null;
@@ -505,6 +525,7 @@ function groundColours(g, code, ng, cover, gates) {
   const tmp = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
     let col = opens && worn(gateAt(p.getX(i), p.getZ(i))) ? null : own;
+    if (col) kinds[i] = kind;
     if (!col) {
       const deg = (Math.acos(Math.min(1, Math.abs(n.getY(i)))) * 180) / Math.PI;
       if (deg >= ng.rock_slope_deg) col = cls.rock;
@@ -525,9 +546,11 @@ function groundColours(g, code, ng, cover, gates) {
     out[3 * i + 2] = col.b;
   }
   g.setAttribute("color", new THREE.BufferAttribute(out, 3));
+  g.setAttribute("groundClass", new THREE.BufferAttribute(kinds, 1));
 }
 
-// the ground: the game's Ground look as plain colours, or the aerial imagery. Each stage starts as its own setting
+// the ground: the game's Ground look, in its textures once they are there and in plain colours until then, or the aerial
+// imagery. Each stage starts as its own setting
 // (2 · Terrain); a button shows every stage the other way, until the view loads again
 function applyGround() {
   wake();
@@ -537,6 +560,72 @@ function applyGround() {
     const l = o.userData.looks;
     if (l) o.material = (v3.groundChoice ?? l.own) ? l.native : l.aerial;
   });
+  document.getElementById("v3-ground-note").hidden = !native || !groundSaid;
+  if (native && v3.root && v3.groundsReady === v3.loading) gameTextures();
+}
+
+// the game's textures for the stages shown: those kept at once, then read from the game, or from the PC that has it, what is
+// not there or has changed. Asked for once for each loading, and again (applyGround) as long as some are missing
+async function gameTextures() {
+  const run = v3.loading,
+    api = window.pywebview.api;
+  if (v3.mapsFor === run || !api.ground_textures) return;
+  v3.mapsFor = run;
+  const wanted = [...new Set(v3.grounds.flatMap((g) => wantedTextures(g.ng, g.codes)))];
+  if (!wanted.length) return;
+  const get = async (read) => {
+    const r = await api.ground_textures(wanted, read).catch((e) => ({ error: String(e) }));
+    return r.error ? { urls: {}, why: "failed", detail: r.error } : r;
+  };
+  const lacking = () => wanted.filter((p) => !v3.maps?.layers.has(p));
+  await drawTextures((await get(false)).urls, run);
+  if (run !== v3.loading) return;
+  if (lacking().length) groundNote("map.v3.ground.reading");
+  const r = await get(true);
+  if (run === v3.loading) await drawTextures(r.urls, run);
+  if (run !== v3.loading) return;
+  const left = lacking();
+  if (!left.length) return groundNote(null);
+  const undrawn = left.some((p) => p in r.urls);
+  groundNote(`map.v3.ground.why.${undrawn ? "undrawable" : r.why || "failed"}`, { name: r.name, error: r.detail || left[0] });
+  v3.mapsFor = 0;
+}
+
+async function drawTextures(urls, run) {
+  if (run !== v3.loading || !Object.keys(urls).length || JSON.stringify(v3.maps?.urls) === JSON.stringify(urls)) return;
+  let maps = null;
+  try {
+    maps = await loadGroundTextures(urls, v3.renderer);
+  } catch (e) {
+    console.warn(e);
+  }
+  if (!maps) return;
+  if (run !== v3.loading) return maps.texture.dispose();
+  dropMaps();
+  v3.maps = { ...maps, urls };
+  for (const g of v3.grounds) {
+    const material = groundMaterial(g.ng, maps, g.cover, STENCIL);
+    for (const l of g.looks) {
+      l.native.dispose();
+      l.native = material;
+    }
+    g.material = material;
+  }
+  applyGround();
+}
+function dropMaps() {
+  v3.maps?.texture.dispose();
+  v3.maps = null;
+}
+
+// the line under the ground's buttons: a key (map.json) and what goes in it, kept to draw it again in another language
+let groundSaid = null;
+function groundNote(key, opts) {
+  wake();
+  groundSaid = key ? [key, opts] : null;
+  const e = document.getElementById("v3-ground-note");
+  e.textContent = key ? t(key, opts) : "";
+  e.hidden = !key || !(v3.groundChoice ?? v3.groundOwn);
 }
 
 // planar UVs: the aerial texture is north up over bounds (x0, z0, x1, z1)
@@ -2332,6 +2421,7 @@ onLanguage(() => {
   labelVoices();
   if (!v3.renderer) return;
   if (statusShown) status(...statusShown);
+  if (groundSaid) groundNote(...groundSaid);
   playIcon();
   voiceShow();
   showMinimap();

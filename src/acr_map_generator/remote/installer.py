@@ -12,7 +12,7 @@ from pathlib import Path
 from ..core import paths
 from ..core import stage as stage_mod
 from ..export import menu_images
-from ..install import play, stage_spec, status
+from ..install import game_textures, play, stage_spec, status
 from ..install.installer import Project, to_install
 from ..job import Cancelled, Job, check_cancelled
 from . import files
@@ -21,6 +21,7 @@ from .client import CALL_S, LONG_S, Link, Machine, NoAnswer, NotPaired, differs
 POLL_S = 1.0
 SILENT_S = 10.0  # the game not asked about after no answer
 AGAIN_S = 3.0  # between two tries while the PC does not answer
+TEXTURES_S = 600.0  # the PC with the game may have to build the tool that reads them first
 IR_CHANGED = "the Stage IR was built again"
 
 
@@ -245,6 +246,43 @@ class RemoteInstaller:
     def read_cars(self) -> list[dict]:
         self._cars = self._link.call("cars", timeout=LONG_S)["cars"]
         return self._cars
+
+    # --- the 3D view ---
+
+    def game_textures(self, wanted: list[str]) -> game_textures.Found:
+        """The ground textures of the game there, copied here when they are not kept or are of another build of it."""
+        why = detail = ""
+        link = Link(self.machine)  # of its own: a job's Cancel and progress go on during a reading there
+        try:
+            if differs(link.hello()):
+                why = "version"
+            else:
+                there = link.call("textures", timeout=TEXTURES_S, wanted=wanted)
+                why, detail = str(there["why"]), str(there["detail"])
+                self._copy_textures(link, there["textures"], wanted)
+        except NotPaired:
+            why = "unpaired"
+        except NoAnswer:
+            why = "noAnswer"
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError) as e:
+            why, detail = "failed", str(e)
+        finally:
+            link.close()
+        return game_textures.Found(game_textures.kept(wanted), why, detail)
+
+    def _copy_textures(self, link: Link, there: dict, wanted: list[str]) -> None:
+        with game_textures.reading, game_textures.incoming() as tmp:
+            have, new = game_textures.entries(wanted), {}
+            for path in wanted:
+                if path not in there or there[path] == have.get(path):
+                    continue
+                if not game_textures.is_entry(there[path]):
+                    raise ValueError("not a texture")
+                sha, size, game = there[path]
+                new[path] = Path(tmp) / f"{len(new)}.dds", game
+                link.fetch(sha, size, new[path][0])
+            if new:
+                game_textures.keep(new)
 
     def play_job(self, project: Project, label: str, choice: dict, log) -> RemoteJob:
         return self._job("play", "play", log, project=project.id, stages=[project.stage_id(label)], choice=choice)

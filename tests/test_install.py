@@ -1427,6 +1427,7 @@ def finished(tmp_path, monkeypatch):
         "acr-ref/acr-ref.exe",
         "acr-additive/acr-additive.exe",
         "acr-play/acr-play.exe",
+        "acr-textures/acr-textures.exe",
         "codriver-voice/codriver-voice.exe",
         "bin/retoc.exe",
         "bin/acr-mappings.exe",
@@ -1462,7 +1463,7 @@ def test_the_finished_tools_are_put_into_the_work_folder(tmp_path, finished):
     install.prebuilt.place(work, lines.append)
     for f in (f for f in finished.rglob("*") if f.is_file()):
         rel = f.relative_to(finished)
-        if rel.parts[0] == "codriver-voice":
+        if rel.parts[0] in ("codriver-voice", "acr-textures"):  # run from the package
             assert not (bin_dir / rel).exists()
         else:
             assert (bin_dir / rel).read_bytes() == f.read_bytes()

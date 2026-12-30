@@ -5,8 +5,11 @@ The view colours the terrain as the builder sorts it, triangle by triangle: by i
 the road), else by its slope (dirt, rock), else by the land cover map (with land_cover), else grass. Each class's
 colour is the one the game draws its texture in: the texture's mean colour, mixed with grey by its saturation and
 multiplied by its tint ([ground_look.*] in the builder's config/native-ground.toml). A texture without an entry there
-takes a colour picked by eye (FALLBACK). Plain colours, no game texture: where each class goes, not how it looks up
-close. The builder's patches of a class's textures and its smooth borders are not drawn.
+takes a colour picked by eye (FALLBACK).
+
+`textures` says what the view draws in place of those colours once it has the game's textures
+(install/game_textures.py): each class's own, with the repeat, saturation and tint the builder gives them. The
+builder's smooth borders are not drawn.
 
 Beside a road whose look has a worn edge ([textured.<style>] road_edge in the builder's config/visuals.toml: its
 asphalt looks), the builder draws the verge, the edge strip and the unlined ditches (road_edge_open_codes) as the ground
@@ -25,7 +28,7 @@ from pathlib import Path
 import numpy as np
 
 from ..core.surfaces import OTHER_MESH_MATERIALS, SURFACES
-from ..native_terrain_texturing import CHOICES, land_cover_textures, nearest_style
+from ..native_terrain_texturing import CHOICES, LINING_TEXTURES, land_cover_textures, nearest_style
 
 # the colours of textures without a [ground_look.*] mean in the builder's config (sRGB, by eye from the game)
 FALLBACK = {
@@ -91,12 +94,17 @@ def worn_edges(ir: dict, main_style: str | None, visuals: Path | None = None) ->
 
 
 @cache
-def _looks(path: Path) -> dict[str, dict]:
-    """The builder's [ground_look.<texture>] entries, {} when its config cannot be read."""
+def _config(path: Path) -> dict:
+    """The builder's config/native-ground.toml, {} when it cannot be read."""
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8")).get("ground_look", {})
+        return tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+
+
+def _looks(path: Path) -> dict[str, dict]:
+    """The builder's [ground_look.<texture>] entries."""
+    return _config(path).get("ground_look", {})
 
 
 def _srgb(lin: np.ndarray) -> str:
@@ -124,36 +132,98 @@ def _mixed(textures: tuple[str, ...], looks: dict[str, dict]) -> str:
     return "#" + "".join(f"{round(float(v)):02x}" for v in rgb.mean(axis=0))
 
 
-def code_colours(classes: dict[str, str]) -> dict[str, str]:
-    """The colour of every collision code but the terrain's: the road by its kind, the verge and the linings as the
-    builder draws them (the verge class for DB0+, the strip and the gravel ditches; dirt for the earth and dirt
-    ditches; rock for bare rock)."""
+def code_looks() -> dict[str, str]:
+    """How every collision code but the terrain's is drawn, a class or a colour: the road by its kind, the verge and
+    the linings as the builder draws them (the verge class for DB0+, the strip and the gravel ditches; dirt for the
+    earth and dirt ditches; rock for bare rock)."""
     out = {}
     for s in SURFACES.values():
         out[s.code] = (
-            classes["grass"] if s.name.startswith("Grass") else {"Tarmac": TARMAC, "Snow": SNOW}.get(s.category, GRAVEL)
+            "grass" if s.name.startswith("Grass") else {"Tarmac": TARMAC, "Snow": SNOW}.get(s.category, GRAVEL)
         )
     for m, (code, _) in OTHER_MESH_MATERIALS.items():
         if m == "terrain":
             continue
         if m in ("verge", "verge_edge", "ditch_gravel"):
-            out[code] = classes["verge"]
+            out[code] = "verge"
         elif m.startswith("ditch_concrete"):
             out[code] = CONCRETE
         elif m.startswith(("ditch_dirt", "ditch_earth")):
-            out[code] = classes["dirt"]
+            out[code] = "dirt"
         elif m == "ground_rock":
-            out[code] = classes["rock"]
+            out[code] = "rock"
         elif m == "road_line":
             out[code] = PAINT
     return out
 
 
+@cache
+def _linings(path: Path) -> dict[str, tuple[str, float]]:
+    """{surface code: the texture and metres per repeat} the builder draws it in whatever the Ground look, from [textured]
+    ground_look_<code> and ground_<lining>_* in its config/visuals.toml (read as _edge_styles)."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return {}
+    table, keys = None, {}
+    for line in lines:
+        if m := re.match(r"\s*\[([^\]]+)\]", line):
+            table = m.group(1).strip()
+        elif table == "textured" and (m := re.match(r'\s*(ground_\w+)\s*=\s*(?:"([^"]*)"|([\d.]+))', line)):
+            keys[m.group(1)] = m.group(2) if m.group(2) is not None else float(m.group(3))
+    named = {k.removeprefix("ground_look_"): v for k, v in keys.items() if k.startswith("ground_look_")}
+    return {
+        code: (keys[f"ground_{v}_texture"], keys[f"ground_{v}_tile_m"])
+        for code, v in named.items()
+        if f"ground_{v}_texture" in keys and f"ground_{v}_tile_m" in keys
+    }
+
+
+def _drawn(textures: tuple[str, ...], tile_m: float, cfg: dict, looks: dict[str, dict], mixed: bool) -> list[dict]:
+    """A class's textures as the builder draws them: {texture, tile_m (one repeat), saturation, tint}. mixed: with the
+    game's own look of each (the builder's ground_blend), else plain, by the class's repeat."""
+    out = []
+    for t in textures:
+        look = looks.get(t.rsplit("/", 1)[-1], {}) if mixed else {}
+        out.append(
+            {
+                "texture": t,
+                "tile_m": float(look.get("tile_m", tile_m)) * cfg["tile_scale"],
+                "saturation": float(look.get("saturation", 1.0)),
+                "tint": [float(v) for v in look.get("tint", (1, 1, 1))],
+            }
+        )
+    return out
+
+
+def class_textures(cfg: dict, config: Path) -> dict:
+    """The textures of each class (`classes`), and of the land cover map's by the colour its picture has for them
+    (`cover`); `linings`: of each surface code drawn in one of its own (_linings), but the painted lines. The builder never mixes the verge, which has a surface code of its own, nor the rock, the steepest."""
+    own = _config(config).get("native_ground", {})
+    looks = _looks(config)
+    blended = {c for c in CHOICES if cfg["mixed"] and c not in ("verge", "rock")}
+    cover = land_cover_textures(nearest_style(cfg)).values()
+    return {
+        "classes": {
+            c: _drawn(by[cfg[c]][0], own.get(f"tile_{c}_m", 4), cfg, looks, c in blended) for c, by in CHOICES.items()
+        },
+        "linings": {
+            code: [{"texture": t, "tile_m": tile, "saturation": 1.0, "tint": [1.0, 1.0, 1.0]}]
+            for code, (t, tile) in _linings(config.with_name("visuals.toml")).items()
+            if t in LINING_TEXTURES
+        },
+        "cover": {_mixed(tex, looks): _drawn(tex, tile, cfg, looks, cfg["mixed"]) for tex, tile in cover},
+    }
+
+
 def look(cfg: dict, config: Path | None = None) -> dict:
     """The colours and rules of a [native_ground] (every key, as native_terrain_texturing.read gives): `classes`
     {grass, dirt, rock, verge: colour}, `cover` {land cover class: colour}, the slopes, `codes` {surface code: colour},
-    `terrain` (the terrain's code)."""
-    looks = _looks(config or _builder_config())
+    `terrain` (the terrain's code); `textures` (class_textures), `code_classes` {surface code: class} for those drawn as
+    one (a code of `textures`' linings: as that), `patch_m`, `seed` and `mixed`, for the view with the game's textures."""
+    config = config or _builder_config()
+    looks = _looks(config)
+    codes = code_looks()
     classes = {c: _mixed(CHOICES[c][cfg[c]][0], looks) for c in CHOICES}
     cover = {k: _mixed(tex, looks) for k, (tex, _) in land_cover_textures(nearest_style(cfg)).items()}
     return {
@@ -161,8 +231,13 @@ def look(cfg: dict, config: Path | None = None) -> dict:
         "cover": cover,
         "dirt_slope_deg": cfg["dirt_slope_deg"],
         "rock_slope_deg": cfg["rock_slope_deg"],
-        "codes": code_colours(classes),
+        "codes": {code: classes.get(look, look) for code, look in codes.items()},
+        "code_classes": {code: look for code, look in codes.items() if look in classes},
         "terrain": OTHER_MESH_MATERIALS["terrain"][0],
+        "textures": class_textures(cfg, config),
+        "patch_m": cfg["patch_m"],
+        "seed": cfg["seed"],
+        "mixed": cfg["mixed"],
     }
 
 

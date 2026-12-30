@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   done once, and the status bar always shows whether that PC is connected. 8 · Install says on which PC it installs, and
   takes another colour when it is not this one. The app's window is not needed on the PC with
   the game: remote mode reads the game's mappings and extracts its base files by itself, again after a game update. How: docs/remote-mode.md.
+- **3D view: the ground in the game's own textures** (#704): with a Ground look, the "game" ground shows the grass, banks, rock, verge
+  and land cover in the textures the game draws them in, no longer in plain colours. They are read from your installed game
+  the first time, or from the PC that has it (remote mode), and kept on this PC. Until 8 · Install has got the builder ready,
+  or without the game, the plain colours stay, and a line in the legend says why.
 
 ### Fixed
 

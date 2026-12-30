@@ -814,6 +814,8 @@ body.replay-tv :is(#v3-legend, #v3-mode-orbit, #v3-mode-drive) { display: none; 
 /* the ground: its own group above the layers' boxes, two buttons (the aerial imagery or the game's Ground look) */
 #v3-ground { font-size: 12px; display: flex; align-items: center; gap: 8px; padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }
 #v3-ground[hidden] { display: none; }
+#v3-ground-note { font-size: 11px; max-width: 220px; opacity: .8; }
+#v3-ground-note[hidden] { display: none; }
 #v3-ground .v3-seg { display: flex; margin-left: auto; border: 1px solid var(--line); overflow: hidden; }
 #v3-ground .v3-seg button { font-size: 12px; padding: 2px 8px; border: 0; background: transparent; color: var(--text); cursor: pointer; }
 #v3-ground .v3-seg button + button { border-left: 1px solid var(--line); }
