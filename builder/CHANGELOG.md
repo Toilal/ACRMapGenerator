@@ -11,6 +11,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A spec's `Location.PlateName` (fork extension): the name drawn on the location's logo and rally plates, when the menu's
   `Location.Name` has something more in it. Without it both are `Name`, as before.
+- `tools/acr-textures` (fork extension): textures of the installed game as `.dds` files, in their own compression with every
+  mip, for ACR Map Generator's 3D view. It only reads the game.
 
 ### Fixed
 
