@@ -199,3 +199,14 @@ def test_a_key_of_another_kind_is_refused(tmp_path):
     with pytest.raises(signing.SigningError):
         signing.restore(f)
     assert not signing.has_key()
+
+
+def test_a_key_not_written_whole_does_not_stay(monkeypatch):
+    def full(fd):
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as m:
+        m.setattr(signing.os, "fsync", full)
+        with pytest.raises(OSError):
+            signing.ensure_key()
+    assert not signing.has_key() and signing.ensure_key() and signing.public_key()

@@ -91,13 +91,17 @@ def _pem(key: Ed25519PrivateKey, password: str = "") -> bytes:
 
 def _write_new(path: Path, data: bytes) -> None:
     """A key file written whole to the disk, for its owner only (Windows: the app data folder's own rights). Never over
-    one that is there: FileExistsError."""
+    one that is there: FileExistsError. One that could not be written whole (a full disk) does not stay."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
-    with os.fdopen(fd, "wb") as f:
-        f.write(data)
-        f.flush()
-        os.fsync(f.fileno())
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError:
+        path.unlink(missing_ok=True)
+        raise
 
 
 def _own() -> Ed25519PrivateKey:
