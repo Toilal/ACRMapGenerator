@@ -418,6 +418,7 @@ def project_items(stages: list[tuple[str, Path, str]], options: dict, work: Path
             looks=stage_spec.road_look(st),
             native=ntt.stage_value(st),
             marshals=stage_spec.marshals(st),
+            crowd=stage_spec.crowd(st),
             art=menu_pictures.for_stage(st),
         )
         items.append(Item(sid, ir, acr, args, write_credits(sid, acr, work), {"kind": "project", "stage": sid}))
@@ -425,7 +426,15 @@ def project_items(stages: list[tuple[str, Path, str]], options: dict, work: Path
 
 
 def spec_command_args(
-    ir: Path, acr: str, options: dict, *, looks, native: str | None, marshals: bool, art: tuple[Path | None, dict]
+    ir: Path,
+    acr: str,
+    options: dict,
+    *,
+    looks,
+    native: str | None,
+    marshals: bool,
+    art: tuple[Path | None, dict],
+    crowd: str | None = None,
 ) -> Callable[[Path], list[str]]:
     def args(out_dir: Path) -> list[str]:
         sky = stage_spec.stage_sky(ir, options.get("country"))
@@ -439,6 +448,7 @@ def spec_command_args(
             styles=stage_spec.road_styles(ir, looks),
             native=native,
             marshals=marshals,
+            crowd=crowd,
             art=art,
         )
 

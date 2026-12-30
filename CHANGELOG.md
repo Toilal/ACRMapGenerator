@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.14.0-beta] - 2026-12-30
+
 ### Added
 
 - **Export .acrmgpack files** (#243): **Export .acrmgpack…** in 8 · Install, or `acr-map-generator pack`, puts the built stages
@@ -25,6 +27,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the app never sees a password. The name shown can be changed there, and the account deleted. After the first
   login your author's key is registered as yours, so that the ACRMG Hub app can share the stages you export. A key that
   was stolen is reported there too: a new one is made, and your stages on the hub are signed again with it.
+- **Living spectators, with sound** (3 · Props, Rally items; #344), on at first: the game's own crowd stands where the
+  still figures stood. They move, follow the car with their eyes, cheer as it comes, react to a crash, and put up umbrellas in
+  the rain; some film with their phone, some have a camera, a flag or a smoke flare; and each group is heard. They are
+  dressed for the place's weather. Untick it for the still figures, if the game runs slower. Build and install a
+  stage again to get them; ticking or unticking later needs only the install (`[rally] living_crowd`).
 - **Ctrl+, opens Settings**, in every step.
 - **Support** in the top bar, beside Log: a small box with Ko-fi and GitHub Sponsors, as in About.
 - **Draw first, name it after** (#590): with no project open, **Draw a stage** in the panel on the left (or N) starts at once:
@@ -53,8 +60,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- **Build writes the builder's level into the Stage IR** (#243), for the stage packs to come. The Stage IR of every stage made
+- **Build writes the builder's level into the Stage IR** (#243), for the .acrmgpack files. The Stage IR of every stage made
   before is out of date once: the next Build writes it again, without downloading anything.
+- **6 · Build shows how far more of the long steps are** (#662): its bar fills for the point cloud, the scenery and the
+  canopy made from the point cloud, by their files, and for the Stage IR, by its parts (the log names the one it is at).
+  A stage built before has its scenery and its Stage IR out of date once.
+- **The Build of a long stage makes its terrain once** (#677). Over 3 million triangles it takes a coarser grid far from
+  the road; the finer one was made in full first, only to be counted. The stage comes out the same.
 - **The app's name in the top bar is one word**, ACRMapGenerator, as in the window's title.
 - **The map tells which trees the game leaves out**: empty rings, with the reason on the mouse over (too close to the road,
   against a building, too far away). They looked like any other, also those over the road, which never were in the game.

@@ -31,6 +31,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The IR's spectators as the game's living crowd (fork extension, `Crowd.cs`, ACRMapGenerator #344): spec `Crowd` (`autumn`,
+  `summer` or `winter`; `gen-ir-spec.ps1 -Crowd`) gives the instances with a `crowd` to the game's crowd system, in groups
+  with their voices, in place of still meshes. `stage-check` reads them back; `stage-selftest --crowd-cell`.
 - An object template's render mesh in a texture of its own (fork extension, `VisualObjects.OwnTexture.cs`): `acr_texture`, a
   DDS in the Stage IR folder, drawn with the mesh's own UVs (ACRMapGenerator's concrete blocks, #601).
 - A stage's own data layers (fork extension, `DataLayers.cs`): spec `OwnLayers` [{`Asset`, `Cells`} or {`Asset`, `Drive`}] makes stage-build
