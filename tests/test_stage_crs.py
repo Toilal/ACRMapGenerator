@@ -3,13 +3,17 @@
 import json
 import shutil
 import tomllib
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from pyproj import Transformer
 
 from acr_map_generator import pipeline
+from acr_map_generator.core import manifest
 from acr_map_generator.core import stage as stage_mod
+from acr_map_generator.core.area import Area
 from acr_map_generator.core.crs import stage_crs
 from acr_map_generator.process import route_import
 
@@ -110,3 +114,93 @@ def test_the_route_is_made_again_when_the_crs_changes(projects):
     assert route()["state"] == "ok"
     assert terrain() == "EPSG:32631"  # the steps that read the route run again after the terrain
     assert all("terrain" in pipeline.BY_NAME[s].deps for s in ("centreline", "surface"))
+
+
+KEPT = {
+    "corridor": ("terrain_fine", "tile_3_18.tif"),
+    "canopy": ("canopy", "tile_3_18.tif"),
+    "pointcloud": ("pointcloud", "old_int_3_18.tif"),
+    "imagery": ("imagery", "ign_bdortho/low_3_18.jpg"),
+    "landuse": ("landuse", "ign_bdtopo_rpg/sq_0_1.json"),
+    "scenery": ("scenery", "lc_esa_0.5_256_16_3_18.tif"),
+}
+
+
+@pytest.mark.parametrize("name", KEPT)
+def test_files_named_by_their_place_go_when_the_crs_changes(tmp_path, monkeypatch, name):
+    layer, file = KEPT[name]
+    area = Area("s", "s", 3.0, 44.8, 3.1, 44.9, "EPSG:2154", 1.0, root=tmp_path)
+    kept = area.kind_dir(layer) / file
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_bytes(b"Lambert-93")
+    manifest.record_derived(area, layer, kept, inputs=[], osm_derived=False)
+    step = pipeline.BY_NAME[name]
+
+    pipeline._drop_other_crs(SimpleNamespace(area=area), step)
+    assert kept.exists()
+    moved = SimpleNamespace(area=replace(area, crs="EPSG:32631"))
+    pipeline._drop_other_crs(moved, step)
+    assert not kept.exists()
+
+    kept.write_bytes(b"UTM")  # by a fetch stopped before its end
+    pipeline._drop_other_crs(moved, step)
+    assert kept.exists()
+    pipeline._drop_other_crs(SimpleNamespace(area=area), step)  # back to the first
+    assert not kept.exists()
+
+
+def test_a_build_drops_them_before_the_step_runs(projects, monkeypatch):
+    folder = stage_mod.PROJECTS_DIR / "la_fauge"
+    shutil.copytree(FIXTURES, folder)
+    area = stage_mod.load_stage("la_fauge_ss1").area
+    old = area.kind_dir("terrain_fine") / "tile_1_2.tif"
+    old.write_bytes(b"old")
+    manifest.record_derived(replace(area, crs="EPSG:32631"), "terrain_fine", old, inputs=[], osm_derived=False)
+    seen = []
+    step = replace(pipeline.BY_NAME["corridor"], run=lambda st: seen.append(old.exists()))
+    monkeypatch.setitem(pipeline.BY_NAME, "corridor", step)
+    pipeline.build("la_fauge_ss1", only=["corridor"])
+    assert seen == [False]
+
+
+def test_a_layer_whose_crs_is_not_known_is_left_as_it_is(tmp_path):
+    area = Area("s", "s", 3.0, 44.8, 3.1, 44.9, "EPSG:2154", 1.0, root=tmp_path)
+    f = area.kind_dir("canopy") / "tile_1_2.tif"
+    f.write_bytes(b"x")
+    manifest.drop_other_crs(area, "canopy", ("*.tif",))
+    assert f.exists()
+
+
+def test_a_step_that_failed_in_another_crs_runs_again_back_in_the_first(projects, monkeypatch):
+    folder = stage_mod.PROJECTS_DIR / "la_fauge"
+    shutil.copytree(FIXTURES, folder)
+    f = folder / "ss1" / "ss1.toml"
+    fail = False
+
+    def fetch(st):
+        if fail:
+            raise RuntimeError("the server does not answer")
+        index = st.area.kind_dir("terrain_fine") / "index.json"
+        (index.parent / "tile_1_2.tif").write_bytes(b"tile")
+        index.write_text("{}", encoding="utf-8")
+        manifest.record_derived(st.area, "terrain_fine", index, inputs=[], osm_derived=False)
+        return index
+
+    monkeypatch.setitem(pipeline.BY_NAME, "corridor", replace(pipeline.BY_NAME["corridor"], run=fetch, source=None))
+
+    def build():
+        return pipeline.build("la_fauge_ss1", only=["corridor"])[0]["status"]
+
+    def state():
+        st = stage_mod.load_stage("la_fauge_ss1")
+        recorded = manifest.load(st.area)["steps"]
+        step = pipeline.BY_NAME["corridor"]
+        return pipeline._state(st, step, recorded, {"corridor": recorded["corridor"]["fingerprint"]})[0]
+
+    assert (build(), state()) == ("built", "ok")
+    first = f.read_text(encoding="utf-8")
+    f.write_text(route_import.set_crs(first, "EPSG:32631"), encoding="utf-8")
+    fail = True
+    assert build() == "failed"
+    f.write_text(first, encoding="utf-8")
+    assert state() == "missing"

@@ -820,6 +820,23 @@ def _state(st: Stage, step: Step, recorded: dict, fps: dict) -> tuple[str, str]:
     return "ok", ""
 
 
+# the files a step keeps from one run to the next, named by their place on the working CRS's grid: step -> its layer
+# (and folder), their names
+KEPT_BY_PLACE = {
+    "canopy": ("canopy", ("*tile_*.tif",)),
+    "corridor": ("terrain_fine", ("*tile_*.tif",)),
+    "pointcloud": ("pointcloud", ("int_*.tif", "old_int_*.tif")),
+    "imagery": ("imagery", ("*/*.jpg",)),
+    "landuse": ("landuse", ("*/sq_*.json",)),
+    "scenery": ("scenery", ("lc_*.tif",)),
+}
+
+
+def _drop_other_crs(st: Stage, step: Step) -> None:
+    if step.name in KEPT_BY_PLACE:
+        manifest.drop_other_crs(st.area, *KEPT_BY_PLACE[step.name])
+
+
 def _resolve(stage: Stage | str) -> Stage:
     return stage if isinstance(stage, Stage) else load_stage(stage)
 
@@ -902,6 +919,7 @@ def build(
         emit({"step": name, "event": "start", "reason": "forced" if force and state == "ok" else reason})
         t0 = time.perf_counter()
         try:
+            _drop_other_crs(st, step)
             out = step.run(st)
         except Cancelled:  # the user's, not the step's failure
             raise
