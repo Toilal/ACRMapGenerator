@@ -99,10 +99,27 @@ def test_a_las_file_in_a_zip_is_read_near_the_road(tmp_path):
     cloud = SwitzerlandPointCloud()
     line = np.array([[2_612_100.0, 1_189_095.0], [2_612_100.0, 1_189_105.0]])
     p, cost = cloud.read_near(BASE + name, line, 20, tmp_path)
-    assert p.classification.tolist() == [2, 3] and p.z.tolist() == [900, 912] and p.last_return.all()
+    assert p.classification.tolist() == [2, 5] and p.z.tolist() == [900, 912] and p.last_return.all()
     assert cost["cached"] == 1 and not cost["bytes"]  # the file was there
     far, cost = cloud.read_near(BASE + "swisssurface3d_2023_2620-1189_2056_5728.las.zip", line, 20, tmp_path)
     assert not len(far.x) and not cost["chunks"]  # nothing downloaded: the road does not come near it
+
+
+def test_its_vegetation_is_found_as_trees(monkeypatch, tmp_path):
+    """swisstopo has all vegetation in class 3, which the scenery takes as low: given as 5 from both kinds of file."""
+    from acr_map_generator.core.copc import Points
+    from acr_map_generator.process import scenery
+    from acr_map_generator.sources.pointcloud import switzerland_swisstopo as ch
+
+    assert set(SwitzerlandPointCloud.info.classes) & set(scenery.TREE_CLASSES)
+    assert SwitzerlandPointCloud.info.density >= scenery.min_density(SwitzerlandPointCloud.info)
+    a = np.zeros(3)
+    raw = Points(a, a, a, a.astype(np.uint16), np.array([2, 3, 6], np.uint8), a == 0)
+    monkeypatch.setattr(ch._reader, "read_near", lambda *_: (raw, {"chunks": 1}))
+    line = np.array([[2_628_500.0, 1_261_500.0]])
+    url = BASE + "swisssurface3d_2026_2628-1261_2056_5728.copc.laz"
+    p, _ = SwitzerlandPointCloud().read_near(url, line, 20, tmp_path)
+    assert p.classification.tolist() == [2, 5, 6] and raw.classification.tolist() == [2, 3, 6]
 
 
 def test_a_zip_without_one_las_file_is_refused(tmp_path):

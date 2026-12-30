@@ -6,12 +6,14 @@ A tile's file is of one of two forms, by the year it was flown:
   points/m²): it has no index, so a tile the road comes near is downloaded whole into the project's shared cache
   (<project>/_cache/lidar/). It stays zipped there (unzipped it is over twice as large) and is read from the zip.
 
-Classes: 1 unclassified, 2 ground, 3 vegetation (no 3/4/5 split), 6 building, 9 water. The intensity's scale differs
+Classes: 1 unclassified, 2 ground, 3 vegetation, 6 building, 9 water. Its 3 is all the vegetation, trees too, where ASPRS
+has low (3), medium (4) and high (5): it is given as 5, as Estonia has it, or no tree would be found. The intensity's scale differs
 from tile to tile (3-13 near Bern, 25000-50000 in the COPC ones). Tiles, terms: sources/swisstopo.py.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from pathlib import Path
 
@@ -24,6 +26,11 @@ from ...core.registry import USER_AGENT, SourceInfo, register
 from ..swisstopo import ATTRIBUTION, CRS, ENVELOPE, LICENCE, POINTS, TILE, tiles
 
 _reader = Reader(gap=0.1, workers=6)  # 400 m of road: 9 s, one request at a time 26 s
+
+
+def _vegetation(p: Points) -> Points:
+    """The points with swisstopo's vegetation (3) as class 5."""
+    return dataclasses.replace(p, classification=np.where(p.classification == 3, 5, p.classification).astype(np.uint8))
 
 
 class SwitzerlandPointCloud:
@@ -39,7 +46,7 @@ class SwitzerlandPointCloud:
         envelope=ENVELOPE,
         crs=CRS,
         density=12.0,  # along the roads of a tile near Bern (2023); the others looked at have more
-        classes=(2, 3, 6),
+        classes=(2, 5, 6),  # as read_near gives them: 5 all the vegetation
     )
 
     def covers(self, area: Area) -> bool:
@@ -59,13 +66,14 @@ class SwitzerlandPointCloud:
         if not self._near(tile_url, pts, band):
             return Points.concat([]), {**cost, "chunks": 0}
         if tile_url.endswith(".copc.laz"):
-            return _reader.read_near(tile_url, pts, band, cache)
+            p, cost = _reader.read_near(tile_url, pts, band, cache)
+            return _vegetation(p), cost
         f, got = self._file(tile_url, cache)
         if got:
             cost["requests"], cost["bytes"] = 1, f.stat().st_size
         else:
             cost["cached"] = 1
-        return laz.near_kept(f, pts, band, cache / "near"), cost
+        return _vegetation(laz.near_kept(f, pts, band, cache / "near")), cost
 
     def download(self, tile_url: str, pts: np.ndarray, band: float, cache: Path) -> bool:
         """The tile's file into the cache when the road comes within `band` m of its square, without reading it; whether

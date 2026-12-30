@@ -142,7 +142,8 @@ newest year is used. All of it is in LV95 (EPSG:2056), heights in LN02.
 
 - **Terrain**: swissALTI3D, 0.5 m, read only where it is needed.
 - **Canopy height**: the surface model (swissSURFACE3D Raster, 0.5 m) minus the terrain.
-- **Point cloud**: swissSURFACE3D, with ground (2), vegetation (3, not split by height) and buildings (6). The tiles seen from
+- **Point cloud**: swissSURFACE3D, with ground (2), vegetation (3) and buildings (6). Its 3 is all the
+  vegetation, not only the low: the app reads it as 5. The tiles seen from
   2025 on are COPC files: only what lies near the road is read. The older ones are zipped LAS files without an index, so a tile
   the road comes near is downloaded whole: 138 to 203 MB in the Jura and near Bern, 437 to 626 MB at Champex in the Valais (2026-12-31).
   They are kept, zipped, in the project's `_cache/lidar/`, so each is downloaded once.
