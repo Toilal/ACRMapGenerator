@@ -86,26 +86,35 @@ MARGIN = 5.0  # m beyond max_distance_m that is read too, so the objects at the 
 
 SAME_LEVEL = 1.5  # files whose road is brighter than another's by less than this are on one scale
 LEVEL_M = 2.0  # m from a line: the ground taken as road for that
-LEVEL_POINTS = 100  # the fewest of those points; with fewer, all the file's
+LEVEL_POINTS = 100  # the fewest of those points; with fewer, the ground beside the road is compared
+SAME_GROUND = 3.0  # as SAME_LEVEL, for that ground: it differs more along a road than the road does
 
 
 def level_files(ints: list[np.ndarray], dists: list[np.ndarray]) -> list[np.ndarray]:
     """The files' intensities on one scale, where a provider's differ from file to file (SourceInfo.file_scales): the
     road is one surface across a file's edge, so a file whose road is more than SAME_LEVEL times brighter or darker than
-    that of the file with the most points is multiplied to match it. dists: the points' distance to the nearest line."""
+    that of the file with the most points is multiplied to match it. A file the road only passes beside has no road to
+    compare: its ground is compared with the other's as far from the line, so that grass is never taken for a road on
+    another scale. dists: the points' distance to the nearest line."""
     if len(ints) < 2:
         return ints
 
-    def level(v: np.ndarray, d: np.ndarray) -> float:
-        on = d <= LEVEL_M
-        return float(np.median(v[on] if on.sum() >= LEVEL_POINTS else v))
-
-    levels = [level(v, d) for v, d in zip(ints, dists)]
-    base = levels[int(np.argmax([len(v) for v in ints]))]
+    most = int(np.argmax([len(v) for v in ints]))
+    v0, d0 = ints[most], dists[most]
     out = []
-    for v, lv in zip(ints, levels):
-        differs = base > 0 and lv > 0 and not 1 / SAME_LEVEL <= lv / base <= SAME_LEVEL
-        out.append((v * (base / lv)).astype(np.float32) if differs else v)
+    for i, (v, d) in enumerate(zip(ints, dists)):
+        if i == most or not len(v):
+            out.append(v)
+            continue
+        on, on0, same = d <= LEVEL_M, d0 <= LEVEL_M, SAME_LEVEL
+        if min(on.sum(), on0.sum()) < LEVEL_POINTS:
+            lo, hi = np.percentile(d, (5, 95))
+            on, on0, same = (d >= lo) & (d <= hi), (d0 >= lo) & (d0 <= hi), SAME_GROUND
+            if on0.sum() < LEVEL_POINTS:
+                on0 = np.ones(len(d0), bool)
+        level, base = float(np.median(v[on])), float(np.median(v0[on0]))
+        differs = base > 0 and level > 0 and not 1 / same <= level / base <= same
+        out.append((v * (base / level)).astype(np.float32) if differs else v)
     return out
 
 

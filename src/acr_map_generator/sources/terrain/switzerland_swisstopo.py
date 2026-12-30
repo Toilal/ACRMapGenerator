@@ -50,27 +50,30 @@ class SwitzerlandTerrain:
         urls = rasters(TERRAIN, bbox, res, crs)
         if not quiet:
             print(f"swissALTI3D at {res} m in {crs}: {len(urls)} tiles")
-        a = None
-        if urls:
-            try:
-                warp.write_grid(urls, bbox, res, crs, out, workers=WORKERS)
-            except RuntimeError as e:
-                if not str(e).startswith("no data"):  # tiles of the border, with nothing here
-                    raise
-            else:
-                with rasterio.open(out) as src:
-                    a = src.read(1)
-                if not (a == warp.NODATA).any():
-                    return out
-        with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
-            fill = self.beyond.fetch_bbox(bbox, res, Path(tmp) / "fill.tif", crs)
-            with rasterio.open(fill) as src:
-                b = src.read(1)
-        empty = np.ones(b.shape, bool) if a is None else a == warp.NODATA
-        print(f"  {empty.mean():.0%} of {out.name} is beyond swisstopo's data: the worldwide 30 m terrain there")
-        warp._write(out, b if a is None else np.where(empty, b, a), bbox, res, crs)
-        with rasterio.open(out, "r+") as dst:
-            dst.update_tags(**{warp.BEYOND: self.beyond.info.id})
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=out.parent) as tmp:  # `out` is written whole or not at all
+            part, a = Path(tmp) / out.name, None
+            if urls:
+                try:
+                    warp.write_grid(urls, bbox, res, crs, part, workers=WORKERS)
+                except RuntimeError as e:
+                    if not str(e).startswith("no data"):  # tiles of the border, with nothing here
+                        raise
+                else:
+                    with rasterio.open(part) as src:
+                        a = src.read(1)
+            if a is None or (a == warp.NODATA).any():
+                fill = self.beyond.fetch_bbox(bbox, res, Path(tmp) / "fill.tif", crs)
+                with rasterio.open(fill) as src:
+                    b = src.read(1)
+                empty = np.ones(b.shape, bool) if a is None else a == warp.NODATA
+                print(
+                    f"  {empty.mean():.0%} of {out.name} is beyond swisstopo's data: the worldwide 30 m terrain there"
+                )
+                warp._write(part, b if a is None else np.where(empty, b, a), bbox, res, crs)
+                with rasterio.open(part, "r+") as dst:
+                    dst.update_tags(**{warp.BEYOND: self.beyond.info.id})
+            part.replace(out)
         return out
 
 

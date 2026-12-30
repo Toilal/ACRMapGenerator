@@ -280,6 +280,46 @@ def test_files_of_two_intensity_scales_are_brought_to_one():
     assert same[0] is north and np.array_equal(same[1], north * 1.2)  # one scale, a road a little brighter: as it is
 
 
+def test_a_file_the_road_only_passes_beside_keeps_its_scale():
+    """A tile edge 3 m from the line: beyond it only grass, which was darkened to the road's intensity (10 m wide)."""
+    from acr_map_generator.process.pointcloud import level_files
+    from acr_map_generator.process.surface import road_mask
+
+    rng = np.random.default_rng(1)
+    x = (np.arange(160) - 79.5) * 0.5
+    d = np.broadcast_to(np.abs(x), (600, 160))
+    scene = 12 * np.where(d <= 3.0, 1.0, 2.0) * rng.normal(1, 0.03, d.shape)
+    other = np.broadcast_to(x > 3.0, d.shape)
+    for scale in (1, 4000):  # one survey; another one, on its own scale
+        a, b = level_files([scene[~other], scene[other] * scale], [d[~other], d[other]])
+        grid = np.empty(d.shape)
+        grid[~other], grid[other] = a, b
+        width = road_mask(grid, d, np.full(d.shape, np.inf), 0.5).sum(1)[5:-5] * 0.5
+        assert np.abs(width - 6).max() <= 1.0
+
+
+def test_a_failed_fill_leaves_no_file(monkeypatch, tmp_path):
+    """Half a grid left there would be taken as whole by the next build."""
+    from acr_map_generator.sources.terrain import switzerland_swisstopo as terrain
+
+    class Down:
+        def fetch_bbox(self, *a, **k):
+            raise ConnectionError("no network")
+
+    def write(urls, bbox, res, crs, out, **kw):
+        a = np.full((10, 10), 500.0, np.float32)
+        a[:, 5:] = terrain.warp.NODATA
+        terrain.warp._write(out, a, bbox, res, crs)
+
+    monkeypatch.setattr(terrain.SwitzerlandTerrain, "beyond", Down())
+    monkeypatch.setattr(terrain, "rasters", lambda *a: ["x"])
+    monkeypatch.setattr(terrain.warp, "write_grid", write)
+    out = tmp_path / "tile.tif"
+    with pytest.raises(ConnectionError):
+        terrain.SwitzerlandTerrain().fetch_bbox((0, 0, 10, 10), 1.0, out, "EPSG:2056")
+    assert not list(tmp_path.iterdir())
+
+
 def test_its_trees_are_those_of_a_temperate_country():
     from acr_map_generator.export import scenery
 
