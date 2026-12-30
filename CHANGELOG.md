@@ -37,6 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **The Build of a long stage makes its terrain once** (#677). Over 3 million triangles it takes a coarser grid far from
+  the road; the finer one was made in full first, only to be counted. The stage comes out the same.
 - **The app's name in the top bar is one word**, ACRMapGenerator, as in the window's title.
 - **The map tells which trees the game leaves out**: empty rings, with the reason on the mouse over (too close to the road,
   against a building, too far away). They looked like any other, also those over the road, which never were in the game.
