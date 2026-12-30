@@ -1,5 +1,5 @@
 """BuildJob: pipeline.build for the GUI in a background thread, with the steps' prints sent to its log and
-their download progress read from them."""
+their progress read from them."""
 
 from __future__ import annotations
 
@@ -13,7 +13,10 @@ from collections.abc import Callable
 from .. import pipeline
 from ..job import Cancelled, Job
 
-PROGRESS = re.compile(r"(\d+)\s*/\s*(\d+)\s*$")  # "  40/120", "  tile 3/8": the steps' download progress
+# The steps' progress: a counter that ends its line ("  40/120", "  tile 3/8", "  a.laz: 120/350 MB"), or one in brackets
+# with the figures of what is done after it ("  NAME (3/14): 1,200 points"). Not "(1/2): can take several minutes", said
+# before the work: the bar would stand full all through it.
+PROGRESS = re.compile(r"(\d+)\s*/\s*(\d+)(?:(?: MB)?\s*$|\)[:,] \d)")
 
 
 class _ThreadOut(io.TextIOBase):
