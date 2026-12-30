@@ -37,6 +37,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **6 · Build shows how far more of the long steps are** (#662): its bar fills for the point cloud, the scenery and the
+  canopy made from the point cloud, by their files, and for the Stage IR, by its parts (the log names the one it is at).
+  A stage built before has its scenery and its Stage IR out of date once.
 - **The Build of a long stage makes its terrain once** (#677). Over 3 million triangles it takes a coarser grid far from
   the road; the finer one was made in full first, only to be counted. The stage comes out the same.
 - **The app's name in the top bar is one word**, ACRMapGenerator, as in the window's title.
