@@ -192,7 +192,7 @@
   "build.surface.trees": "bajo árboles (pocos puntos del suelo): una banda a lo largo del trazado · amarillo: el trazado central (mantén Espacio para ocultar los trazados)",
   "build.canopy.drawing": "dibujando la vegetación",
   "build.canopy.head": "Vegetación",
-  "build.canopy.none": "Aún sin Fetch: Fetch la obtiene (el paso canopy), donde el país tiene su propio LiDAR (Francia, Gales, Estonia).",
+  "build.canopy.none": "Aún sin Fetch: Fetch la obtiene (el paso canopy), donde el país tiene su propio LiDAR (Francia, Gales, Estonia, Suiza).",
   "build.canopy.under": "bajo árboles: de {{from}} a {{to}}",
   "build.canopy.legend": "Vegetación (altura de la vegetación LiDAR)",
   "build.canopy.res": "{{res}} m · {{buffer}} m a cada lado · no se dibuja nada por debajo de {{show}} m (hierba, cultivos)",
