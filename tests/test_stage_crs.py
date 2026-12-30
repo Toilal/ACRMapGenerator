@@ -98,10 +98,15 @@ def test_the_route_is_made_again_when_the_crs_changes(projects):
     def route():
         return next(r for r in pipeline.status("la_fauge_ss1") if r["step"] == "route")
 
+    def terrain():
+        return pipeline.BY_NAME["terrain"].params(stage_mod.load_stage("la_fauge_ss1"))["crs"]
+
     pipeline.build("la_fauge_ss1", only=["route"])
-    assert route()["state"] == "ok"
+    assert (route()["state"], terrain()) == ("ok", "EPSG:2154")
     f = folder / "ss1" / "ss1.toml"
     f.write_text(route_import.set_crs(f.read_text(encoding="utf-8"), "EPSG:32631"), encoding="utf-8")
     assert (route()["state"], route()["reason"]) == ("stale", "projection changed: EPSG:2154 -> EPSG:32631")
     pipeline.build("la_fauge_ss1", ["route"])
     assert route()["state"] == "ok"
+    assert terrain() == "EPSG:32631"  # the steps that read the route run again after the terrain
+    assert all("terrain" in pipeline.BY_NAME[s].deps for s in ("centreline", "surface"))
