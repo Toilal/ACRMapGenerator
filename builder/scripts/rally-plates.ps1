@@ -55,7 +55,7 @@ foreach ($f in $files) {
     $loc = (Get-Content $f -Raw | ConvertFrom-Json).Location
     if (-not $loc.Plates -or $done[$loc.Row]) { continue }
     $done[$loc.Row] = $true
-    $name = $loc.Name.ToUpperInvariant()
+    $name = $(if ($loc.PlateName) { $loc.PlateName } else { $loc.Name }).ToUpperInvariant()   # fork extension: PlateName
     $style = if ($loc.LogoStyle) { [string]$loc.LogoStyle } else { $DefaultStyle }
     if (-not $styles.$style) {
         Write-Warning "$($loc.Row): no logo style '$style' (assets/rally-plate/styles.json); using $DefaultStyle"

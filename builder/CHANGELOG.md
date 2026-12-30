@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A spec's `Location.PlateName` (fork extension): the name drawn on the location's logo and rally plates, when the menu's
+  `Location.Name` has something more in it. Without it both are `Name`, as before.
+
 ### Fixed
 
 - A seam a point wide in the drawn ground no longer keeps the vista's triangle under it (fork extension,
@@ -17,6 +22,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `acr-additive verify` finds the drawn mesh of a stage with variants in the package's export map, without reading the mesh
+  itself (fork extension, `Verify.cs`): the same checks of nine stages, four of them with variants, take 18 s, not 175 s.
 - With `ACRXS_TOOLS_READY` set, `mods/additive/build.ps1`, `mods/stage/build.ps1` and `scripts/play-session.ps1` do not build
   `acr-additive`, `acr-ref` and `acr-play`, and use those in `<work>\bin` (fork extension): for an app that comes with the
   tools finished (ACRMapGenerator #98). Without it nothing changes.

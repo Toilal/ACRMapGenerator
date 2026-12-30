@@ -886,7 +886,7 @@ function jobStage() {
 }
 // a build or a fetch, or an install, is running: one at a time, as they write and read the same files (Api._busy_with)
 function anyJob() {
-  return !!(build.job && build.job.running) || !!(inst.job && inst.job.running);
+  return !!(build.job && build.job.running) || !!(inst.job && inst.job.running) || !!(pack.job && pack.job.running);
 }
 function updateBuildButtons() {
   const running = !!(build.job && build.job.running);

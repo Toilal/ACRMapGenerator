@@ -92,9 +92,28 @@ once) but with the date the data was obtained where the licence asks for it (Est
 ## The stage design's licence
 
 A project names the licence of its stage design (its routes, stage files and placements) in its project file,
-`[project] licence`: `CC BY-SA 4.0`, `CC BY 4.0`, `CC0 1.0` or none (the Location panel, Licence of the design; with
-the mouse over it, a card says what each lets others do).
+`[project] licence`: `CC BY-SA 4.0`, `CC BY 4.0`, `CC0 1.0`, `Personal use only` or none (the Location panel, Licence of the
+design; with the mouse over it, a card says what each lets others do).
 A new project starts with **CC BY-SA 4.0**, as the examples are; `CREDITS.md` names it.
+
+### Personal use only
+
+You may install the stage and drive it, keep a backup for yourself, and publish videos, streams and pictures of it with
+its credit ([TERMS.md](../TERMS.md)). You may not give the stage pack, what is in it, or the game files made from it
+(`.pak`, `.ucas`, `.utoc`) to others, nor upload them anywhere. You may link to where its author shares it.
+
+It covers what the author made. The open data the stage is made from keeps its own licence, for everyone. The author may
+share the stage elsewhere and in other ways. A stage made from another author's design needs their agreement: a design
+under CC BY-SA 4.0 may only be passed on under that licence.
+
+A stage pack for everyone has its project's licence. One that is only for those who support ACRMG is for personal use
+only, whatever the project's licence is, until its author opens it to everyone on ACRMG Hub: from then on it has the
+project's, also for whoever got it before. Rights given that way stay, also when the author makes it for supporters only
+again. A supporters' pack exported before packs named that licence stays for personal use. So a stage made from another
+author's design under CC BY-SA 4.0 may not go in a pack for supporters only, unless that author agrees.
+
+Whatever the licence, the game files made from a pack are not to be shared. The project's own licence is that of the
+design, for whoever gets the project itself.
 
 ## Stage definitions (CC BY-SA 4.0)
 

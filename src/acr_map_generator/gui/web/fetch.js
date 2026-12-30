@@ -481,7 +481,7 @@ function hideTextCard() {
 
 // each licence of a design (core/stage.py LICENCES) and the key of what it means: in a few words beside its name in the
 // list, in a sentence on the card the mouse over the field shows
-const LICENCE_KEYS = { "CC BY-SA 4.0": "bySa", "CC BY 4.0": "by", "CC0 1.0": "cc0", "": "unlicensed" };
+const LICENCE_KEYS = { "CC BY-SA 4.0": "bySa", "CC BY 4.0": "by", "CC0 1.0": "cc0", "Personal use only": "personal", "": "unlicensed" };
 $("licence-field").onmouseenter = () => {
   const now = $("loc-licence").value;
   const row = ([name, key]) =>

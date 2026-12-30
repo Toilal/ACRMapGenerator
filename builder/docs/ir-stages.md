@@ -72,6 +72,7 @@ comes from `stage.json` and can be overridden:
 | `-PlatePng` | an own image on the door's wide banner (default `<IR>/menu/plate.png` when it exists), spec `Location.Plate`; with `-PlateOptions` "tag=true;style=<style>;zoom=1;x=0;y=0;rotate=0;background=#rrggbb;text=false;text_colour=white;text_y=0" (any of them) (`scripts/plate-wide.ps1`). The round sticker is the location's menu logo |
 | `-PlateNoBorder` | the door's wide banner without its border in the style's rim colour, spec `Location.PlateBorder` false |
 | `-LogoZoom` | with `-LogoFrame`: the image's size, 1 (the default) covering the plate's inside, 0.1 to 8; smaller shows the background around it. Spec `Location.LogoZoom` |
+| none | spec `Location.PlateName` (ACRMG writes it): the name on the logo and the plates, when `Location.Name` has more in it for the menu (a project's " (dev)" beside a stage pack of the same name). Without it both are `Name` |
 | `-LogoText` | with `-LogoFrame`: "RALLY" and the location name written over the image as the generated logo has them (`scripts/rally-plate-text.ps1`), spec `Location.LogoText` |
 | `-LogoTextOffsetY` | with `-LogoText`: the text moved down by pixels of the 800x352 plate, up when negative (default 0), spec `Location.LogoTextOffsetY` |
 | `-LogoTextColour` | with `-LogoText`: `white` (the default, with a soft shadow) or `black`, spec `Location.LogoTextColour` |

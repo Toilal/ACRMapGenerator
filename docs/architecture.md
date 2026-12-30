@@ -112,6 +112,7 @@ src/acr_map_generator/
     facades.py       the building boxes' façade atlas (render/facades.dds, procedural) and their acr_facade
     concrete_blocks.py  the roadside's concrete blocks: their shapes and texture (render/concrete_block.dds, procedural)
     package.py       stage package; images.py menu images; gltf.py minimal glb writer
+    stage_pack.py    a location's built stages as one signed file to share (docs/acrmgpack.md); pack_zip.py its ZIP writer
     kml.py           the built stages out to a clean KML (refined centre lines, start, finish, stop) to share
   pipeline.py      ordered build steps with fingerprints (the API for the CLI and a future web UI)
   native_terrain_texturing.py  [native_ground]: the ground in the game's own textures instead of the aerial imagery
@@ -125,7 +126,8 @@ src/acr_map_generator/
                    scene3d.py (the 3D view's scene), rally_draft.py (the rally day in it as it is now, on the last
                    build's ground), ground_look.py (its Ground look colours), pacenotes.py (the calls for the map, their
                    edits and versions),
-                   replay.py (the replay's cameras, placed again at each change by hand)
+                   replay.py (the replay's cameras, placed again at each change by hand),
+                   pack_job.py (PackJob: 8 · Install's Export .acrmgpack in a background thread)
   install/         8 · Install: the ACR mod built by builder/ and installed in the game; folders.py (the game, the
                    builder's work folder, ~mods), stage_spec.py (a stage's ACR id, sky, weather, road look, the spec's
                    arguments), needs.py (what the builder needs), status.py (what is installed; out of date when its
@@ -136,6 +138,7 @@ src/acr_map_generator/
                    now),
                    jobs.py (InstallJob: the builder's scripts one after the other; a failed one says why, from the
                    builder's FAIL lines or its error: failure_reasons),
+                   lock.py (one install at a time, of this app or ACRMG Hub),
                    play.py (Test play: the session chosen, its pak made by builder/scripts/play-session.ps1 and linked
                    into ~mods only while the game opens), gamewatch.py (whether the game runs, holds a file open),
                    installer.py (Installer: what step 8 asks for, of a project given by its location and stages, not
@@ -150,7 +153,8 @@ src/acr_map_generator/
                    shared by the CLI and the GUI; analyses and OSM roads cached per stage
   cli.py           command line
   gui/             desktop GUI (optional extra `gui`): app.py opens a pywebview window on web/index.html,
-                   api.py is what the page calls (plain data in and out, errors as {"error": ...});
+                   api.py is what the page calls (plain data in and out, errors as {"error": ...}), common.py its part
+                   that ACRMG Hub has too (the shared settings, the install job);
                    web/ is plain HTML/CSS/JS with Leaflet, three.js and i18next vendored in web/vendor/ (no build step);
                    its scripts share one global scope, loaded in index.html's order (app.js lists them);
                    handover.py gives a file opened while the app is open to that window (Windows, a named pipe);

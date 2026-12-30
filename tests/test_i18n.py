@@ -205,10 +205,11 @@ def test_no_script_writes_over_marked_text():
 
 def test_the_language_setting(monkeypatch):
     from acr_map_generator.gui import api as api_mod
+    from acr_map_generator.gui import common
 
     a = api_mod.Api()
     assert a.info()["language"] == "en"  # none chosen
-    assert set(api_mod.languages()) >= {"en", "ko"}
+    assert set(common.languages()) >= {"en", "ko"}
     assert a.set_language("ko")["language"] == "ko"
     assert a.info()["language"] == "ko"
     assert "error" in a.set_language("xx")  # not one the app has
@@ -225,7 +226,7 @@ def test_i18n_js_knows_each_language_file(code):
 
 
 def test_the_work_folder_problems_are_the_english_install_js_translates(monkeypatch, tmp_path):
-    """install.js reqDetail() knows folders.work_problem's text by its words: the English kept the same as the app's."""
+    """install_words.js reqDetail() knows folders.work_problem's text by its words: the English kept the same as the app's."""
     from acr_map_generator.install import folders, needs
 
     en = _part("en", "install")

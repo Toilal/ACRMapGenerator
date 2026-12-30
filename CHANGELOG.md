@@ -9,12 +9,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Living spectators, with sound** (3 · Props, Rally items; #344), on at first: the game's own crowd stands where the
-  still figures stood. They move, follow the car with their eyes, cheer as it comes, react to a crash, and put up umbrellas in
-  the rain; some film with their phone, some have a camera, a flag or a smoke flare; and each group is heard. They are
-  dressed for the place's weather. Untick it for the still figures, if the game runs slower. Build and install a
-  stage again to get them; ticking or unticking later needs only the install (`[rally] living_crowd`).
-- **Ctrl+, opens Settings**, in every step.
 - **The game on another PC** (#614): draw and build on one PC, and have 8 · Install put the stages in the game on another
   of the same network. There, the same version of the app runs in remote mode (Start menu, or `acr-map-generator
   --remote`): a console with its pairing key. In Settings, The game on another PC finds it and pairs with it. Only the
@@ -22,6 +16,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   done once, and the status bar always shows whether that PC is connected. 8 · Install says on which PC it installs, and
   takes another colour when it is not this one. The app's window is not needed on the PC with
   the game: remote mode reads the game's mappings and extracts its base files by itself, again after a game update. How: docs/remote-mode.md.
+
+### Fixed
+
+- **8 · Install: Cancel pressed just as a step started did not stop it**: the step ran to its end first.
+
+## [0.14.0] - 2026-12-31
+
+### Added
+
+- **Export .acrmgpack files** (#243): **Export .acrmgpack…** in 8 · Install, or `acr-map-generator pack`, puts the built stages
+  you pick in one file (`.acrmgpack`), with their variants, credits, the location's logo and tile. Each stage needs its
+  pacenotes. The aerial photo is left out where the ground is in the game's own textures, which makes the file much
+  smaller. The file is signed with your own key, made in Settings or at the first export, with a password if you want
+  one, and kept in the work folder's `.keys`: keep a backup of it (Settings, **Back up the key…**), as only that key can
+  update your stages on the hub. Never share `.keys` or the backup: whoever has the key can publish stages as you. Your
+  email is in the file only when you tick it. You choose whether ACRMG Hub gives the stages to everyone (as it is at first) or only to
+  those who support ACRMG with a donation: they are then encrypted in the file. A file for
+  everyone has your project's licence. One for supporters is for their own use (the new licence **Personal use only**)
+  until you open it to everyone on ACRMG Hub, then it has your project's too. The export window names them. ACRMG Hub, an app of its own, installs the file: once it is written,
+  **Share on ACRMG Hub…** opens it there to be shared, or says where to get the app ([format](docs/acrmgpack.md)). During the hub's beta, new locations there need approval first: write
+  to hub@acrmg.com.
+- **Log in to ACRMG Hub** (#243): Settings, **ACRMG Hub account**. The login is on the hub's own page in your browser, so
+  the app never sees a password. The name shown can be changed there, and the account deleted. After the first
+  login your author's key is registered as yours, so that the ACRMG Hub app can share the stages you export. A key that
+  was stolen is reported there too: a new one is made, and your stages on the hub are signed again with it.
+- **Living spectators, with sound** (3 · Props, Rally items; #344), on at first: the game's own crowd stands where the
+  still figures stood. They move, follow the car with their eyes, cheer as it comes, react to a crash, and put up umbrellas in
+  the rain; some film with their phone, some have a camera, a flag or a smoke flare; and each group is heard. They are
+  dressed for the place's weather. Untick it for the still figures, if the game runs slower. Build and install a
+  stage again to get them; ticking or unticking later needs only the install (`[rally] living_crowd`).
+- **Ctrl+, opens Settings**, in every step.
 - **Support** in the top bar, beside Log: a small box with Ko-fi and GitHub Sponsors, as in About.
 - **Draw first, name it after** (#590): with no project open, **Draw a stage** in the panel on the left (or N) starts at once:
   find the place, click along the road, Done. Then the project is named, its country filled in from the line, and the
@@ -49,6 +74,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Installing is faster with stages that have variants** (a reverse or a shorter drive): each install checks every
+  installed stage, and that took from 18 to 74 s for each one with variants. With nine stages, four of them with
+  variants, the check takes 18 s, not 175 s. It checks the same things.
+- **Build writes the builder's level into the Stage IR** (#243), for the .acrmgpack files. The Stage IR of every stage made
+  before is out of date once: the next Build writes it again, without downloading anything.
 - **About shows the terms of use and the licences**: the terms open there, and each program, package and font the app uses
   is listed with its licence; open one to read its text. It was a link to a page on GitHub.
 - **6 · Build shows how far more of the long steps are** (#662): its bar fills for the point cloud, the scenery and the
@@ -120,7 +150,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   ground was kept under a gap a point wide in the ground beside the road, and crossed the road.
 - **4 · Pacenotes answers a change at once on a long stage**: each change of a call read the whole Stage IR again, a second or
   more on a stage with many trees, and twice that with a variant picked.
-- **8 · Install: Cancel pressed just as a step started did not stop it**: the step ran to its end first.
 - **Snow on the trees of summer stages in the north** (Estonia, Finland, Sweden, Norway, Latvia, or Look: boreal): the
   spruces and the twigs under them were the game's Swedish ones, which have snow on them. They are now only on a stage whose
   road is snow or ice; the others get green spruces and pines, which the game can cover with snow in snowy weather. A stage built before changes with its next build.

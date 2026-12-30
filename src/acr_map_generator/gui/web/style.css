@@ -479,6 +479,23 @@ body.resizing-height { cursor: row-resize; user-select: none; }
 .small-dialog .warning { color: var(--warn); }
 .small-dialog code { word-break: break-all; }
 .small-dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+/* Export a pack (8 · Install) */
+#pack-dialog { width: min(560px, 92vw); }
+#pk-stages { max-height: 40vh; overflow: auto; border: 1px solid var(--line); margin: 10px 0; padding: 2px 10px; }
+#pk-stages label { margin: 6px 0; align-items: baseline; }
+#pk-stages .pk-code { flex: none; width: 52px; color: var(--muted); }
+#pk-stages .pk-name { flex: 1; }
+#pk-stages .pk-note { flex: 1.4; text-align: right; font-size: 11px; }
+#pk-stages .off { color: var(--muted); }
+#pk-access { border: 0; margin: 10px 0; padding: 0; }
+#pk-access legend { padding: 0; color: var(--muted); }
+#pk-access label { margin: 4px 0; justify-content: flex-start; }
+#pk-access input { flex: none; width: auto; margin: 0; }
+#pk-progress .bar { height: 6px; background: var(--line); overflow: hidden; }
+#pk-progress .bar span { display: block; height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+#pack-dialog p { margin: 6px 0; }
+#pack-dialog [hidden] { display: none; }
+.pk-key { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 6px; }
 /* Test play (8 · Install) */
 #play-dialog { width: min(520px, 90vw); }
 #play-dialog label > span { flex: none; width: 96px; color: var(--muted); }
@@ -1128,7 +1145,7 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 #scenery-data button { margin-top: 3px; }
 /* Settings: the app's on the left, the open project's on the right */
 /* the header, with the language and the theme at its right, stays; what is under it scrolls */
-#settings-dialog { width: min(880px, 94vw); max-width: none; padding: 0; overflow: hidden; }
+#settings-dialog { width: min(1040px, 94vw); max-width: none; padding: 0; overflow: hidden; }
 #settings-dialog form { display: flex; flex-direction: column; max-height: 90vh; padding: 0; }
 .st-head { display: flex; align-items: center; gap: 8px; flex: none; padding: 16px 24px 12px; border-bottom: 1px solid var(--line); }
 .st-head h2 { font-size: 22px; margin: 0 auto 0 0; }
@@ -1139,6 +1156,8 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 .st-cols > section + section { border-left: 1px solid var(--line); padding-left: 28px; }
 .st-cols h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .st-cols code { word-break: break-all; }
+.st-cols .actions { flex-wrap: wrap; } /* a narrow window: a button goes to the next line whole */
+.st-cols .actions button { white-space: nowrap; }
 /* a short help line; the whole of it on the mouse over */
 .hint { cursor: help; }
 .hint::after { content: " ⓘ"; opacity: .7; }
@@ -1201,6 +1220,7 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 .wx-track { height: 6px; background: var(--line); overflow: hidden; }
 .wx-track span { display: block; height: 100%; }
 .wx-pct { text-align: right; font-variant-numeric: tabular-nums; }
+#key-again-row[hidden], #st-key-make[hidden], #st-key-backup[hidden] { display: none; }
 /* what a choice in the location's panel means (fetch.js showTextCard), on the mouse over it */
 .info-mark { color: var(--accent); }
 .tool-card.text-card { width: 380px; word-break: keep-all; }

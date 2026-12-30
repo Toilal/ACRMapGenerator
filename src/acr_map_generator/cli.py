@@ -8,6 +8,7 @@ acr-map-generator validate <id>              check a stage file
 acr-map-generator build <id> [--to STEP] [--only STEP] [--force]
 acr-map-generator status <id> [--json]       per-step state
 acr-map-generator list                       all stages
+acr-map-generator pack <project> [stage ...] [--out DIR]   a stage pack to share (docs/acrmgpack.md)
 acr-map-generator stage-ir <id> [--fit-host | --from-m A --to-m B] [--id ID]   one-off IR export
 acr-map-generator preview <id>               hillshade PNG with roads, route and centreline
 acr-map-generator sources [kind]             data providers
@@ -19,6 +20,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
+from pathlib import Path
 
 from . import pipeline
 from .core import registry
@@ -131,6 +134,60 @@ def cmd_list(args: argparse.Namespace) -> None:
         total = sum(r["state"] != "n/a" for r in rows)
         print(
             f"{sid:40} {ok}/{total} steps ok  {st.config.stage.name} ({st.config.location.name}, {st.config.location.country})"
+        )
+
+
+def _author_key(signing) -> None:
+    """Make the author's key, or unlock it: the password is asked for in a terminal only."""
+    from getpass import getpass
+
+    ask = sys.stdin.isatty()
+    if signing.has_key():
+        if not ask:
+            sys.exit("the author's key has a password: run this in a terminal, which asks for it")
+        signing.unlock(getpass("Password of your key: "))
+        return
+    if signing.missing():
+        signing.ensure_key()  # says that it is gone
+    password = getpass("A password for your new key (empty: none): ") if ask else ""
+    if password and getpass("The same again: ") != password:
+        sys.exit("the two passwords are not the same: no key was made")
+    signing.ensure_key(password)
+
+
+def cmd_pack(args):
+    from .core import signing
+    from .core.stage import is_project, project_dir
+    from .export import stage_pack
+
+    project = project_dir(args.project)
+    if not is_project(project):
+        sys.exit(f"no project {args.project!r}")
+    try:
+        if signing.locked() or not signing.has_key():
+            _author_key(signing)
+        if args.key_backup:
+            print(
+                f"the author's key: {signing.backup(args.key_backup)}. Never share it: whoever has it can sign as you"
+            )
+        found = stage_pack.plan(project)
+        ids = {s["folder"]: s["id"] for s in found["stages"]}
+        unknown = [s for s in args.stages if s not in ids]
+        if unknown:
+            sys.exit(f"no stage {', '.join(unknown)} in {args.project}: {', '.join(ids)}")
+        for s in found["stages"]:
+            if s["problem"] and not args.stages:
+                print(f"left out: {s['name']}: {s['problem']['text']}")
+        chosen = [ids[s] for s in args.stages] or [s["id"] for s in found["stages"] if not s["problem"]]
+        r = stage_pack.export(project, chosen, args.out, email=args.email, access=args.access or found["access"])
+    except ValueError as e:
+        sys.exit(str(e))
+    for p in r["private"]:
+        print(f"left out: {p}: a private picture")
+    print(f"{r['path']}: {r['bytes'] / 1e6:.1f} MB{', there already' if r['same'] else ''}\nSHA-256 {r['sha256']}")
+    if not signing.backed_up():
+        print(
+            "Your key has no backup: without it you cannot update your stages on the hub from another PC (--key-backup FILE)"
         )
 
 
@@ -282,6 +339,19 @@ def main() -> None:
     p.set_defaults(func=cmd_status)
 
     sub.add_parser("list", help="all stages and how far they are built").set_defaults(func=cmd_list)
+
+    p = sub.add_parser("pack", help="write a stage pack (.acrmgpack): a location with its built stages, to share")
+    p.add_argument("project", help="the project's folder name")
+    p.add_argument("stages", nargs="*", help="the stages' folder names, e.g. ss1 (default: all that are ready)")
+    p.add_argument("--out", type=Path, default=Path("."), help="the folder to write it in (default: this one)")
+    p.add_argument("--email", action="store_true", help="with the author's email (default: without)")
+    p.add_argument(
+        "--access",
+        choices=("free", "supporter"),
+        help="whom ACRMG Hub gives it to: everyone, or those who support ACRMG (default: as last time, at first free)",
+    )
+    p.add_argument("--key-backup", type=Path, metavar="FILE", help="save a backup of the author's key there too")
+    p.set_defaults(func=cmd_pack)
 
     p = sub.add_parser("stage-ir", help="one-off Stage IR export (sections) outside the configured variants")
     p.add_argument("stage")

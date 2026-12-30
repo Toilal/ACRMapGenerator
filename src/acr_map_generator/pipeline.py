@@ -644,6 +644,7 @@ STEPS: list[Step] = [
         code=_code(
             (
                 "export/stage_ir.py",
+                "core/ir_level.py",
                 "export/variants.py",
                 "core/variants.py",
                 "core/section.py",
