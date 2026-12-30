@@ -48,6 +48,8 @@ def test_the_country():
     assert registry.country_at(*CILAOS) == "RE" and registry.country_at(3.08, 44.86) == "FR"
     assert registry.country_at(57.55, -20.3) is None  # Mauritius
     assert stage_spec.sky_time_zone(CILAOS[1], CILAOS[0], "RE") == 4.0
+    assert stage_spec.sky_time_zone(CILAOS[1], CILAOS[0], "FR") == 4.0  # a project of France: not Paris' time
+    assert stage_spec.sky_time_zone(44.86, 3.08, "FR") == 2.0
     assert weather.auto_region("RE", CILAOS[1]) == "Greece" and weather.REGIONS["Greece"]["snow"] == 0
     assert scenery.auto_palette("RE") == ("temperate", True)
     assert COUNTRY_STYLE["RE"] == "alsace" and rally.livery_of("RE") == "france"
@@ -105,10 +107,22 @@ def test_the_point_clouds_tiles_are_asked_for_where_the_stage_is(monkeypatch, tm
 def test_the_land_cover():
     p, mainland = registry.get("landuse", "ign_bdtopo_rpg_re"), registry.get("landuse", "ign_bdtopo_rpg")
     names = {x.typename for x in mainland.layers} - {x.typename for x in p.layers}
-    assert names == {"LANDCOVER.FORESTINVENTORY.V2:formation_vegetale", "TOURBIERES_ZONES-HUMIDES.BCAE:bcae"}
+    assert names == {"LANDCOVER.FORESTINVENTORY.V2:formation_vegetale"}
+    assert "BD Forêt" not in p.info.attribution and "BCAE 2; {date}" in p.info.attribution
     assert p.crs == "EPSG:2975" and mainland.crs == "EPSG:2154"
 
     def sort(nature):
         return p.classify({"layer": "zone_de_vegetation", "type": nature})
 
     assert sort("Canne à sucre") == sort("Bananeraie") == "field" and sort("Zone arborée") == "forest"
+
+
+def test_the_shore_has_no_pits(monkeypatch, tmp_path):
+    """IGN's service mixes its nodata value into the cells beside the sea."""
+    cells = np.array([[-99999.0, -876.6, 1.0], [-99999.0, -39.9, 2.0], [-0.9, -4.0, 3.0]], dtype=np.float32)
+    monkeypatch.setattr(ign_lidarhd, "_get_tile", lambda *a: cells)
+    out = registry.get("terrain", "ign_lidarhd_re").fetch_bbox((0.0, 0.0, 3.0, 3.0), 1.0, tmp_path / "a.tif")
+    with rasterio.open(out) as src:
+        got = src.read(1, masked=True)
+    assert got.mask.tolist() == [[True, True, False], [True, True, False], [False, False, False]]
+    assert got.min() == -4.0

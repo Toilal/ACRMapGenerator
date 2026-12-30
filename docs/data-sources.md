@@ -271,11 +271,14 @@ projection: RGR92 / UTM 40S (EPSG:2975), with layers of their own for the terrai
 
 - **LiDAR HD:** terrain and canopy height at 50 cm, and the classified point cloud in COPC tiles of 1 km.
 - **BD ORTHO:** the same layer as in France.
-- **Land cover:** BD TOPO, BD CARTO and the farm parcels (RPG). The BD Forêt V2 and the wetlands (BCAE 2) have nothing there
-  and are not asked for. Sugar cane and banana groves (BD TOPO) are fields.
+- **Land cover:** BD TOPO, BD CARTO, the farm parcels (RPG) and the wetlands (BCAE 2, 64 ha). The BD Forêt V2 has nothing
+  there and is not asked for. Sugar cane and banana groves (BD TOPO) are fields.
 - **Its country is `RE`**, its own ISO code, so the sky is on the island's time (UTC+4). The game has no flag for it and
   shows France's. Auto picks the temperate plants, Alsace's ground and Greece's weather, the game's warmest and the only one
-  without snow: the game has nothing tropical.
+  without snow: the game has nothing tropical. A project whose country is `FR` gets the same data and time there, but France's
+  weather and plants.
+- **A stage made there before** (0.14.1 or older) is in EPSG:32740, which IGN's data does not come in: write `crs = "EPSG:2975"`
+  in its stage file's `[terrain]`, then Fetch.
 
 The other overseas departments (Guadeloupe, Martinique, Guyane, Mayotte) have not been checked.
 

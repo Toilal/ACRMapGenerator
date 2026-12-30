@@ -25,8 +25,8 @@ A permanent pasture where a wood was felled stays a wood: nothing in the maps te
 RPG.LATEST is the last edition (2025 in December 2026), one parcel an object. 1 to 3 s a layer. As with IGN's WMS, a
 request is at times never answered while the same one asked again is: the first try is short.
 
-La Réunion has the same maps but for the BD Forêt V2 and the wetlands' zones, which are the mainland's alone. Its
-sugar cane is a field, its banana groves are planted ground under tall leaves, and are drawn as one too.
+La Réunion has the same maps but for the BD Forêt V2, the mainland's alone. Its sugar cane is a field, its banana groves
+are planted ground under tall leaves, and are drawn as one too.
 
 Licence: Etalab Licence Ouverte 2.0, which asks for the source and its date. IGN serves them all; the RPG is made by the
 ASP (Agence de services et de paiement), the BCAE 2 zones by the ministry of agriculture.
@@ -220,15 +220,15 @@ class ReunionIgn(FranceIgn):
     info = replace(
         FranceIgn.info,
         id=FranceIgn.info.id + REUNION.suffix,
-        title="IGN BD TOPO, BD CARTO and farm parcels (RPG)",
+        title="IGN BD TOPO, BD CARTO, farm parcels (RPG) and wetlands (BCAE 2)",
         coverage=REUNION.coverage,
-        attribution="© IGN – BD TOPO, BD CARTO; ASP/IGN – RPG; {date} (Etalab 2.0)",
+        attribution=FranceIgn.info.attribution.replace(", BD Forêt", ""),
         country=REUNION.country,
         region=REUNION.region,
         envelope=REUNION.envelope,
     )
     crs = REUNION.crs
-    layers = tuple(x for x in FranceIgn.layers if not x.typename.startswith(("LANDCOVER.", "TOURBIERES_")))
+    layers = tuple(x for x in FranceIgn.layers if not x.typename.startswith("LANDCOVER."))
 
 
 register(FranceIgn())

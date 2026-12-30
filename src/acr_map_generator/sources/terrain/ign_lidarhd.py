@@ -28,6 +28,9 @@ TILE_PX = 2000  # pixels per request side
 # server may take that long to render one (a stall and a slow render look the same).
 WMS_READS = (20, 20, 60, 120)
 NODATA = -99999.0
+# m: no ground in France is lower (nor is a canopy height). The service mixes its nodata value into the cells next to
+# where it has none, so at a coast they come back anywhere down to it: pits of hundreds of metres in the shore
+LOWEST = -20.0
 
 
 def _get_tile(minx: float, miny: float, maxx: float, maxy: float, w: int, h: int, layer: str, crs: str) -> np.ndarray:
@@ -121,8 +124,8 @@ class IgnLidarHD:
                 if not quiet:
                     print(f"  tile {j * nx + i + 1}/{nx * ny}")
 
-        # The service fills areas without coverage with large negative values
-        dtm[dtm < -1000] = NODATA
+        # The service fills areas without coverage with large negative values (LOWEST: and what it mixed with them)
+        dtm[dtm < LOWEST] = NODATA
         valid = dtm != NODATA
         if not valid.any():
             raise RuntimeError("no LiDAR HD coverage in this area")
