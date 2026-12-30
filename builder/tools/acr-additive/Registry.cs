@@ -225,6 +225,7 @@ internal static class Registry
                 EnsureLocation(s, t, schema, vanillaKeys);
 
         foreach (var s in specs) Add(s, t, schema, vanillaKeys);
+        OtherTracks(specs, t, schema, vanillaKeys);     // fork extension
         foreach (var s in specs.Where(s => s.Menu is not null)) AddMenu(s, t, schema, vanillaKeys, irRoot);
         MenuSurfaces.Apply(specs, t, schema, irRoot);   // fork extension: the sectors' surfaces and a mixed stage's split (MenuSurfaces.cs)
         Weather.Apply(specs, t, schema);                // fork extension: the weather of the stage's region (Weather.cs)
@@ -320,6 +321,24 @@ internal static class Registry
         l.Set(I("DBTrackLocation", "DefaultVariant"), locs.DbRef("TracksVariants", s.Variants[0].Row));
         locs.Rows.Add(l);
     }
+
+    /// (fork extension) The base's stages in a location made again (OwnRows): another mod's, listed after ours.
+    static void OtherTracks(List<StageSpec> specs, Dictionary<string, DbTable> t, Schema schema, Dictionary<string, HashSet<string>> vanilla)
+    {
+        var (locs, tracks) = (t["TracksLocations"], t["Tracks"]);
+        int list = schema.IndexOf("DBTrackLocation", "Tracks"), at = schema.IndexOf("DBTrack", "Location");
+        foreach (var key in specs.Select(s => s.Location.Row).Distinct().Where(k => !vanilla["TracksLocations"].Contains(k)))
+        {
+            var others = tracks.Rows.Where(r => vanilla["Tracks"].Contains(r.Key) && r.Values.FirstOrDefault(v => v.Index == at) is { Zero: false } v && RowOf(tracks, v.Bytes) == key)
+                .Select(r => r.Key).ToList();
+            if (others.Count == 0) continue;
+            var row = locs[key];
+            row.Set(list, locs.DbRefs(locs.ReadDbRefs(row.Get(list).Bytes, true).Concat(others.Select(x => ("Tracks", x))), true));
+            Console.WriteLine($"location {key}: also {string.Join(", ", others)}, of another mod");
+        }
+    }
+
+    static string RowOf(DbTable t, byte[] reference) { int p = 0; return t.ReadDbRef(reference, ref p).row; }
 
     static void Add(StageSpec s, Dictionary<string, DbTable> t, Schema schema, Dictionary<string, HashSet<string>> vanilla)
     {
