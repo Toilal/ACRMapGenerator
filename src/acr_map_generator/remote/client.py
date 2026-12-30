@@ -304,5 +304,9 @@ def differs(hello: dict) -> dict | None:
     def numbers(v: str) -> tuple[int, ...]:
         return tuple(int(n) for n in v.split(".") if n.isdigit())
 
-    a, b = numbers(here), numbers(there)
+    def order(v: str) -> tuple:
+        release, beta, of = v.partition("-beta")  # a beta comes before its release
+        return numbers(release), not beta, numbers(of)
+
+    a, b = order(here), order(there)
     return {"here": here, "there": there, "old": "here" if a < b else "there" if b < a else ""}

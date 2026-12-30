@@ -553,7 +553,17 @@ def test_two_versions_do_nothing_together(there, project, monkeypatch):
 
 @pytest.mark.parametrize(
     ("here", "other", "old"),
-    [("0.13.0", "0.13.0", None), ("0.9.0", "0.13.0", "here"), ("0.13.0", "0.9.0", "there"), ("0.13.0", "?", "there")],
+    [
+        ("0.13.0", "0.13.0", None),
+        ("0.9.0", "0.13.0", "here"),
+        ("0.13.0", "0.9.0", "there"),
+        ("0.13.0", "?", "there"),
+        ("0.14.0-beta.2", "0.14.0", "here"),
+        ("0.14.0", "0.14.0-beta", "there"),
+        ("0.14.0-beta.3", "0.14.1", "here"),
+        ("0.14.0-beta", "0.14.0-beta.2", "here"),
+        ("0.14.0-beta.2", "0.13.0", "there"),
+    ],
 )
 def test_the_version_to_update(monkeypatch, here, other, old):
     monkeypatch.setattr(paths, "app_version", lambda: here)
