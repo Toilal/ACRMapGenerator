@@ -105,15 +105,29 @@ def test_a_line_changed_and_saved_before_its_preview_loses_none_of_ones_own(proj
     assert _names(Session(tmp_path / "out.kml", roads_file=project[1]).preview(NAME)) == _at(500)
 
 
-def test_a_small_margin_has_the_roads_loaded_again_sooner(project, monkeypatch):
+def _stage_file(monkeypatch, text):
+    monkeypatch.setattr(session_mod, "load_stage", lambda *_: (None, False, text))
+
+
+@pytest.mark.parametrize("margin", [150, 0, -30])
+def test_a_small_margin_has_the_roads_loaded_again_sooner(project, monkeypatch, margin):
     asked = []
     monkeypatch.setattr(session_mod, "stage_roads", lambda *_, coords, **__: asked.append(len(coords)) or _osm())
-    monkeypatch.setattr(session_mod, "fetch_margin", lambda raw: 150.0)
+    _stage_file(monkeypatch, f"[terrain]\nmargin = {margin}\n")
     s = Session(project[0])
     s.preview(NAME)
     s.set_line(NAME, _line(*range(0, 1301, 100)))  # 100 m further, of the 150 m there are
     s.preview(NAME)
     assert len(asked) == 2
+
+
+def test_a_stage_file_that_cannot_be_read_leaves_no_download_running(project, monkeypatch):
+    monkeypatch.setattr(session_mod, "stage_roads", lambda *_, **__: _osm())
+    _stage_file(monkeypatch, "[terrain")
+    s = Session(project[0])
+    with pytest.raises(ValueError):
+        s.preview(NAME)
+    assert s.downloads() == []
 
 
 def test_the_roads_are_loaded_again_for_a_line_that_leaves_them(project, monkeypatch):
