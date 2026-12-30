@@ -43,7 +43,7 @@ from .ground_bake import write_ground_bake
 from .land_cover import write_land_cover
 from .pacenotes import make_pacenotes, road_grip
 from .pacenotes import summary as pacenote_summary
-from .terrain_mesh import ZONES_LIGHT, ZONES_LONG, Frame, build_tiles
+from .terrain_mesh import ZONES_LIGHT, ZONES_LONG, Frame, build_tiles, least_triangles
 from .vista import build_vista
 
 SCHEMA, VERSION = "acrxs/stage-ir", 2
@@ -51,8 +51,9 @@ CORRIDOR = 250.0  # m, as in the DR2 exporter
 GATE_STEP = 10.0  # m between gates (DR2 gates are ~10-15 m apart)
 MAX_GRADE = 0.20  # audit threshold for the longitudinal grade between gates
 # Collision triangles (the builder draws the collision ground as the visible mesh too) above which the terrain is
-# built again with ZONES_LONG: a long stage (Perafort SS7) only, the others keep ZONES_LIGHT.
+# built with ZONES_LONG: a long stage (Perafort SS7) only, the others keep ZONES_LIGHT.
 TERRAIN_BUDGET = 3_000_000
+SURELY_OVER = 1.01  # times the budget: least_triangles() above it settles ZONES_LONG (points at one place count twice)
 STOP_BOX_WHL = (4.0, 10.0)  # stop-zone trigger height and length (m); its width is the road's + 2 m
 # Where the start goes. A start placemark is used as it is (a warning when the road there is not plain). Without
 # one, the start is moved forward to the first point where START_PLAIN m either side of the line are straight,
@@ -430,11 +431,12 @@ def _drawn_at(s: np.ndarray, runs: list[dict], menu_surface: str) -> np.ndarray:
 
 
 def _terrain_tiles(
-    stage: Stage, road: _Road, ground, frame: Frame, st: np.ndarray, surface, rs_plan, zones, drawn=None
+    stage: Stage, road: _Road, ground, frame: Frame, st: np.ndarray, surface, rs_plan, zones, drawn=None, **coarser
 ):
     """The road-adaptive terrain mesh's tiles: the road found as an area (side roads, junction corners) is road in the
     mesh too; painted lines on the tarmac ([road_lines]); the roadside's ditches, verge looks and edge strips. drawn: the
-    road's style per centreline vertex (_drawn_at), which a gravel ditch beside a dirt road takes the soil of."""
+    road's style per centreline vertex (_drawn_at), which a gravel ditch beside a dirt road takes the soil of.
+    coarser: build_tiles' coarser and too_many."""
     from ..process.surface import SurfaceLabels
 
     labels = SurfaceLabels(stage.area)
@@ -468,6 +470,7 @@ def _terrain_tiles(
         edge_strip=rs_plan.edge_strip_widths() if rs_plan is not None else None,
         road_lines=paint,
         banks=banks,
+        **coarser,
     )
 
 
@@ -813,13 +816,14 @@ def export_stage_ir(
     drawn = _drawn_at(s, runs, menu_surface["category"])
     tree = cKDTree(g.c3[:, :2])
     pos, prims = fit_terrain(
-        lambda zones: _collision(
-            _terrain_tiles(stage, road, ground, frame, st, surface, rs_plan, zones, drawn),
+        lambda zones, **coarser: _collision(
+            _terrain_tiles(stage, road, ground, frame, st, surface, rs_plan, zones, drawn, **coarser),
             tree,
             frame,
             rock_at,
             surfaces,
-        )
+        ),
+        lambda points, holes: least_triangles(points, holes, tree, CORRIDOR),
     )
     tri_total = sum(len(v) for v in prims.values())
 
@@ -1013,16 +1017,30 @@ def start_check(s: np.ndarray, cl: np.ndarray, hw: np.ndarray, at: float) -> dic
     }
 
 
-def fit_terrain(make, budget: int = TERRAIN_BUDGET):
-    """make(zones) -> (positions, primitives): with ZONES_LIGHT, and again with ZONES_LONG when that exceeds `budget`
-    triangles (said in the log)."""
-    pos, prims = make(ZONES_LIGHT)
-    n = sum(len(v) for v in prims.values())
-    if n <= budget:
-        return pos, prims
-    pos, prims = make(ZONES_LONG)
-    m = sum(len(v) for v in prims.values())
-    print(f"  terrain: {n:,} triangles is over {budget:,}: built again 8 m apart from 60 to 200 m off the road ({m:,})")
+def fit_terrain(make, least, budget: int = TERRAIN_BUDGET):
+    """The terrain with ZONES_LIGHT, or with ZONES_LONG when that exceeds `budget` triangles (said in the log).
+    make(zones, coarser=, too_many=) -> (positions, primitives), the last two as build_tiles'; least(points, holes): at
+    least how many triangles that mesh has, which settles most long stages before their mesh is made. Too close to the
+    budget to tell, the mesh is made and counted, and made again when it is over."""
+    told = 0
+
+    def too_many(points, holes) -> bool:
+        nonlocal told
+        n = least(points, holes)
+        told = n if n > SURELY_OVER * budget else 0
+        return told > 0
+
+    count = lambda prims: sum(len(v) for v in prims.values())  # noqa: E731
+    pos, prims = make(ZONES_LIGHT, coarser=ZONES_LONG, too_many=too_many)
+    over = f"over {told:,}" if told else f"{count(prims):,}"
+    if not told:
+        if count(prims) <= budget:
+            return pos, prims
+        pos, prims = make(ZONES_LONG)
+    print(
+        f"  terrain: {over} triangles 4 m apart from 60 to 200 m off the road, more than {budget:,}: "
+        f"built 8 m apart there ({count(prims):,})"
+    )
     return pos, prims
 
 

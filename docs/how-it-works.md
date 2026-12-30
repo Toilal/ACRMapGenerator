@@ -176,7 +176,8 @@ Vertices:
   (`export/banks.py`).
 - **Elsewhere:** a global integer grid whose spacing grows with distance from the road. Package: 1 m within 40 m,
   4 m to 200 m, 16 m beyond. Stage IR (lighter, see below): 1 m to 15 m, 2 m to 60 m, 4 m to 200 m, 16 m beyond;
-  a stage whose terrain would exceed 3 M triangles (a long one) takes 8 m from 60 to 200 m, and its log says so.
+  a stage whose terrain would exceed 3 M triangles (a long one) takes 8 m from 60 to 200 m, and its log says so. The
+  mesh's points alone tell most such stages, before anything is triangulated.
 
 All of it is one Delaunay triangulation, cut into 1024 m tiles afterwards: each triangle is whole in the tile its
 centre is in. So the mesh is crack-free, normals have no seams, and the road's edges, lines and ditches run on over a
