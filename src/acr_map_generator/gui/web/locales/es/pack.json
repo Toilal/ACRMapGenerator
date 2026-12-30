@@ -14,7 +14,7 @@
   "pack.close": "Cerrar",
   "pack.show": "Mostrar en su carpeta",
   "pack.share": "Compartir en ACRMG Hub…",
-  "pack.share.title": "Abre el archivo en ACRMG Hub. El hub guarda un enlace, no el archivo: sube antes el archivo a internet (Google Drive, Dropbox, ...) y pon allí su enlace",
+  "pack.share.title": "Abre el archivo en ACRMG Hub. El hub guarda un enlace, no el archivo: sube antes el archivo a internet (Google Drive, Dropbox, ...), compártelo con cualquiera que tenga el enlace y pon ese enlace en el hub",
   "pack.getHub": "Para compartirlo con todos, instala ACRMG Hub.",
   "pack.getHub.open": "Obtener ACRMG Hub",
   "pack.save.confirm": "Hay cambios sin guardar. El archivo .acrmgpack lleva el proyecto tal como está guardado. ¿Guardar ahora?",
