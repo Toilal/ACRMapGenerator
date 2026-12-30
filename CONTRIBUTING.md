@@ -24,7 +24,11 @@ By submitting a contribution you agree that it is licensed under the licence of 
   (Street View, Google 3D Tiles, ...).
 - **Shipped geometry comes from LiDAR/DEM, not OSM.** OSM may locate the route and suggest attributes. It must not
   end up in exported geometry.
-- **No game files, no generated data.** This tool never reads or writes game data. Don't commit game assets, `.pak` /
+- **The user's own game stays on the user's PC.** The app may read from the user's own copy of the game what it shows or
+  plays to that user, such as the co-driver's voices. What it reads is kept on that PC, in the app data folder. It never goes in
+  the repository, a project, a Stage IR or an `.acrmgpack`, and is not sent to another PC or a server. When it cannot be
+  read, the app works without it. Stages are still made from open data only.
+- **No game files, no generated data in the repository.** Don't commit game assets, `.pak` /
   `.ucas` / `.utoc` / `.uasset` files, `.usmap` mappings, Oodle libraries, screenshots showing game art, logs with
   personal paths, or anything from `data/` (downloaded geodata, meshes) or `out/` (Stage IRs). `scripts/check_repo_content.py`
   enforces this for tracked files.

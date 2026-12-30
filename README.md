@@ -160,8 +160,8 @@ open data (LiDAR, OSM) ──► generator ──► Stage IR ──► builder 
 With this one repository, a real road becomes a stage you can drive in the game. The **generator** (`src/`,
 Python) makes the road's shape, the physics ground the car drives on, the gates, the timing points (splits) and the
 distant terrain from open data, and writes them as a **Stage IR**. The **builder** (`builder/`) builds the Stage IR
-into an ACR stage mod with its own menu entry and installs it alongside other stage mods. The generator uses only
-open data and never reads or writes game files. The builder runs on your PC with your own copy of the game. No game
+into an ACR stage mod with its own menu entry and installs it alongside other stage mods. The generator makes
+stages from open data only, never from game files. The builder runs on your PC with your own copy of the game. No game
 files are part of this repository.
 
 This project is developed with the help of AI coding assistants. Every change is reviewed by the maintainer.

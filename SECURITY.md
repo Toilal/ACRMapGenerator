@@ -14,7 +14,8 @@ Include what you found, the version (`pyproject.toml`), and how to reproduce it.
 ACR Map Generator runs locally. It reads and writes only in its projects folder (each project's
 files, each stage's `build/` cache and `stage_ir/` results; [docs/projects.md](docs/projects.md)) and its app data folder.
 It makes network requests only to the open-data services it uses (IGN Géoplateforme, the Overpass API), with a
-generic `User-Agent: acr-map-generator/0.1` and no personal data. It never reads or writes game files.
+generic `User-Agent: acr-map-generator/0.1` and no personal data. Stages are made from open data only. What the app reads from
+your own copy of the game, such as the co-driver's voices, stays on your PC.
 
 ## Supported versions
 
