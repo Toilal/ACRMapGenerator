@@ -196,10 +196,9 @@ window.addEventListener("pywebviewready", async () => {
     const r = $("support-open").getBoundingClientRect();
     Object.assign($("support").style, { top: `${r.bottom + 6}px`, right: `${document.documentElement.clientWidth - r.right}px` });
   };
-  $("about-notices").onclick = openUrl(`${repo}/blob/main/THIRD_PARTY_NOTICES.md`);
   if (app.license) $("about-license").textContent = app.license;
   showWelcome(openUrl); // once after the app is installed or updated (welcome.js)
-  $("about").onclick = () => $("about-dialog").showModal();
+  $("about").onclick = openAbout; // about.js
   $("about-close").onclick = () => $("about-dialog").close();
   $("update-close").onclick = () => $("update-dialog").close();
   closeOnBackdrop($("update-dialog"));
