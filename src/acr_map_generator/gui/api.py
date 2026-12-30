@@ -74,6 +74,26 @@ def _open_path(path: Path, folder: bool = False) -> dict:
     return {"path": str(path)}
 
 
+HUB_RELEASES = "https://github.com/icq4ever/ACRMG.Hub-release/releases"  # ACRMG Hub's installers
+
+
+def _opener(ending: str) -> str | None:
+    """The program a double click on a file of this ending (".acrmgpack") opens on Windows, None when there is none (or
+    it is gone): Windows would then ask which one to use."""
+    import ctypes
+
+    query = ctypes.windll.shlwapi.AssocQueryStringW
+    ignore_unknown, executable = 0x400, 2  # ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_EXECUTABLE
+    size = ctypes.c_ulong(0)
+    query(ignore_unknown, executable, ending, None, None, ctypes.byref(size))
+    if not size.value:
+        return None
+    path = ctypes.create_unicode_buffer(size.value)
+    if query(ignore_unknown, executable, ending, None, path, ctypes.byref(size)) != 0:
+        return None
+    return path.value if os.path.isfile(path.value) else None
+
+
 WELCOME_SETTING = "welcome_seen"  # settings.json: the app's version whose welcome card was shown (Api.welcome)
 
 
@@ -1762,6 +1782,24 @@ class Api(AppApi):
         if not (self._pack and self._pack.result):
             raise RuntimeError("no file written yet")
         return _open_path(Path(self._pack.result["path"]), folder=True)
+
+    @_safe
+    def pack_hub(self) -> dict:
+        """Whether .acrmgpack files open in an app here, as ACRMG Hub's installer sets it: {"opens"}, None where the Hub
+        has no installer (not Windows); and where the installer is ("url")."""
+        import sys
+
+        return {"opens": bool(_opener(".acrmgpack")) if sys.platform == "win32" else None, "url": HUB_RELEASES}
+
+    @_safe
+    def pack_share(self) -> dict:
+        """The pack written last opened in ACRMG Hub, which has its author put it on the hub."""
+        if not (self._pack and self._pack.result):
+            raise RuntimeError("no file written yet")
+        path = Path(self._pack.result["path"])
+        if not path.is_file():
+            raise RuntimeError(f"{path} is not there any more: export it again")
+        return _open_path(path)
 
     @_safe
     def key_state(self) -> dict:

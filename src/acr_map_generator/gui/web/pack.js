@@ -1,7 +1,7 @@
 "use strict";
 // --- Export a pack (8 · Install): the project's built stages in one signed file, for others to install and drive
 // (export/stage_pack.py, docs/acrmgpack.md) ---
-const pack = { plan: null, job: null, timer: null, off: new Set() }; // off: the stages unticked, by id
+const pack = { plan: null, job: null, timer: null, off: new Set(), hub: null }; // off: the stages unticked, by id; hub: pack_hub's
 
 // a problem in the app's language ({code, stage, values, text}); one without a code as it came
 function packProblem(p) {
@@ -91,6 +91,8 @@ pack.draw = function () {
     $("pk-nologo").hidden = r.logo;
     $("pk-private").hidden = !r.private.length;
     $("pk-private").textContent = r.private.length ? t("pack.private", { files: r.private.join(", ") }) : "";
+    $("pk-share").hidden = !(pack.hub && pack.hub.opens);
+    $("pk-get-hub").hidden = !(pack.hub && pack.hub.opens === false);
   }
   const k = p.key;
   drawKeyState("pk-key-state", k);
@@ -121,6 +123,17 @@ pack.export = async function () {
   pack.timer = setInterval(pack.poll, 500);
 };
 
+// whether ACRMG Hub is there to open the file: asked again when the window is back in front, as it may be installed meanwhile
+pack.lookForHub = async function () {
+  if (!$("pack-dialog").open || !(pack.job && pack.job.result)) return;
+  try {
+    pack.hub = await api("pack_hub");
+  } catch (_) {
+    pack.hub = null; // not known: Show in its folder is there
+  }
+  pack.draw();
+};
+
 pack.jobChanged = function () {
   pack.draw();
   updateInstallButtons();
@@ -148,6 +161,7 @@ pack.poll = async function () {
     if (j.result && !pack.plan.key.backed_up) setTimeout(() => confirm(t("pack.key.backup.ask")) && authorKey.backup(), 300);
   }
   pack.jobChanged();
+  pack.lookForHub();
 };
 
 // --- the author's key (Settings): made, backed up, taken from a backup (core/signing.py) ---
@@ -275,6 +289,9 @@ window.addEventListener("pywebviewready", () => {
   $("pk-export").onclick = () => pack.export();
   $("pk-stop").onclick = () => window.pywebview.api.pack_cancel();
   $("pk-show").onclick = () => api("pack_show").catch(pack.fail);
+  $("pk-share").onclick = () => api("pack_share").catch(pack.fail);
+  $("pk-get").onclick = () => window.pywebview.api.open_url(pack.hub.url);
+  window.addEventListener("focus", pack.lookForHub);
   $("pk-key").onclick = () => state.showSettings();
   $("st-key-make").onclick = () => authorKey.make();
   $("st-key-backup").onclick = () => authorKey.backup();

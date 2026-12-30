@@ -432,3 +432,49 @@ def test_the_previews_are_the_logo_and_the_cropped_tile(project, tmp_path, monke
     monkeypatch.setattr(logo_style, "previews", fails)
     r = stage_pack.export(project, ["x_t"], tmp_path / "out2")
     assert not r["logo"] and "preview/logo.png" not in _open(r)
+
+
+@pytest.fixture
+def written(tmp_path, monkeypatch):
+    """The app with a pack just written, and what it opened."""
+    from types import SimpleNamespace
+
+    from acr_map_generator.gui import api as gui_api
+
+    app = gui_api.Api()
+    file = tmp_path / "a pack.acrmgpack"
+    file.write_bytes(b"PK")
+    app._pack = SimpleNamespace(result={"path": str(file)})
+    opened = []
+    monkeypatch.setattr(gui_api, "_open_path", lambda path, folder=False: opened.append((path, folder)) or {})
+    return app, file, opened
+
+
+def test_the_pack_written_is_opened_in_the_hub_app(written):
+    app, file, opened = written
+    app.pack_share()
+    assert opened == [(file, False)]
+    file.unlink()
+    assert "not there any more" in app.pack_share()["error"] and len(opened) == 1
+    app._pack = None
+    assert "no file written" in app.pack_share()["error"]
+
+
+@pytest.mark.parametrize(
+    ("platform", "opener", "opens"),
+    [("win32", r"C:\Hub\ACRMGHub.exe", True), ("win32", None, False), ("linux", None, None)],
+)
+def test_the_hub_app_is_offered_where_it_opens_packs(written, monkeypatch, platform, opener, opens):
+    from acr_map_generator.gui import api as gui_api
+
+    monkeypatch.setattr("sys.platform", platform)
+    monkeypatch.setattr(gui_api, "_opener", lambda ending: opener if ending == ".acrmgpack" else None)
+    hub = written[0].pack_hub()
+    assert hub["opens"] is opens and hub["url"].startswith("https://github.com/icq4ever/")
+
+
+@pytest.mark.skipif("sys.platform != 'win32'")
+def test_windows_tells_a_file_type_nothing_opens():
+    from acr_map_generator.gui.api import _opener
+
+    assert _opener(".acrmg_no_such_type") is None

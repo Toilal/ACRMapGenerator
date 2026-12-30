@@ -18,8 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   email is in the file only when you tick it. You choose whether ACRMG Hub gives the stages to everyone (as it is at first) or only to
   those who support ACRMG with a donation: they are then encrypted in the file. A file for
   everyone has your project's licence. One for supporters is for their own use (the new licence **Personal use only**)
-  until you open it to everyone on ACRMG Hub, then it has your project's too. The export window names them. Nothing installs the file yet: ACRMG Hub, the app for that, is to come
-  ([format](docs/acrmgpack.md)).
+  until you open it to everyone on ACRMG Hub, then it has your project's too. The export window names them. ACRMG Hub, an app of its own, installs the file: once it is written,
+  **Share on ACRMG Hub…** opens it there to be shared, or says where to get the app ([format](docs/acrmgpack.md)).
 
 - **Log in to ACRMG Hub** (#243): Settings, **ACRMG Hub account**. The login is on the hub's own page in your browser, so
   the app never sees a password. The name shown can be changed there, and the account deleted. After the first
