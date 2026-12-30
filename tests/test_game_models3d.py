@@ -19,7 +19,8 @@ const read = (f) => { const b = fs.readFileSync(f); return g.parseModel(b.buffer
 const tried = (f) => { try { read(f); return "read"; } catch (e) { return e.message; } };
 const model = read("house.model"), tree = read("tree.model");
 const at = (x, z, house = false, triangles = 1) => ({ x, y: 0, z, house, triangles });
-const xs = (places, ...more) => [...g.nearest(places, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }, 0.7, ...more)].map((p) => [p.x, p.z]);
+const options = { trees_m: 350, houses_m: 900, triangles: 1e6 };
+const xs = (places, other) => [...g.nearest(places, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }, 0.7, { ...options, ...other })].map((p) => [p.x, p.z]);
 
 const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 3);
 const shown = () => [0, 1, 2].map((i) => { const m = new THREE.Matrix4(); boxes.getMatrixAt(i, m); return m.elements[0]; });
@@ -33,7 +34,8 @@ const parent = new THREE.Group(), camera = new THREE.PerspectiveCamera(60, 1.5, 
 const models = new Map([["/Game/H", model], ["/Game/T", tree], ["/Game/U", read("unread.model")]]);
 const drawn = g.gameModels(models, new Map([["/Game/T_Wall", new THREE.Texture()]]), places, parent); // no picture of the tree's
 const steps = [shown()];
-const step = () => { camera.updateMatrixWorld(); drawn.choose(camera); steps.push(shown()); };
+let now = options;
+const step = () => { camera.updateMatrixWorld(); drawn.choose(camera, now); steps.push(shown()); };
 step();
 camera.position.z = -1950;
 step();
@@ -48,6 +50,9 @@ camera.rotation.y = 0;
 step();
 const hit = (x) => new THREE.Raycaster(new THREE.Vector3(x, 2, -1900), new THREE.Vector3(0, 0, -1)).intersectObjects(parent.children).map((h) => h.distance);
 const hits = [hit(3), hit(500)];
+now = { ...options, houses_m: 0 };
+const inView0 = parent.children[0].children.map((m) => m.count);
+step();
 const inView = parent.children[0].children.map((m) => m.count);
 drawn.dispose();
 steps.push(shown());
@@ -57,8 +62,9 @@ console.log(JSON.stringify({
   looks: [...model.materials, ...tree.materials].map(g.lookOf),
   textures: g.texturesOf(models),
   view: xs([at(0, -100), at(0, 100), at(5, 30), at(0, -360), at(0, -360, true), at(0, -901, true)]),
-  most: xs([at(0, -300), at(0, -100), at(0, -200)], 2),
-  drawn: drawn.drawn, steps, inView, hits, left: parent.children.length,
+  most: xs([at(0, -300), at(0, -100), at(0, -200)], { triangles: 2 }),
+  off: xs([at(0, -100), at(0, 0), at(0, -100, true)], { trees_m: 0 }).length,
+  drawn: drawn.drawn, steps, inView: [...inView0, ...inView], hits, left: parent.children.length,
 }));
 """
 
@@ -142,6 +148,7 @@ def test_a_material_is_drawn_in_its_colour_texture(got):
 def test_the_nearest_in_view_are_the_games(got):
     """Trees to 350 m, houses to 900; one beside the camera wherever it looks; the nearest first when they are too many."""
     assert sorted(got["view"]) == [[0, -360], [0, -100], [5, 30]]
+    assert got["off"] == 1  # with 0 for the trees, only the house
     assert got["most"] == [[0, -100], [0, -200]]
 
 
@@ -149,12 +156,13 @@ def test_a_simple_shape_goes_only_where_the_game_model_is(got):
     assert (
         got["drawn"] == 2
     )  # not the tree, one of its textures is not there, nor the one whose material could not be read
-    start, first, there, same, behind, back, end = got["steps"]
+    start, first, there, same, behind, back, off, end = got["steps"]
     assert start == [1, 1, 1] and first == [0, 1, 1]
     assert there == same == [1, 0, 1]
     assert behind == [1, 1, 1]  # it looks away, from too far for one beside it
     assert end == [1, 1, 1] and got["left"] == 0
-    assert back == [1, 0, 1] and got["inView"] == [1]
+    assert back == [1, 0, 1] and got["inView"] == [1, 0]
+    assert off == [1, 1, 1]  # the setting changed: chosen again where it stands
 
 
 def test_a_click_finds_a_model_by_its_box(got):

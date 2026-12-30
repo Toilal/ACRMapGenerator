@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { rallyShape } from "./rally_shapes3d.js";
-import { FLAT, SORTED, classNumber, groundMaterial, loadGroundTextures, wantedTextures } from "./ground_textures3d.js";
+import { FLAT, SORTED, classNumber, groundFar, groundMaterial, loadGroundTextures, wantedTextures } from "./ground_textures3d.js";
 import { gameModels, loadModels, loadPictures, texturesOf } from "./game_models3d.js";
 
 const SKY = 0xbfd4e6;
@@ -47,6 +47,8 @@ const v3 = {
   maps: null, // the game's textures for them (loadGroundTextures), and `urls` they were made from
   places: [], // the trees and buildings that have a model of the game's (addScenery)
   models: null, // those models (game_models3d.js), chosen again as the camera goes; urls: what they were loaded from
+  modelKinds: "", // the kinds they were asked for
+  modelsRun: 0, // counts the times they were asked for: an earlier one stops
   modelsFor: 0, // the loading they were asked for, as mapsFor
   mapsFor: 0, // the loading (v3.loading) they were asked for; 0 to ask again, when some did not come
 };
@@ -569,8 +571,9 @@ function applyGround() {
     const l = o.userData.looks;
     if (l) o.material = (v3.groundChoice ?? l.own) ? l.native : l.aerial;
   });
-  document.getElementById("v3-ground-note").hidden = !native || !groundSaid;
-  if (native && v3.root && v3.groundsReady === v3.loading) gameTextures();
+  groundFar.value = options().ground_m;
+  document.getElementById("v3-ground-note").hidden = !native || !groundSaid || !groundFar.value;
+  if (native && groundFar.value && v3.root && v3.groundsReady === v3.loading) gameTextures();
 }
 
 // files of the game by their /Game/ path (api.ground_textures): those kept, or `read` from it first
@@ -579,31 +582,49 @@ async function gameFiles(wanted, read) {
   return r.error ? { urls: {}, why: "failed", detail: r.error } : r;
 }
 
+// Settings, The 3D view (gui/view3d.py)
+const options = () => state.info.view3d;
+const kinds = () => [options().trees_m > 0, options().houses_m > 0].join(); // which are the game's at all
+function optionsChanged() {
+  wake();
+  if (!v3.root) return;
+  if (kinds() !== v3.modelKinds) {
+    dropModels();
+    modelsNote(null);
+  }
+  if (v3.groundsReady !== v3.loading) return;
+  applyGround();
+  gameScenery();
+}
+
 // the game's own trees and houses for the stages shown: with the files kept at once, then with those read from the game, or
 // from the PC that has it. Asked for once for each loading, and again (show) when some did not come
 async function gameScenery() {
-  const run = v3.loading;
-  if (v3.modelsFor === run || !v3.places.length || !window.pywebview.api.ground_textures) return;
-  v3.modelsFor = run;
-  const paths = [...new Set(v3.places.map((p) => p.path))];
+  const { trees_m, houses_m } = options(),
+    places = v3.places.filter((p) => (p.house ? houses_m : trees_m) > 0);
+  if (v3.modelsFor === v3.loading || !places.length || !window.pywebview.api.ground_textures) return;
+  v3.modelsFor = v3.loading;
+  v3.modelKinds = kinds();
+  const run = ++v3.modelsRun;
+  const paths = [...new Set(places.map((p) => p.path))];
   for (const read of [false, true]) {
-    if (read && v3.models?.drawn !== v3.places.length) modelsNote("map.v3.models.reading");
+    if (read && v3.models?.drawn !== places.length) modelsNote("map.v3.models.reading");
     const files = await gameFiles(paths, read);
-    if (run !== v3.loading) return;
+    if (run !== v3.modelsRun) return;
     const models = await loadModels(files.urls);
     const textures = await gameFiles(texturesOf(models), read);
-    if (run !== v3.loading) return;
+    if (run !== v3.modelsRun) return;
     const urls = JSON.stringify([files.urls, textures.urls]);
     if (models.size && urls !== v3.models?.urls) {
       const pictures = await loadPictures(textures.urls, v3.renderer);
-      if (run !== v3.loading) return pictures.forEach((p) => p.dispose());
-      dropModels();
-      v3.models = { ...gameModels(models, pictures, v3.places, v3.root), urls };
+      if (run !== v3.modelsRun) return pictures.forEach((p) => p.dispose());
+      v3.models?.dispose();
+      v3.models = { ...gameModels(models, pictures, places, v3.root), urls };
       v3.models.group.visible = sceneryShown();
       wake();
     }
     if (!read) continue;
-    if (v3.models?.drawn === v3.places.length) return modelsNote(null);
+    if (v3.models?.drawn === places.length) return modelsNote(null);
     const r = files.why ? files : textures;
     const lacking = Object.keys(files.urls).length < paths.length || r.why;
     modelsNote(`map.v3.models.why.${r.why || (lacking ? "failed" : "undrawable")}`, { name: r.name, error: r.detail || "" });
@@ -613,6 +634,8 @@ async function gameScenery() {
 function dropModels() {
   v3.models?.dispose();
   v3.models = null;
+  v3.modelsFor = 0;
+  v3.modelsRun++; // one still asking stops there
 }
 // the game's textures for the stages shown: those kept at once, then read from the game, or from the PC that has it, what is
 // not there or has changed. Asked for once for each loading, and again (applyGround) as long as some are missing
@@ -672,7 +695,7 @@ function groundNote(key, opts) {
   groundSaid = key ? [key, opts] : null;
   const e = document.getElementById("v3-ground-note");
   e.textContent = key ? t(key, opts) : "";
-  e.hidden = !key || !(v3.groundChoice ?? v3.groundOwn);
+  e.hidden = !key || !groundFar.value || !(v3.groundChoice ?? v3.groundOwn);
 }
 // and the one under the trees and buildings' box
 let modelsSaid = null;
@@ -969,7 +992,8 @@ function groundAt(e) {
   const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   const ray = new THREE.Raycaster();
   ray.setFromCamera(ndc, v3.camera);
-  return ray.intersectObjects(v3.root.children, true).find((h) => h.object.isMesh && h.object.visible) || null;
+  const shown = (o) => !o || (o.visible && shown(o.parent));
+  return ray.intersectObjects(v3.root.children, true).find((h) => h.object.isMesh && shown(h.object)) || null;
 }
 
 // turning (left drag) goes around the spot clicked, not the orbit centre (#276): the camera and the centre turn about
@@ -2351,7 +2375,7 @@ function tick(t) {
   else drawView(); // at rest the card runs slower: says nothing of how it moves
 }
 function drawView() {
-  if (v3.models?.group.visible) v3.models.choose(v3.camera);
+  if (v3.models?.group.visible) v3.models.choose(v3.camera, options());
   v3.renderer.render(v3.scene, v3.camera);
   if (v3.drive.on && MM.on && v3.line) drawMinimap();
 }
@@ -2586,6 +2610,7 @@ function step(d) {
 
 window.viewer3d = {
   show,
+  optionsChanged,
   setRally,
   hide,
   tv,

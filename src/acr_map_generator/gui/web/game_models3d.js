@@ -3,9 +3,6 @@
 import * as THREE from "three";
 import { fetched, parseDds, pictureOf } from "./ground_textures3d.js";
 
-const TREES_M = 350, // m from the camera: the farthest drawn as the game's
-  HOUSES_M = 900;
-const TRIANGLES = 1.5e6; // of them all at most, the nearest first
 const AROUND_M = 40; // m from the camera: drawn wherever it looks
 // how far the camera goes (m) or turns (radians) before they are chosen again
 const STEP_M = 15,
@@ -53,12 +50,13 @@ export const texturesOf = (models) => [
 ];
 
 // which of the places ({x, y, z, triangles, house}) are drawn as the game's from `from`, looking along `to` (a unit vector)
-// with a view `half` radians wide on each side
-export function nearest(places, from, to, half, triangles = TRIANGLES) {
+// with a view `half` radians wide on each side; options: how far, and the triangles they may have (gui/view3d.py)
+export function nearest(places, from, to, half, options) {
+  let { triangles } = options;
   const near = [],
     seen = Math.cos(Math.min(Math.PI, half + 2 * TURN));
   for (const p of places) {
-    const most = p.house ? HOUSES_M : TREES_M;
+    const most = p.house ? options.houses_m : options.trees_m;
     const x = p.x - from.x,
       y = p.y - from.y,
       z = p.z - from.z,
@@ -140,7 +138,7 @@ function hitBoxes(raycaster, hits) {
 }
 
 // The models at their places ({path, x, y, z, matrix, house, shapes: [{mesh, i, matrix}] the simple ones it stands for}), into
-// `parent`: {drawn: how many of the places can be, choose(camera): draw the nearest it sees, dispose()}. A model lacking one of its
+// `parent`: {drawn: how many of the places can be, choose(camera, options): draw the nearest it sees, dispose()}. A model lacking one of its
 // textures is left out: its simple shapes stay.
 export function gameModels(models, pictures, places, parent) {
   const materials = new Map(),
@@ -178,7 +176,7 @@ export function gameModels(models, pictures, places, parent) {
     ready.push(p);
   }
   let before = new Set(),
-    was = null; // where the camera was and looked, and how wide
+    was = null; // where the camera was and looked, how wide, and the options
   const none = new THREE.Matrix4().makeScale(0, 0, 0);
   const shape = (p, shown) => {
     for (const s of p.shapes) {
@@ -189,14 +187,14 @@ export function gameModels(models, pictures, places, parent) {
   return {
     group,
     drawn: ready.length,
-    choose(camera) {
+    choose(camera, options) {
       const from = camera.getWorldPosition(new THREE.Vector3()),
         to = camera.getWorldDirection(new THREE.Vector3());
       const up = Math.tan((camera.fov * Math.PI) / 360),
         half = Math.atan(Math.hypot(up, up * camera.aspect));
-      if (was && was.from.distanceTo(from) < STEP_M && was.to.angleTo(to) < TURN && Math.abs(half - was.half) < TURN) return;
-      was = { from, to, half };
-      const now = nearest(ready, from, to, half);
+      if (was && was.options === options && was.from.distanceTo(from) < STEP_M && was.to.angleTo(to) < TURN && Math.abs(half - was.half) < TURN) return;
+      was = { from, to, half, options };
+      const now = nearest(ready, from, to, half, options);
       for (const p of before) if (!now.has(p)) shape(p, true);
       for (const p of now) if (!before.has(p)) shape(p, false);
       before = now;

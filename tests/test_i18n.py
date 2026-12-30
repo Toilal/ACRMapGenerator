@@ -281,3 +281,22 @@ def test_the_welcome_card_once_a_version(monkeypatch):
     assert a.welcome() == {"version": "0.12.0"}
     monkeypatch.setattr(paths, "app_version", lambda: "")
     assert a.welcome() is None
+
+
+def test_the_3d_views_options():
+    from acr_map_generator.core import paths
+    from acr_map_generator.gui import api as api_mod
+    from acr_map_generator.gui import view3d
+
+    a = api_mod.Api()
+    first = {name: default for name, (default, _) in view3d.OPTIONS.items()}
+    assert a.info()["view3d"] == a.settings()["view3d"] == first
+    assert a.set_view3d({"trees_m": 0})["view3d"] == {**first, "trees_m": 0}
+    a.set_view3d({"triangles": 3e6})
+    assert a.info()["view3d"] == {**first, "trees_m": 0, "triangles": 3_000_000}
+    for bad in ({"trees_m": -1}, {"trees_m": 1e9}, {"trees_m": float("nan")}, {"trees_m": "5"}, {"other": 1}):
+        assert "error" in a.set_view3d(bad)
+    assert a.info()["view3d"]["trees_m"] == 0
+    assert a.set_view3d(None)["view3d"] == first and "view3d" not in paths.load_settings()
+    paths.save_settings({"view3d": {"trees_m": "far", "houses_m": 5}})  # changed by hand
+    assert a.info()["view3d"] == {**first, "houses_m": 5}

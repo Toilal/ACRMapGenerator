@@ -13,6 +13,7 @@ from .. import logo_style, weather
 from ..core.stage import ADVANCED_RANGES, load_stage, stage_exists
 from ..core.surfaces import ROAD_AUTO, ROAD_LOOKS, SURFACES, looks_for
 from ..session import Session
+from . import view3d
 from .common import AppApi, _app_info, _language, _safe, _theme
 
 PROJECT_FILES = ("ACR Map Generator projects (*.acrmg)",)
@@ -133,6 +134,7 @@ class Api(AppApi):
             "initial_file": self._initial,
             "app": _app_info(),
             "theme": _theme(),  # light, dark or the system's (gui/web/theme.js)
+            "view3d": view3d.options(),
             "language": _language(),  # the app's text in it (gui/web/i18n.js)
             "debug": os.environ.get("ACRMG_GUI_DEBUG") == "1",
         }
@@ -285,6 +287,7 @@ class Api(AppApi):
             "check_updates": update.enabled(),
             "language": _language(),
             "theme": _theme(),
+            "view3d": view3d.options(),
             "work_dir": str(stage_mod.PROJECTS_DIR.parent),
             "default_work_dir": str(paths.default_work_dir()),
             "projects_dir": str(stage_mod.PROJECTS_DIR),
@@ -293,6 +296,12 @@ class Api(AppApi):
         }
 
     # --- the game on another PC (remote/) ---
+
+    @_safe
+    def set_view3d(self, new: dict | None) -> dict:
+        """Settings, The 3D view: these options changed ({name: value}, gui/view3d.py), or every one as at first (None)."""
+        view3d.change(new)
+        return self.settings()
 
     def _remote_settings(self) -> dict:
         """Whether step 8 is done by another PC, and the one paired with: {on, name, where} (name None: none)."""

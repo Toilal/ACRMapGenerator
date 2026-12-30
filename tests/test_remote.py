@@ -1389,6 +1389,23 @@ def test_one_that_cannot_be_had_does_not_lose_the_others(there, textured, monkey
     assert set(got.files) == {T_TWO} and got.why == "failed" and "damaged" in got.detail
 
 
+def test_what_was_read_there_before_the_connection_is_lost_is_kept(there, textured, monkeypatch):
+    monkeypatch.setattr(game_textures, "BATCH", 1)
+    call, asked = client.Link.call, []
+
+    def lost(self, name, **kw):
+        if name == "textures":
+            asked.append(kw["wanted"])
+            if len(asked) == 2:
+                raise client.NoAnswer("lost")
+        return call(self, name, **kw)
+
+    monkeypatch.setattr(client.Link, "call", lost)
+    got = there.game_textures([T_ONE, T_TWO])
+    assert set(got.files) == {T_ONE} and got.why == "noAnswer"
+    assert set(there.game_textures([T_ONE, T_TWO]).files) == {T_ONE, T_TWO}
+
+
 def test_nothing_but_the_ground_textures_can_be_asked_for(there, textured, tmp_path):
     there.game_textures([T_ONE])
     link = there._link

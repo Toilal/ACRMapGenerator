@@ -364,11 +364,14 @@ function wireProjects() {
     }
   };
   const sd = $("settings-dialog");
+  const view3dInputs = document.querySelectorAll("#st-view3d input");
+  const unitOf = (e) => (e.dataset.option === "triangles" ? 1e6 : 1);
   let shown = null; // the settings last shown: drawn again in another language
   const showSettings = (s) => {
     shown = s;
     $("st-check-updates").checked = s.check_updates !== false;
     $("st-theme").value = s.theme;
+    for (const e of view3dInputs) e.value = s.view3d[e.dataset.option] / unitOf(e);
     $("st-language").replaceChildren(
       ...Object.entries(LANGUAGES).map(([code, name]) => el("option", { value: code, textContent: name, selected: code === s.language })),
     );
@@ -494,5 +497,21 @@ What was found in it stays, so its stages still build. It is downloaded again on
     showSettings(s);
     setTheme(s.theme);
   };
+  let view3dSaved = Promise.resolve(); // one change after the other: each is written with the others
+  const setView3d = (change) =>
+    (view3dSaved = view3dSaved.then(async () => {
+      const s = await api("set_view3d", change);
+      if (s.error) return reportError(s.error);
+      showSettings(s);
+      state.info.view3d = s.view3d;
+      window.viewer3d?.optionsChanged();
+    }));
+  for (const e of view3dInputs)
+    e.onchange = () => {
+      const value = Math.min(+e.max, Math.max(0, e.valueAsNumber)); // NaN: left empty
+      if (Number.isNaN(value)) return showSettings(shown);
+      setView3d({ [e.dataset.option]: value * unitOf(e) });
+    };
+  $("st-view3d-default").onclick = () => setView3d(null);
   for (const d of [np, sd, $("move-dialog")]) closeOnBackdrop(d);
 }

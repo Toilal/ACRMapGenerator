@@ -150,9 +150,7 @@ def drop_damaged(wanted: Iterable[str]) -> None:
             seen = file, file.stat().st_mtime_ns
             if seen in _sound:
                 continue
-            with open(file, "rb") as f:
-                right = hashlib.file_digest(f, "sha256").hexdigest() == sha
-            if right:
+            if _sha(file) == sha:
                 _sound.add(seen)
             else:
                 file.unlink()
@@ -179,8 +177,7 @@ def keep(new: dict[str, tuple[Path, str]]) -> None:
     with work_lock.FileLock(folder() / "index.lock", "another app is keeping textures", wait=30):
         have = _index()
         for path, (file, game) in new.items():
-            with open(file, "rb") as f:
-                sha = hashlib.file_digest(f, "sha256").hexdigest()
+            sha = _sha(file)
             have[path] = [sha, file.stat().st_size, game]
             if not _there(path, have[path]):
                 shutil.move(file, _file(path, sha))
@@ -249,20 +246,27 @@ def _read(wanted: list[str], log: Callable[[str], None]) -> tuple[str, str]:
 
 def _oodle(work: Path) -> Path:
     """The folder of the tool's Oodle library: a copy of the one an install's tools have, when there is one, for a PC that
-    cannot download it (builder/docs/troubleshooting.md). One the tool got by itself is left as it is."""
-    own = work / "bin" / TOOL
-    copied = own / "oodle-copied.txt"  # the content of the one copied: the user may have put another there since
+    cannot download it (builder/docs/troubleshooting.md). Another one there, the tool's or the user's, is left as it is."""
+    own, copied = work / "bin" / TOOL / OODLE, work / "bin" / TOOL / "oodle-copied.txt"
     files = (work / "bin" / t / OODLE for t in ("acr-ref", "acr-additive"))
     file = next((f for f in files if f.is_file()), None)
-    if file is None or ((own / OODLE).exists() and not copied.exists()):
-        return own
-    sha = hashlib.sha256(file.read_bytes()).hexdigest()
-    if not (own / OODLE).exists() or copied.read_text(encoding="utf-8") != sha:
-        own.mkdir(parents=True, exist_ok=True)
-        copied.write_text(sha, encoding="utf-8")
-        shutil.copyfile(file, own / f"{OODLE}.new")
-        (own / f"{OODLE}.new").replace(own / OODLE)
-    return own
+    if file is None:
+        return own.parent
+    theirs, mine = _sha(file), _sha(own) if own.exists() else None
+    if mine not in (None, theirs) and not (copied.exists() and copied.read_text(encoding="utf-8") == mine):
+        return own.parent
+    if mine != theirs:
+        own.parent.mkdir(parents=True, exist_ok=True)
+        new = own.with_name(f"{OODLE}.new")
+        shutil.copyfile(file, new)
+        new.replace(own)
+    copied.write_text(theirs, encoding="utf-8")
+    return own.parent
+
+
+def _sha(file: Path) -> str:
+    with open(file, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def _tool(work: Path, log: Callable[[str], None]) -> Path | None:

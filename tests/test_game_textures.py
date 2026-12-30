@@ -276,10 +276,27 @@ def test_the_tool_takes_the_oodle_library_an_install_has(pc):
     (pc / "bin" / "acr-ref" / gt.OODLE).write_text("a good one")  # the first was damaged
     gt.read([SOIL])
     assert tool_file(pc, gt.OODLE).read_text() == "a good one"
-    tool_file(pc, "oodle-copied.txt").unlink()
-    tool_file(pc, gt.OODLE).write_text("the tool's own")
+    tool_file(pc, gt.OODLE).write_text("the tool's own")  # downloaded since, in place of the copy
     gt.read([ROCK])
     assert tool_file(pc, gt.OODLE).read_text() == "the tool's own"
+
+
+def test_an_oodle_library_that_could_not_be_replaced_is_tried_again(pc, monkeypatch):
+    theirs = pc / "bin" / "acr-ref" / gt.OODLE
+    theirs.parent.mkdir(parents=True)
+    theirs.write_text("damaged")
+    gt.read([GRASS])
+    theirs.write_text("a good one")
+
+    def in_use(self, to):
+        raise PermissionError("in use")
+
+    with monkeypatch.context() as m:
+        m.setattr(Path, "replace", in_use)
+        gt.read([SOIL])
+    assert tool_file(pc, gt.OODLE).read_text() == "damaged"
+    gt.read([SOIL])
+    assert tool_file(pc, gt.OODLE).read_text() == "a good one"
 
 
 def test_a_repaired_model_names_its_textures_again(pc):

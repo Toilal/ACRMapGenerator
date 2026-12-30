@@ -1157,6 +1157,8 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 .st-cols > section { min-width: 0; }
 .st-cols > section + section { border-left: 1px solid var(--line); padding-left: 28px; }
 .st-cols h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+#st-view3d { display: grid; grid-template-columns: 1fr 90px; gap: 4px 8px; align-items: center; }
+#st-view3d label { margin: 0; font-weight: normal; }
 .st-cols code { word-break: break-all; }
 .st-cols .actions { flex-wrap: wrap; } /* a narrow window: a button goes to the next line whole */
 .st-cols .actions button { white-space: nowrap; }

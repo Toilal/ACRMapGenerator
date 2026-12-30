@@ -205,6 +205,7 @@ attribute float groundClass;
 flat varying float vGroundClass;
 varying highp vec3 vGroundAt;
 varying vec3 vGroundUp;
+varying highp vec3 vGroundSeen;
 `;
 
 const FRAGMENT = `
@@ -212,6 +213,7 @@ precision highp sampler2DArray;
 flat varying float vGroundClass;
 varying highp vec3 vGroundAt;
 varying vec3 vGroundUp;
+varying highp vec3 vGroundSeen;
 uniform sampler2DArray groundMaps;
 uniform vec3 groundFlat[CLASSES];  // a class's plain colour, for a texture that is not there
 uniform ivec2 groundLooks[CLASSES];  // its first look and how many
@@ -220,6 +222,7 @@ uniform vec3 groundTint[LOOKS];
 uniform vec2 groundSlopes;  // dirt, rock: degrees
 uniform float groundSoft;  // degrees over which a bank runs into the ground
 uniform float groundPatch;
+uniform float groundFar;  // m from the camera: a texture runs into its plain colour before it
 uniform float groundSeed;
 #ifdef GROUND_COVER
 uniform sampler2D groundCover;
@@ -252,9 +255,11 @@ void groundPlace(vec3 n) {
 }
 vec3 groundTexture(int look, int cls) {
   vec3 l = groundLook[look];
-  if (l.x < 0.0) return groundFlat[cls];
+  float far = length(vGroundSeen);
+  if (l.x < 0.0 || far >= groundFar) return groundFlat[cls];
   vec3 c = textureGrad(groundMaps, vec3(groundUv / l.y, l.x), groundDx / l.y, groundDy / l.y).rgb;
-  return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, l.z) * groundTint[look];
+  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, l.z) * groundTint[look];
+  return mix(c, groundFlat[cls], smoothstep(0.7, 1.0, far / groundFar));
 }
 // a class's textures, one or two of them in patches (the builder takes no more)
 vec3 groundOf(int cls) {
@@ -292,6 +297,9 @@ const SOFT_DEG = 8; // the builder's blend_slope_deg
 
 // The ground's material for a stage (ng), its meshes having the vertex colours and the groundClass groundColours gives them.
 // maps: loadGroundTextures'; cover: the land cover map's pixels, or null; props: the material's own (the stencil)
+// m from the camera: how far the textures go, for every stage shown (gui/view3d.py)
+export const groundFar = { value: 0 };
+
 export function groundMaterial(ng, maps, cover, props) {
   const list = classList(ng),
     looks = [],
@@ -310,6 +318,7 @@ export function groundMaterial(ng, maps, cover, props) {
     groundSoft: { value: ng.mixed ? SOFT_DEG : 0 },
     groundPatch: { value: ng.patch_m },
     groundSeed: { value: ng.seed },
+    groundFar,
   };
   const at = (name) => list.findIndex((c) => c.name === name);
   const defines = { CLASSES: list.length, LOOKS: looks.length, GRASS: at("grass"), DIRT: at("dirt"), ROCK: at("rock") };
@@ -322,7 +331,7 @@ export function groundMaterial(ng, maps, cover, props) {
   material.defines = defines;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = VERTEX + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvGroundClass = groundClass; vGroundAt = position; vGroundUp = normal;");
+    shader.vertexShader = VERTEX + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvGroundClass = groundClass; vGroundAt = position; vGroundUp = normal; vGroundSeen = (modelViewMatrix * vec4(position, 1.0)).xyz;");
     shader.fragmentShader = FRAGMENT + shader.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb *= vGroundClass < -1.5 ? vColor : groundColour();");
   };
   material.customProgramCacheKey = () => "ground";

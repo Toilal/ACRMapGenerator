@@ -678,6 +678,15 @@
     <p class="muted small" data-i18n="account.help">To share your stages on ACRMG Hub, log in here once: your author's key is then registered as yours. The stages themselves are shared in the ACRMG Hub app. Nothing else needs the login. During the beta, new locations need approval first: write to hub@acrmg.com with your ID.</p>
     <div id="hub-account"></div>
     <div id="hub-key"></div>
+    <label data-i18n="settings.view3d">The 3D view</label>
+    <div id="st-view3d">
+      <label for="st-v3-trees" data-i18n="settings.view3d.trees">The game's trees up to (m)</label><input id="st-v3-trees" data-option="trees_m" type="number" min="0" max="3000" step="50">
+      <label for="st-v3-houses" data-i18n="settings.view3d.houses">The game's houses up to (m)</label><input id="st-v3-houses" data-option="houses_m" type="number" min="0" max="5000" step="50">
+      <label for="st-v3-ground" data-i18n="settings.view3d.ground">The game's ground textures up to (m)</label><input id="st-v3-ground" data-option="ground_m" type="number" min="0" max="10000" step="50">
+      <label for="st-v3-triangles" data-i18n="settings.view3d.triangles">Triangles in view at most (millions)</label><input id="st-v3-triangles" data-option="triangles" type="number" min="0" max="20" step="0.5">
+    </div>
+    <p class="muted small" data-i18n="settings.view3d.help">How far from the camera the trees, the houses and the ground are drawn as in the game. Farther, they are simple shapes and plain colours; with 0, everywhere. When there are too many triangles for the last number, only the nearest trees and houses are the game's: lower it if the view is slow, raise it on a fast graphics card.</p>
+    <div class="actions"><button type="button" id="st-view3d-default" data-i18n="settings.default">Default</button></div>
     <label data-i18n="settings.updates">Updates</label>
     <label><input type="checkbox" id="st-check-updates"> <span data-i18n="settings.updates.check">Check for a new version when the app starts</span></label>
     <p class="muted small" data-i18n="settings.updates.help">The app asks GitHub for the latest release and shows a link to it at the top when it is newer. Nothing is downloaded or installed, and nothing about you or your projects is sent.</p>
