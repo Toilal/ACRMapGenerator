@@ -13,7 +13,7 @@
   "bar.github": "GitHub",
   "bar.log.title": "Le journal, sous la carte : ce qu'ont fait l'application et ses Builds (Ctrl+`)",
   "bar.log": "Journal",
-  "bar.settings.title": "Réglages : le dossier des projets, le dossier du jeu, le dossier de travail du builder, le téléchargement LiDAR du projet",
+  "bar.settings.title": "Réglages : le dossier des projets, le dossier du jeu, le dossier de travail du builder, le téléchargement LiDAR du projet (Ctrl+,)",
   "bar.settings": "Réglages",
   "bar.about.title": "À propos de cette application",
   "bar.about": "À propos",
