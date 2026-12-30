@@ -34,6 +34,7 @@ from . import folders, needs, prebuilt, work_lock
 MODELS: frozenset[str] = frozenset(m.path for m in (*HOUSES.values(), *TREE_MESHES.values()))
 MODEL_PX = 1024  # the largest side of a model's texture: a stage has some hundred of them
 MAGIC = b"ACRM"
+MODEL_FORMAT = "models 2"  # what a .model file holds (Model.cs): those kept with another are read again
 
 SHA = re.compile(r"[0-9a-f]{64}")
 PATH = re.compile(r"/Game(/[\w-]+)+")
@@ -64,7 +65,7 @@ def folder() -> Path:
 
 
 def _index() -> dict[str, list]:
-    """The textures kept: {path: [SHA-256, bytes, the game's build it was read from]}."""
+    """The textures kept: {path: [SHA-256, bytes, the game's build it was read from (_of)]}."""
     try:
         kept = json.loads((folder() / "index.json").read_text(encoding="utf-8")).items()
     except (OSError, ValueError, AttributeError):
@@ -168,7 +169,12 @@ def by_sha(sha: str) -> Path | None:
 def missing(wanted: Iterable[str], game: str) -> list[str]:
     """The wanted textures not kept from this build of the game."""
     have = entries(wanted)
-    return [p for p in _known(wanted) if p not in have or have[p][2] != game]
+    return [p for p in _known(wanted) if p not in have or have[p][2] != _of(p, game)]
+
+
+def _of(path: str, game: str) -> str:
+    """What a file read from this build of the game is kept as."""
+    return f"{game} {MODEL_FORMAT}" if path in MODELS else game
 
 
 def keep(new: dict[str, tuple[Path, str]]) -> None:
@@ -235,7 +241,7 @@ def _read(wanted: list[str], log: Callable[[str], None]) -> tuple[str, str]:
                 if said.returncode != 0:
                     return "failed", _first(said.stderr or said.stdout)
                 made = {p: Path(tmp) / f"{n}{_suffix(p)}" for n, p in enumerate(batch)}
-                keep({p: (f, usmap.stem) for p, f in made.items() if f.is_file()})
+                keep({p: (f, _of(p, usmap.stem)) for p, f in made.items() if f.is_file()})
             unread += [line for line in said.stdout.splitlines() if line.startswith("unread ")]
         for line in unread:
             log(line)

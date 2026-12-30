@@ -1,6 +1,6 @@
-"""Settings, The 3D view: how far from the camera it shows the game's own trees, houses and ground textures (gui/web/
-viewer3d.js), for every project. Farther, the simple shapes and the plain colours; at 0 nothing of the game is asked for.
-And whether it is drawn less sharp while it moves on a slow graphics card."""
+"""Settings, The 3D view: whether it shows the game's own trees, houses and ground textures (gui/web/viewer3d.js), for every
+project, how far from the camera the textures and how many triangles of trees and houses, the simple shapes and the plain
+colours for the rest; and whether it is drawn less sharp while it moves on a slow graphics card."""
 
 from __future__ import annotations
 
@@ -8,9 +8,7 @@ from ..core import paths
 
 SETTING = "view3d"  # settings.json: {name: value}, those changed
 OPTIONS = {  # name: (default, most); a yes or no: (default, None)
-    "game": (True, None),  # off: none of the game's, whatever the distances
-    "trees_m": (1000, 3000),
-    "houses_m": (1000, 5000),
+    "game": (True, None),  # off: nothing of the game is asked for
     "triangles": (3_000_000, 20_000_000),  # of the trees and houses in view, at most
     "ground_m": (10_000, 10_000),  # past the view's fog
     "less_sharp": (True, None),  # while it moves, on a graphics card that falls behind

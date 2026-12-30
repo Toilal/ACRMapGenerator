@@ -23,11 +23,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   and land cover in the textures the game draws them in, no longer in plain colours. They are read from your installed game
   the first time, or from the PC that has it (remote mode), and kept on this PC. Until 8 · Install has got the builder ready,
   or without the game, the plain colours stay, and a line in the legend says why.
-- **3D view: the game's own trees and houses** (#704): near the camera, those of the stage are drawn with the game's models
-  and textures, read and kept as the ground's; the simple shapes stay farther away, or where a model is missing, and a line
-  in the legend says why. The far trees and the shrubs, which had no shape, show up too. Settings, The 3D view: whether
-  the game's are used at all, how far the trees, the houses and the ground's textures are (0: nowhere, as before), how
-  many triangles at most, and whether the view may be less sharp while it moves on a slow graphics card.
+- **3D view: the game's own trees and houses** (#704): those of the stage are drawn with the game's
+  models and textures, read and kept as the ground's; farther away the houses are the game's lighter versions of them, at the
+  distances the game changes to them, and the trees pictures of themselves. The simple shapes stay where a model is
+  missing, and a line in the legend says why. The far trees and the shrubs, which had no shape, show up too. Settings, The
+  3D view: whether the game's are used at all, how far the ground has its textures, how many triangles at most, and whether
+  the view may be less sharp while it moves on a slow graphics card.
 
 ### Fixed
 

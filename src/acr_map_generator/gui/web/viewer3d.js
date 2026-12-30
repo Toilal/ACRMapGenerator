@@ -47,7 +47,6 @@ const v3 = {
   maps: null, // the game's textures for them (loadGroundTextures), and `urls` they were made from
   places: [], // the trees and buildings that have a model of the game's (addScenery)
   models: null, // those models (game_models3d.js), chosen again as the camera goes; urls: what they were loaded from
-  modelKinds: "", // the kinds they were asked for
   modelsRun: 0, // counts the times they were asked for: an earlier one stops
   modelsFor: 0, // the loading they were asked for, as mapsFor
   mapsFor: 0, // the loading (v3.loading) they were asked for; 0 to ask again, when some did not come
@@ -585,13 +584,12 @@ async function gameFiles(wanted, read) {
 // Settings, The 3D view (gui/view3d.py)
 const options = () => {
   const o = state.info.view3d;
-  return o.game ? o : { ...o, trees_m: 0, houses_m: 0, ground_m: 0 };
+  return o.game ? o : { ...o, ground_m: 0 };
 };
-const kinds = () => [options().trees_m > 0, options().houses_m > 0].join(); // which are the game's at all
 function optionsChanged() {
   wake();
   if (!v3.root) return;
-  if (kinds() !== v3.modelKinds) {
+  if (!options().game) {
     dropModels();
     modelsNote(null);
   }
@@ -603,11 +601,9 @@ function optionsChanged() {
 // the game's own trees and houses for the stages shown: with the files kept at once, then with those read from the game, or
 // from the PC that has it. Asked for once for each loading, and again (show) when some did not come
 async function gameScenery() {
-  const { trees_m, houses_m } = options(),
-    places = v3.places.filter((p) => (p.house ? houses_m : trees_m) > 0);
-  if (v3.modelsFor === v3.loading || !places.length || !window.pywebview.api.ground_textures) return;
+  const { places } = v3;
+  if (!options().game || v3.modelsFor === v3.loading || !places.length || !window.pywebview.api.ground_textures) return;
   v3.modelsFor = v3.loading;
-  v3.modelKinds = kinds();
   const run = ++v3.modelsRun;
   const paths = [...new Set(places.map((p) => p.path))];
   for (const read of [false, true]) {
@@ -622,7 +618,7 @@ async function gameScenery() {
       const pictures = await loadPictures(textures.urls, v3.renderer);
       if (run !== v3.modelsRun) return pictures.forEach((p) => p.dispose());
       v3.models?.dispose();
-      v3.models = { ...gameModels(models, pictures, places, v3.root), urls };
+      v3.models = { ...gameModels(models, pictures, places, v3.root, v3.renderer), urls };
       v3.models.group.visible = sceneryShown();
       wake();
     }
@@ -911,7 +907,7 @@ function addScenery(sc, parent) {
   const trees = sc.scenery?.trees || [],
     blds = sc.scenery?.buildings || [];
   if (!trees.length && !blds.length && !sc.scenery?.models?.at.length) return;
-  const shapes = new Map(); // a tree's or a building's (its array in the scene): [{mesh, i, matrix}]
+  const shapes = new Map(); // a tree's or a building's (its array in the scene): [{mesh, i}]
   const group = new THREE.Group();
   group.name = "scenery";
   group.visible = sceneryShown();
@@ -936,7 +932,7 @@ function addScenery(sc, parent) {
         place(it);
         mesh.setMatrixAt(i, m);
         if (!shapes.has(it)) shapes.set(it, []);
-        shapes.get(it).push({ mesh, i, matrix: m.clone() });
+        shapes.get(it).push({ mesh, i });
       });
       mesh.computeBoundingSphere(); // with all of them: the game's models hide some later
       group.add(mesh);

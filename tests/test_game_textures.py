@@ -310,6 +310,18 @@ def test_the_tools_own_oodle_library_does_not_become_a_copy(pc):
     assert tool_file(pc, gt.OODLE).read_text() == "the right one"
 
 
+def test_models_kept_from_an_older_version_of_the_tool_are_read_again(pc, monkeypatch):
+    model = sorted(gt.MODELS)[0]
+    with monkeypatch.context() as m:
+        m.setattr(gt, "MODEL_FORMAT", "older")
+        gt.read([model, GRASS])
+    assert set(gt.kept([model])) == {model}  # shown until it is
+    gt.read([model, GRASS])
+    assert calls(pc)[1].split("\t")[0] == model
+    gt.read([model, GRASS])
+    assert len(calls(pc)) == 2
+
+
 def test_a_repaired_model_names_its_textures_again(pc):
     model = sorted(gt.MODELS)[0]
     bark = "/Game/Foliage/T_Bark"

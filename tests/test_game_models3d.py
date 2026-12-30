@@ -17,17 +17,17 @@ import * as THREE from "THREE_URL";
 import * as g from "./game_models3d.mjs";
 const read = (f) => { const b = fs.readFileSync(f); return g.parseModel(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
 const tried = (f) => { try { read(f); return "read"; } catch (e) { return e.message; } };
-const model = read("house.model"), tree = read("tree.model");
-const at = (x, z, house = false, triangles = 1) => ({ x, y: 0, z, house, triangles });
-const options = { trees_m: 350, houses_m: 900, triangles: 1e6 };
-const xs = (places, other) => [...g.nearest(places, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }, 0.7, { ...options, ...other })].map((p) => [p.x, p.z]);
+const model = read("house.model"), tree = read("tree.model"), old = read("old.model");
+const at = (x, z, radius = 10, levels = [{ triangles: 1000 }, { triangles: 400, screen: 0.3 }, { triangles: 2, screen: 0.1 }]) => ({ x, y: 0, z, radius, levels });
+const options = { triangles: 1e6 };
+const xs = (places, triangles = 1e6) => [...g.nearest(places, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }, 0.7, 1.5, triangles)].map(([p, level]) => [p.x, p.z, level]).sort((a, b) => b[1] - a[1]);
 
 const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 3);
-const shown = () => [0, 1, 2].map((i) => { const m = new THREE.Matrix4(); boxes.getMatrixAt(i, m); return m.elements[0]; });
+const shown = () => Array.from({ length: boxes.count }, (_, i) => { const m = new THREE.Matrix4(); boxes.getMatrixAt(i, m); return m.elements[14]; });
 const places = [["/Game/H", -10], ["/Game/H", -2000], ["/Game/T", -20]].map(([path, z], i) => {
   const matrix = new THREE.Matrix4().makeTranslation(0, 0, z);
   boxes.setMatrixAt(i, matrix);
-  return { path, x: 0, y: 0, z, house: path === "/Game/H", matrix, shapes: [{ mesh: boxes, i, matrix }] };
+  return { path, x: 0, y: 0, z, house: path === "/Game/H", matrix, shapes: [{ mesh: boxes, i }] };
 });
 places.push({ ...places[0], path: "/Game/U", shapes: [] });
 const parent = new THREE.Group(), camera = new THREE.PerspectiveCamera(60, 1.5, 0.3, 20000);
@@ -50,7 +50,8 @@ camera.rotation.y = 0;
 step();
 const hit = (x) => new THREE.Raycaster(new THREE.Vector3(x, 2, -1900), new THREE.Vector3(0, 0, -1)).intersectObjects(parent.children).map((h) => h.distance);
 const hits = [hit(3), hit(500)];
-now = { ...options, houses_m: 0 };
+const levels = [...models.keys()].map((k) => places.find((p) => p.path === k).levels?.map((l) => [l.triangles, l.screen ?? null]) ?? null);
+now = { triangles: 0 };
 const inView0 = parent.children[0].children.map((m) => m.count);
 step();
 const inView = parent.children[0].children.map((m) => m.count);
@@ -61,9 +62,10 @@ console.log(JSON.stringify({
   bad: [tried("cut.model"), tried("html.model")],
   looks: [...model.materials, ...tree.materials].map(g.lookOf),
   textures: g.texturesOf(models),
-  view: xs([at(0, -100), at(0, 100), at(5, 30), at(0, -360), at(0, -360, true), at(0, -901, true)]),
-  most: xs([at(0, -300), at(0, -100), at(0, -200)], { triangles: 2 }),
-  off: xs([at(0, -100), at(0, 0), at(0, -100, true)], { trees_m: 0 }).length,
+  view: xs([at(0, -30), at(0, 100), at(5, 30), at(0, -49), at(0, -51), at(0, -149), at(0, -151), at(0, -9000), at(0, -300, 40)]),
+  most: [1500, 1300, 5, 0].map((n) => xs([at(0, -47), at(0, -45), at(0, -46)], n)),
+  heavy: xs([at(0, -45, 10, [{ triangles: 900 }]), at(0, -900)], 500),
+  old: [old.lighter.length, old.index.length], lighter: model.lighter.map((l) => [l.screen, [...l.position], [...l.index]]), levels,
   drawn: drawn.drawn, steps, inView: [...inView0, ...inView], hits, left: parent.children.length,
 }));
 """
@@ -90,16 +92,21 @@ LEAF = {
 }
 
 
-def model(name: str, materials: list[dict]) -> bytes:
-    """Three vertices, a triangle for each material, two uv channels and a colour, as acr-textures' Model.cs writes."""
+def model(name: str, materials: list[dict], lighter: bool | None = True) -> bytes:
+    """Three vertices, a triangle for each material, two uv channels and a colour, as acr-textures' Model.cs writes; with a
+    version of its first material alone, one uv and no colour (lighter=None: a file that says nothing of any)."""
     sections = [{"first": 3 * i, "count": 3, "material": i} for i in range(len(materials))]
     n = 3 * len(materials)
     head = {"name": name, "vertices": 3, "indices": n, "uvs": 2, "colour": True}
+    more = {"vertices": 3, "indices": 3, "uvs": 1, "colour": False, "sections": sections[:1], "screen": 0.25}
+    head |= {} if lighter is None else {"lighter": [more] if lighter else [], "picture": 0}
     text = json.dumps({**head, "sections": sections, "materials": [{"colours": {}, **m} for m in materials]}).encode()
     text += b" " * (-len(text) % 4)
     arrays = struct.pack("<18f12f3I", *range(18), *range(100, 112), 0, 0, 0) + struct.pack(
         f"<{n}I", *[0, 1, 2] * (n // 3)
     )
+    if lighter:
+        arrays += struct.pack("<18f6f3I", *range(18), *range(6), 2, 1, 0)
     return b"ACRM" + struct.pack("<I", len(text)) + text + arrays
 
 
@@ -117,7 +124,8 @@ def got(tmp_path_factory):
     house = model("SM_House", [WALL, GLASS])
     for name, data in {
         "house": house,
-        "tree": model("SM_Tree", [LEAF]),
+        "tree": model("SM_Tree", [LEAF], lighter=False),
+        "old": model("SM_Old", [WALL], lighter=None),
         "unread": model("SM_Unread", [UNREAD]),
         "cut": house[:-4],
         "html": b"<!doctype html>" * 20,
@@ -145,24 +153,36 @@ def test_a_material_is_drawn_in_its_colour_texture(got):
     assert got["textures"] == ["/Game/T_Wall", "/Game/T_Leaf"]
 
 
-def test_the_nearest_in_view_are_the_games(got):
-    """Trees to 350 m, houses to 900; one beside the camera wherever it looks; the nearest first when they are too many."""
-    assert sorted(got["view"]) == [[0, -360], [0, -100], [5, 30]]
-    assert got["off"] == 1  # with 0 for the trees, only the house
-    assert got["most"] == [[0, -100], [0, -200]]
+def test_a_models_lighter_versions_are_read(got):
+    ((screen, position, index),) = got["lighter"]
+    assert screen == 0.25 and position == list(range(9)) and index == [2, 1, 0]
+    assert got["old"] == [0, 3]  # a file without any
+
+
+def test_each_in_view_is_as_detailed_as_in_the_game(got):
+    """Lighter once it takes less of the view than the model says, however far; one beside the camera wherever it looks."""
+    beside, *ahead = got["view"]
+    assert beside == [5, 30, 0]
+    assert ahead == [[0, z, n] for z, n in ((-30, 0), (-49, 0), (-51, 1), (-149, 1), (-151, 2), (-300, 1), (-9000, 2))]
+
+
+def test_the_triangles_go_to_those_that_look_largest(got):
+    enough, less, pictures, none = got["most"]
+    assert enough == [[0, -45, 0], [0, -46, 1], [0, -47, 2]]
+    assert less == [[0, -45, 0], [0, -46, 2], [0, -47, 2]]
+    assert pictures == [[0, -45, 2], [0, -46, 2]] and none == []
+    assert got["heavy"] == [[0, -900, 2]]  # one too heavy does not keep the others out
 
 
 def test_a_simple_shape_goes_only_where_the_game_model_is(got):
-    assert (
-        got["drawn"] == 2
-    )  # not the tree, one of its textures is not there, nor the one whose material could not be read
+    # not the tree, one of its textures is not there, nor the one whose material could not be read
+    assert got["drawn"] == 2
     start, first, there, same, behind, back, off, end = got["steps"]
-    assert start == [1, 1, 1] and first == [0, 1, 1]
-    assert there == same == [1, 0, 1]
-    assert behind == [1, 1, 1]  # it looks away, from too far for one beside it
-    assert end == [1, 1, 1] and got["left"] == 0
-    assert back == [1, 0, 1] and got["inView"] == [1, 0]
-    assert off == [1, 1, 1]  # the setting changed: chosen again where it stands
+    assert start == off == end == [-10, -2000, -20]
+    assert behind == [-2000, -20]  # it looks the other way
+    assert first == [-20] and there == same == back == [-10, -20]
+    assert got["inView"] == [0, 1, 0, 0]  # the lighter one, then no triangle left for any
+    assert got["levels"] == [[[2, None], [1, 0.25]], None, None] and got["left"] == 0
 
 
 def test_a_click_finds_a_model_by_its_box(got):

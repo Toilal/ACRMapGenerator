@@ -291,22 +291,22 @@ def test_the_3d_views_options():
     a = api_mod.Api()
     first = {name: default for name, (default, _) in view3d.OPTIONS.items()}
     assert a.info()["view3d"] == a.settings()["view3d"] == first
-    assert a.set_view3d({"trees_m": 0})["view3d"] == {**first, "trees_m": 0}
+    assert a.set_view3d({"ground_m": 0})["view3d"] == {**first, "ground_m": 0}
     assert a.set_view3d({"less_sharp": False})["view3d"]["less_sharp"] is False
     assert a.set_view3d({"less_sharp": True})["view3d"]["less_sharp"] is True
     a.set_view3d({"triangles": 5e6, "game": False})
-    assert a.info()["view3d"] == {**first, "trees_m": 0, "triangles": 5_000_000, "game": False}
+    assert a.info()["view3d"] == {**first, "ground_m": 0, "triangles": 5_000_000, "game": False}
     for bad in (
-        {"trees_m": -1},
-        {"trees_m": 1e9},
-        {"trees_m": float("nan")},
-        {"trees_m": "5"},
-        {"trees_m": True},
+        {"ground_m": -1},
+        {"ground_m": 1e9},
+        {"ground_m": float("nan")},
+        {"ground_m": "5"},
+        {"ground_m": True},
         {"less_sharp": 1},
         {"other": 1},
     ):
         assert "error" in a.set_view3d(bad)
-    assert a.info()["view3d"]["trees_m"] == 0
+    assert a.info()["view3d"]["ground_m"] == 0
     assert a.set_view3d(None)["view3d"] == first and "view3d" not in paths.load_settings()
-    paths.save_settings({"view3d": {"trees_m": "far", "houses_m": 5}})  # changed by hand
-    assert a.info()["view3d"] == {**first, "houses_m": 5}
+    paths.save_settings({"view3d": {"ground_m": "far", "triangles": 5}})  # changed by hand
+    assert a.info()["view3d"] == {**first, "triangles": 5}
