@@ -192,7 +192,7 @@
   "build.surface.trees": "sous les arbres (peu de points au sol) : une bande le long du tracé · jaune : l'axe (maintenez Espace pour masquer les lignes)",
   "build.canopy.drawing": "dessin de la végétation",
   "build.canopy.head": "Canopée",
-  "build.canopy.none": "Pas encore téléchargée : Fetch l'obtient (l'étape canopy), là où le pays a son propre LiDAR (France, pays de Galles, Estonie).",
+  "build.canopy.none": "Pas encore téléchargée : Fetch l'obtient (l'étape canopy), là où le pays a son propre LiDAR (France, pays de Galles, Estonie, Suisse).",
   "build.canopy.under": "sous les arbres : {{from}} à {{to}}",
   "build.canopy.legend": "Canopée (hauteur de végétation LiDAR)",
   "build.canopy.res": "{{res}} m · {{buffer}} m de part et d'autre · rien n'est dessiné sous {{show}} m (herbe, cultures)",

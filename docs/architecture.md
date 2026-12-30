@@ -54,6 +54,9 @@ src/acr_map_generator/
                                  pointcloud/estonia_maaruum.py: LAZ per 1 km sheet, downloaded whole (core/laz.py)
     terrain/poland_gugik.py      GUGiK NMT (1 m, WCS), where its servers answer (#550); canopy/poland_gugik.py: NMPT - NMT;
                                  pointcloud/poland_gugik.py: LAZ per map sheet, found in a WFS index
+    swisstopo.py                 Switzerland's files from swisstopo's STAC: the newest year of each 1 km tile;
+                                 terrain/switzerland_swisstopo.py: swissALTI3D (0.5 m COG); canopy/: surface - terrain;
+                                 pointcloud/: swissSURFACE3D, COPC read near the road, else a zipped LAS downloaded whole
     terrain/icgc_met.py          ICGC LiDAR terrain model of Catalonia (50 cm, 1 m, 5 m: one COG each)
     terrain/spain_mdt.py         IGN MDT05, the rest of Spain (5 m, a WCS asked for ArcGrid: its GeoTIFF has whole metres)
     cnig.py                      Spain's files the user downloads: what a stage lacks, links to the site's search, their folders

@@ -2,7 +2,7 @@
 
 Survey of open data for real-world rally stages, and the decisions behind what this tool uses.
 Currently implemented: IGN LiDAR HD (terrain, canopy height, point cloud) and BD ORTHO (aerial imagery) in France,
-the national 1 m terrain and canopy height of Wales and Estonia, the ICGC's 50 cm terrain in Catalonia,
+the national 1 m terrain and canopy height of Wales and Estonia, swisstopo's terrain, canopy height and point cloud in Switzerland, the ICGC's 50 cm terrain in Catalonia,
 Copernicus DEM (30 m) terrain elsewhere,
 OpenStreetMap (roads) everywhere, national aerial imagery in the countries of [Aerial imagery](#aerial-imagery)
 below, and Copernicus Sentinel-2 (10 m true colour, from Earth Search on AWS) as the imagery wherever no aerial
@@ -15,6 +15,7 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 | Terrain (0.5–25 m) | IGN LiDAR HD (France incl. Corsica) | Etalab Licence Ouverte 2.0 |
 | Terrain and vegetation height in Wales (1 m) | Welsh Government LiDAR 2020-2023 (DataMapWales) | Open Government Licence v3.0 |
 | Terrain, vegetation height and road surface in Estonia (1 m) | Maa- ja Ruumiamet elevation models (DTM, nDSM) and classified LiDAR point cloud (the board's geoportal) | the board's open data licence (commercial use allowed, with the source and date) |
+| Terrain (50 cm), vegetation height and classified point cloud (12 points/m² and more) in Switzerland | swisstopo swissALTI3D, swissSURFACE3D Raster and swissSURFACE3D ([below](#switzerland)) | swisstopo free geodata (commercial use allowed, "© swisstopo") |
 | Terrain in Catalonia (50 cm) | ICGC LiDAR terrain model 2021-2023 | CC BY 4.0 |
 | Terrain in the rest of Spain (5 m) | IGN / CNIG terrain model MDT05 (WCS) | CC BY 4.0 |
 | The same at 50 cm, and its point cloud (~5 points/m²): files the user downloads | CNIG MDT50cm and PNOA-LiDAR, 3rd coverage 2022-2025 ([below](#spain-files-downloaded-by-hand)) | CC BY 4.0 |
@@ -61,7 +62,7 @@ needs is listed in its `build/manifest.json` ([licensing.md](licensing.md)).
 | Japan | JP | Shizuoka point-cloud DB, GSI 5 m DEM | regional |
 | New Zealand | NZ | LINZ / OpenTopography | CC BY 4.0 |
 
-Also: Switzerland swissSURFACE3D, Slovenia, Norway hoydedata.no, Denmark, USGS 3DEP, OpenTopography (global catalogue).
+Also: Switzerland (**implemented**, [below](#switzerland)), Slovenia, Norway hoydedata.no, Denmark, USGS 3DEP, OpenTopography (global catalogue).
 Korea is restricted: NGII LiDAR needs an application or security review, and only a 5 m DEM is generally open.
 
 Trees and buildings (`[scenery]`) need classified points (vegetation 3/4/5, building 6) at 4 pts/m² or more,
@@ -133,6 +134,21 @@ are):
 [terrain]
 sources = { terrain = "copernicus_dem30" }
 ```
+
+### Switzerland
+
+swisstopo's elevation data, in 1 x 1 km tiles, listed by its STAC API (no account). A tile is flown again every few years: the
+newest year is used. All of it is in LV95 (EPSG:2056), heights in LN02.
+
+- **Terrain**: swissALTI3D, 0.5 m, read only where it is needed.
+- **Canopy height**: the surface model (swissSURFACE3D Raster, 0.5 m) minus the terrain.
+- **Point cloud**: swissSURFACE3D, with ground (2), vegetation (3, not split by height) and buildings (6). The tiles seen from
+  2025 on are COPC files: only what lies near the road is read. The older ones are zipped LAS files without an index, so a tile
+  the road comes near is downloaded whole: 138 to 203 MB in the Jura and near Bern, 437 to 626 MB at Champex in the Valais (2026-12-31).
+  They are kept, zipped, in the project's `_cache/lidar/`, so each is downloaded once.
+
+The intensity's scale differs from one tile to the next (3 to 13 near Bern, 25 000 to 50 000 in the COPC tiles). The road is
+told from the ground beside it by comparing them on the spot, not by a fixed value.
 
 ## Aerial imagery
 
