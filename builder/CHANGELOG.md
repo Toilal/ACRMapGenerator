@@ -14,6 +14,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `scripts/install-ir-stages.ps1` stacks on menu tables that have our own stages' rows, as a mod manager's merged ones do
+  (fork extension, `acr-additive own-rows`): it stopped at "row ... already exists in vanilla DT". Those rows are taken out
+  of the base and written again; so are those of our stages that no container has any more. A location of ours that another
+  mod's stage is in keeps that stage. The check meant to find such tables read the rows' paths from the wrong field and
+  never did; `-Uninstall` uses it, and names such mods now.
+
 - A seam a point wide in the drawn ground no longer keeps the vista's triangle under it (fork extension,
   `Visuals.VistaCover.cs`): one crossed the road on a 23 km stage and stopped the build ("visuals road corridor: vista ...
   1 over"). `stage-selftest` covers it.

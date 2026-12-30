@@ -78,6 +78,7 @@ function Test-Vanilla([string]$name) { $name -match '^(global|pakchunk\d+(option
 # Every non-vanilla container (except ours) with the menu tables it carries.
 function Get-Registries {
     $found = @()
+    $script:otherLevels = [Collections.Generic.List[string]]@()   # fork extension: the levels in their containers; null when one could not be read
     foreach ($u in Get-ChildItem $paksDir -Recurse -File -Filter '*.utoc') {
         $name = $u.BaseName
         if ((Test-Vanilla $name) -or $name -like "${Prefix}_*") { continue }
@@ -85,7 +86,11 @@ function Get-Registries {
         if ($LASTEXITCODE -ne 0) {
             # fork extension: unread, its menu tables would be left out of the base and its stages gone from the menu
             Write-Warning "could not list $name (retoc $LASTEXITCODE): its menu tables, if any, are not stacked on; its stages may be missing from the menu"
+            $script:otherLevels = $null
             continue
+        }
+        if ($null -ne $script:otherLevels) {
+            foreach ($l in $list) { if ($l -match 'acr/Content/(\S+)\.umap') { $script:otherLevels.Add("/Game/$($Matches[1])") } }
         }
         $has = @($Tables | ? { $p = TablePath $_; $list | Select-String -SimpleMatch $p -Quiet })
         if (-not $has) { continue }
@@ -147,7 +152,8 @@ function Get-OurRowsIn($registry, [string[]]$roots) {
         $rows = (Get-Content $out -Raw | ConvertFrom-Json -AsHashtable)
         if ($rows.ContainsKey('Rows')) { $rows = $rows['Rows'] }
         return @(foreach ($k in $rows.Keys) {
-            $path = [string]$rows[$k].AssetPathName
+            $path = [string]$rows[$k].Value.AssetPathName
+            if ($script:otherLevels -and ($path -split '\.')[0] -in $script:otherLevels) { continue }   # another mod's, with its files
             if (@($roots | ? { $path.StartsWith("/Game/$_/", [StringComparison]::OrdinalIgnoreCase) })) { $k }
         })
     } finally {
@@ -232,10 +238,6 @@ Write-Host "stage mods with menu tables in $paksDir"
 $regs = @(Get-Registries)
 $winners = Get-Winners $regs
 Show-Registries $regs $winners
-foreach ($r in $regs) {
-    $hits = @(Get-OurRowsIn $r $roots)
-    if ($hits) { throw "$($r.Name) already lists stages under /Game/$($roots -join ', /Game/') ($($hits -join ', ')): a mod stacked on an earlier install of ours. Uninstall it or reinstall it after removing ours." }
-}
 $priority = [math]::Max(1, ((@($regs | % Number) + 0) | Measure-Object -Maximum).Maximum + 1)
 $regName = "${Prefix}_registry_${priority}_P"
 
@@ -262,6 +264,18 @@ foreach ($g in @($Tables | ? { $winners[$_] } | Group-Object { $winners[$_].Name
         }
     }
     Remove-Item -Recurse -Force $tmp
+}
+
+# fork extension: a mod manager's merged tables have our stages' rows too: out of the base, the registry writes them again
+if (@($winners.Values | ? { $_ })) {
+    $ownArgs = @('own-rows', '--legacy', $base, '--vanilla', $vanillaLegacy) + @($specs | % File)
+    if ($null -ne $script:otherLevels) {
+        $othersFile = Join-Path $installDir 'other-levels.txt'
+        Set-Content $othersFile $script:otherLevels
+        $ownArgs += @('--others', $othersFile)
+    }
+    if ($env:ACR_USMAP) { $ownArgs += @('--usmap', $env:ACR_USMAP) }
+    Run $tool @ownArgs
 }
 
 # base view for -Verify: the vanilla paks plus one container with the base tables (exactly what our registry sits on)
