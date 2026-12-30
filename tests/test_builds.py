@@ -79,6 +79,14 @@ def test_only_the_steps_counters_are_progress(line, progress):
     assert job.progress == progress
 
 
+def test_the_bar_does_not_stand_full_once_the_files_are_read():
+    job = builds.BuildJob(["a"])
+    job._line("  A (1/2): 1,200 points")
+    assert job.progress == [1, 2]
+    job._line("  B (2/2): 900 points")
+    assert job.progress is None
+
+
 def test_a_failed_stage_does_not_stop_the_next(monkeypatch):
     calls = []
 

@@ -13,10 +13,10 @@ from collections.abc import Callable
 from .. import pipeline
 from ..job import Cancelled, Job
 
-# The steps' progress: a counter that ends its line ("  40/120", "  tile 3/8"), or one in brackets with
-# the figures of what is done after it ("  NAME (3/14): 1,200 points"). Not "(1/2): can take several minutes", said
-# before the work: the bar would stand full all through it.
-PROGRESS = re.compile(r"(\d+)\s*/\s*(\d+)(?:\s*$|\)[:,] \d)")
+# The steps' progress: a counter that ends its line ("  40/120", "  tile 3/8"), or one in brackets with the figures of
+# the file just read after it ("  NAME (3/14): 1,200 points"). Not "(1/2): can take several minutes", said before the
+# work: the bar would stand full all through it.
+PROGRESS = re.compile(r"(\d+)\s*/\s*(\d+)(?:\s*$|(?P<read>\)[:,] \d))")
 
 
 class _ThreadOut(io.TextIOBase):
@@ -100,7 +100,9 @@ class BuildJob(Job):
         m = PROGRESS.search(line)
         if m:
             with self._lock:
-                self.progress = [int(m.group(1)), int(m.group(2))]
+                k, n = int(m.group(1)), int(m.group(2))
+                # the last file read, the step works on what they gave: no count for that
+                self.progress = None if m["read"] and k >= n else [k, n]
         self.log(line)
 
     def _event(self, e: dict) -> None:
