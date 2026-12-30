@@ -1,6 +1,6 @@
 {
   "account.heading": "ACRMG Hub 계정",
-  "account.help": "스테이지를 ACRMG Hub에 공유하려면 여기서 한 번 로그인하세요. 내 제작자 키가 내 계정에 등록됩니다. 스테이지 공유는 ACRMG Hub 앱에서 합니다. 다른 기능에는 로그인이 필요 없습니다.",
+  "account.help": "스테이지를 ACRMG Hub에 공유하려면 여기서 한 번 로그인하세요. 내 제작자 키가 내 계정에 등록됩니다. 스테이지 공유는 ACRMG Hub 앱에서 합니다. 다른 기능에는 로그인이 필요 없습니다. 베타 기간에는 새 장소를 등록하려면 먼저 허가가 필요합니다. hub@acrmg.com으로 ID를 적어 보내세요.",
   "account.none": "로그인하지 않았습니다",
   "account.login": "로그인…",
   "account.waiting": "브라우저에 열린 허브 로그인 화면에서 계속하세요.",
@@ -31,7 +31,7 @@
   "account.key.not": "내 제작자 키가 아직 허브에 등록되지 않았습니다.",
   "account.key.ended": "이 제작자 키는 분실 또는 도난으로 신고되었습니다. 스테이지를 다시 공유하려면 새 키를 만드세요.",
   "account.key.register": "키 등록",
-  "account.key.registered": "키를 등록했습니다. 이제 ACRMG Hub 앱에서 스테이지를 공유할 수 있습니다.",
+  "account.key.registered": "키를 등록했습니다. 베타 기간에는 새 장소를 등록하려면 먼저 허가가 필요합니다. hub@acrmg.com으로 ID를 적어 보내세요.",
   "account.key.stolen": "키 도난 신고…",
   "account.key.stolen.ask": "제작자 키를 도난으로 신고할까요? 이 키로 서명한 스테이지는 새 키로 다시 서명할 때까지 허브에서 설치할 수 없습니다. 새 키는 바로 이어서 만듭니다. 되돌릴 수 없습니다.",
   "account.key.new": "새 키 만들기…",

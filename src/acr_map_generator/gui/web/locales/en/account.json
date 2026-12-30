@@ -1,6 +1,6 @@
 {
   "account.heading": "ACRMG Hub account",
-  "account.help": "To share your stages on ACRMG Hub, log in here once: your author's key is then registered as yours. The stages themselves are shared in the ACRMG Hub app. Nothing else needs the login.",
+  "account.help": "To share your stages on ACRMG Hub, log in here once: your author's key is then registered as yours. The stages themselves are shared in the ACRMG Hub app. Nothing else needs the login. During the beta, new locations need approval first: write to hub@acrmg.com with your ID.",
   "account.none": "Not logged in",
   "account.login": "Log in…",
   "account.waiting": "Go on in your browser: the hub's login page is open there.",
@@ -31,7 +31,7 @@
   "account.key.not": "Your author's key is not registered on the hub yet.",
   "account.key.ended": "This author's key was reported lost or stolen. Make another one to share stages again.",
   "account.key.register": "Register the key",
-  "account.key.registered": "The key is registered. You can share your stages in the ACRMG Hub app now.",
+  "account.key.registered": "The key is registered. During the beta, new locations need approval first: write to hub@acrmg.com with your ID.",
   "account.key.stolen": "Key stolen…",
   "account.key.stolen.ask": "Report your author's key as stolen? Stages signed with it can no longer be installed from the hub until you sign them again with a new key, which is made next. This cannot be undone.",
   "account.key.new": "Make a new key…",

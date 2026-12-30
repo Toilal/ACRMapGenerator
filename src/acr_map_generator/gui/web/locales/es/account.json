@@ -1,6 +1,6 @@
 {
   "account.heading": "Cuenta de ACRMG Hub",
-  "account.help": "Para compartir sus tramos en ACRMG Hub, inicie sesión aquí una vez: su clave de autor queda registrada como suya. Los tramos se comparten en la aplicación ACRMG Hub. Nada más necesita la sesión.",
+  "account.help": "Para compartir sus tramos en ACRMG Hub, inicie sesión aquí una vez: su clave de autor queda registrada como suya. Los tramos se comparten en la aplicación ACRMG Hub. Nada más necesita la sesión. Durante la beta, las localizaciones nuevas necesitan aprobación previa: escriba a hub@acrmg.com con su ID.",
   "account.none": "Sin iniciar sesión",
   "account.login": "Iniciar sesión…",
   "account.waiting": "Continúe en su navegador: la página de inicio de sesión del hub está abierta allí.",
@@ -31,7 +31,7 @@
   "account.key.not": "Su clave de autor aún no está registrada en el hub.",
   "account.key.ended": "Esta clave de autor se declaró perdida o robada. Cree otra para volver a compartir tramos.",
   "account.key.register": "Registrar la clave",
-  "account.key.registered": "La clave está registrada. Ya puede compartir sus tramos en la aplicación ACRMG Hub.",
+  "account.key.registered": "La clave está registrada. Durante la beta, las localizaciones nuevas necesitan aprobación previa: escriba a hub@acrmg.com con su ID.",
   "account.key.stolen": "Clave robada…",
   "account.key.stolen.ask": "¿Declarar robada su clave de autor? Los tramos firmados con ella no se podrán instalar desde el hub hasta que los firme de nuevo con una clave nueva, que se crea a continuación. No se puede deshacer.",
   "account.key.new": "Crear una clave nueva…",
