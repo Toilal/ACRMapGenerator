@@ -216,7 +216,7 @@ def stage_credits(
         "- In a video, a stream or pictures of the stage, write the tool and the open data above in the description.",
         *(
             [
-                "- For your own use: install it and drive it. Do not pass on or upload the pack or the game files made from it."
+                "- For your own use: install it and drive it. Do not pass on or upload the .acrmgpack file or the game files made from it."
             ]
             + (
                 [

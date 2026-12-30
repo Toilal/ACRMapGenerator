@@ -127,7 +127,7 @@ src/acr_map_generator/
                    build's ground), ground_look.py (its Ground look colours), pacenotes.py (the calls for the map, their
                    edits and versions),
                    replay.py (the replay's cameras, placed again at each change by hand),
-                   pack_job.py (PackJob: 8 · Install's Export a pack in a background thread)
+                   pack_job.py (PackJob: 8 · Install's Export .acrmgpack in a background thread)
   install/         8 · Install: the ACR mod built by builder/ and installed in the game; folders.py (the game, the
                    builder's work folder, ~mods), stage_spec.py (a stage's ACR id, sky, weather, road look, the spec's
                    arguments), needs.py (what the builder needs), status.py (what is installed; out of date when its

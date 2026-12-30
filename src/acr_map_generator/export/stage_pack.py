@@ -54,23 +54,23 @@ PATH = re.compile(r"[A-Za-z0-9_\-./]{1,200}")
 # why something cannot go into a pack, for its author; the page has them in its language (locales: pack.problem.<code>)
 PROBLEMS = {
     "unreadable": "{path} cannot be read ({error}): build the stage again",
-    "incomplete": "{path} has not what a pack needs ({error}): build the stage again",
+    "incomplete": "{path} has not what an .acrmgpack file needs ({error}): build the stage again",
     "not_built": "not built yet: build it first",
     "old_build": "built by an older version of the app: build it once more",
     "renamed": "built under another name ({name}): build it again",
     "country": "built with another country: build it again",
     "variants": "its variants changed since it was built: build it again",
-    "no_site_key": "packs for those who support ACRMG cannot be made yet",
+    "no_site_key": ".acrmgpack files for those who support ACRMG cannot be made yet",
     "no_pacenotes": "it has no pacenotes",
     "variant_no_pacenotes": "its variant {variant} has no pacenotes",
     "no_author": "who made it is not set: give your name or a nickname (1 · Route, Location)",
     "no_licence": "the stage design has no licence: choose one (1 · Route, Location)",
     "strange_file": "{path}: not a file of a Stage IR. Take it out of the folder, or build the stage again",
     "no_stages": "choose the stages to export: at least one, all of this project",
-    "many_stages": "too much for one pack: export fewer stages",
-    "big_file": "{path} is {size} MB: a file of a pack is {most} MB at most",
-    "big_stage": "{folder} is {size} GB: a stage of a pack is {most} GB at most",
-    "changed": "{path} changed while the pack was written: export it again",
+    "many_stages": "too much for one .acrmgpack file: export fewer stages",
+    "big_file": "{path} is {size} MB: a file in an .acrmgpack is {most} MB at most",
+    "big_stage": "{folder} is {size} GB: a stage in an .acrmgpack is {most} GB at most",
+    "changed": "{path} changed while the .acrmgpack file was written: export it again",
 }
 
 

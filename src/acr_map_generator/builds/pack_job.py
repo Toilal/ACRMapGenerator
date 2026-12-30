@@ -40,14 +40,14 @@ class PackJob(Job):
         state, result, problem = "done", None, None
         try:
             result = stage_pack.export(*self.what, progress=self._progress)
-            self.log(f"stage pack: {result['path']}, {result['bytes']:,} bytes, SHA-256 {result['sha256']}")
+            self.log(f".acrmgpack: {result['path']}, {result['bytes']:,} bytes, SHA-256 {result['sha256']}")
         except Cancelled:
             state = "cancelled"
         except Exception as e:  # noqa: BLE001 - shown in the page; in the console whole
             if not isinstance(e, stage_pack.PackError):
                 traceback.print_exc()
             state, problem = "failed", stage_pack.problem_of(e)
-            self.log(f"stage pack FAILED: {problem['text']}")
+            self.log(f".acrmgpack FAILED: {problem['text']}")
         with self._lock:
             self.result, self.problem = result, problem
             self.finished = time.time()

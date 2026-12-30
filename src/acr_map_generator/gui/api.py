@@ -1410,7 +1410,7 @@ class Api(AppApi):
         elif self._install and self._install.running:
             what = "an install is running"
         elif self._pack and self._pack.running:
-            what = "a stage pack is being written"
+            what = "an .acrmgpack file is being written"
         else:
             return None
         return f"{what[0].upper() + what[1:] if capital else what}: {doing} once it is done"
@@ -1760,7 +1760,7 @@ class Api(AppApi):
     def pack_show(self) -> dict:
         """The pack written last, shown in its folder."""
         if not (self._pack and self._pack.result):
-            raise RuntimeError("no pack written yet")
+            raise RuntimeError("no file written yet")
         return _open_path(Path(self._pack.result["path"]), folder=True)
 
     @_safe
@@ -1823,7 +1823,7 @@ class Api(AppApi):
         from ..export.stage_pack import key_state
 
         if self._pack and self._pack.running:
-            raise RuntimeError("a stage pack is being written")
+            raise RuntimeError("an .acrmgpack file is being written")
         if password is None or self._key_file is None:
             chosen = self._window.create_file_dialog(
                 webview.FileDialog.OPEN, directory=str(Path.home()), file_types=("Key (*.pem)", "All files (*.*)")
@@ -1905,7 +1905,7 @@ class Api(AppApi):
         from ..export.stage_pack import key_state
 
         if self._pack and self._pack.running:
-            raise RuntimeError("a stage pack is being written")
+            raise RuntimeError("an .acrmgpack file is being written")
         signing.replace(password)
         return key_state()
 

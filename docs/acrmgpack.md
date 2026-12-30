@@ -14,7 +14,8 @@ are built on the player's PC with their own copy of the game (#243).
 - It installs without a network connection and without any site, unless it is [sealed](#sealed-packs).
 
 **ACR Map Generator (ACRMG) writes packs; ACRMG Hub reads and installs them.** This page is the format's one reference,
-for both and for any site that lists packs.
+for both and for any site that lists packs. Here the file is called a pack for short; the apps call it by its extension,
+as "pack" is too easily taken for the game's own `.pak` files.
 
 ## The file
 

@@ -9,22 +9,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Export stage packs** (#243): **Export a pack…** in 8 · Install, or `acr-map-generator pack`, puts the built stages
+- **Export .acrmgpack files** (#243): **Export .acrmgpack…** in 8 · Install, or `acr-map-generator pack`, puts the built stages
   you pick in one file (`.acrmgpack`), with their variants, credits, the location's logo and tile. Each stage needs its
   pacenotes. The aerial photo is left out where the ground is in the game's own textures, which makes the file much
-  smaller. The pack is signed with your own key, made in Settings or at the first export, with a password if you want
+  smaller. The file is signed with your own key, made in Settings or at the first export, with a password if you want
   one, and kept in the work folder's `.keys`: keep a backup of it (Settings, **Back up the key…**), as only that key can
-  update your packs. Never share `.keys` or the backup: whoever has the key can publish packs as you. Your email is in
-  the pack only when you tick it. You choose whether ACRMG Hub gives the pack to everyone (as it is at first) or only to
-  those who support ACRMG with a donation: its stages are then encrypted in the file. A pack for
+  update your stages on the hub. Never share `.keys` or the backup: whoever has the key can publish stages as you. Your
+  email is in the file only when you tick it. You choose whether ACRMG Hub gives the stages to everyone (as it is at first) or only to
+  those who support ACRMG with a donation: they are then encrypted in the file. A file for
   everyone has your project's licence. One for supporters is for their own use (the new licence **Personal use only**)
-  until you open it to everyone on ACRMG Hub, then it has your project's too. The export window names them. Nothing installs a pack yet: ACRMG Hub, the app for that, is to come
+  until you open it to everyone on ACRMG Hub, then it has your project's too. The export window names them. Nothing installs the file yet: ACRMG Hub, the app for that, is to come
   ([format](docs/acrmgpack.md)).
 
 - **Log in to ACRMG Hub** (#243): Settings, **ACRMG Hub account**. The login is on the hub's own page in your browser, so
   the app never sees a password. The name shown can be changed there, and the account deleted. After the first
-  login your author's key is registered as yours, so that the ACRMG Hub app can share the packs you export. A key that
-  was stolen is reported there too: a new one is made, and your packs on the hub are signed again with it.
+  login your author's key is registered as yours, so that the ACRMG Hub app can share the stages you export. A key that
+  was stolen is reported there too: a new one is made, and your stages on the hub are signed again with it.
 - **Ctrl+, opens Settings**, in every step.
 - **Support** in the top bar, beside Log: a small box with Ko-fi and GitHub Sponsors, as in About.
 - **Draw first, name it after** (#590): with no project open, **Draw a stage** in the panel on the left (or N) starts at once:

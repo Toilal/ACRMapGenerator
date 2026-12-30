@@ -72,9 +72,9 @@ def unwrap(sealed: dict, private: X25519PrivateKey, author: str, location: str) 
     except SealError:
         raise
     except Exception:  # noqa: BLE001 - whatever the library says of a wrong one
-        raise SealError("the pack's key is not one for this site and this pack") from None
+        raise SealError("the file's key is not one for this site and this file") from None
     if len(key) != KEY:
-        raise SealError("the pack's key is not one")
+        raise SealError("the file's key is not one")
     return key
 
 

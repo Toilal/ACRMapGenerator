@@ -184,7 +184,9 @@ def cmd_pack(args):
         print(f"left out: {p}: a private picture")
     print(f"{r['path']}: {r['bytes'] / 1e6:.1f} MB{', there already' if r['same'] else ''}\nSHA-256 {r['sha256']}")
     if not signing.backed_up():
-        print("Your key has no backup: without it you cannot update your packs from another PC (--key-backup FILE)")
+        print(
+            "Your key has no backup: without it you cannot update your stages on the hub from another PC (--key-backup FILE)"
+        )
 
 
 def cmd_stage_ir(args: argparse.Namespace) -> None:

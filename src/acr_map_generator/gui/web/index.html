@@ -69,7 +69,7 @@
     <button id="uninstall-all" title="Take every stage of this project out of the game (other projects' stay)" data-i18n-title="install.uninstallAll.title" disabled data-i18n="install.uninstallAll">Uninstall all</button>
     <button id="install-check" title="Whether the install is still current: the other stage mods it is stacked on unchanged since (after installing, updating or removing another stage mod, or a game update: install again)" data-i18n-title="install.check.title" data-i18n="install.check">Check</button>
     <span class="sep"></span>
-    <button id="pack-open" title="The project's built stages in one file, for others to install and drive" data-i18n-title="pack.open.title" disabled data-i18n="pack.open">Export a pack…</button>
+    <button id="pack-open" title="The project's built stages in one file, for others to install and drive" data-i18n-title="pack.open.title" disabled data-i18n="pack.open">Export .acrmgpack…</button>
   </div>
 </div>
 <div id="file-warnings" hidden></div>
@@ -640,13 +640,13 @@
     <div class="actions"><button type="button" id="st-builder-change" data-i18n="settings.change">Change…</button></div>
     <label data-i18n="pack.key.heading">Author's key</label>
     <p id="st-key-state" class="small"></p>
-    <p class="muted small" data-i18n="pack.key.help">Each pack is signed with your key, so people know that a new version is yours. Keep a backup off this PC: without the key you cannot update your packs from another PC.</p>
-    <p class="warning small"><b data-i18n="pack.key.never">Never share the .keys folder or its backup with anyone: whoever has the key can publish packs as you.</b></p>
+    <p class="muted small" data-i18n="pack.key.help">Each .acrmgpack file is signed with your key, so people know that a new version is yours. Keep a backup off this PC: without the key you cannot update your stages on the hub from another PC.</p>
+    <p class="warning small"><b data-i18n="pack.key.never">Never share the .keys folder or its backup with anyone: whoever has the key can publish stages as you.</b></p>
     <p class="small"><code id="st-key-folder"></code></p>
     <p id="st-key-error" class="error small" hidden></p>
     <div class="actions"><button type="button" id="st-key-restore" data-i18n="pack.key.restore">Use a key from a backup…</button><button type="button" id="st-key-make" data-i18n="pack.key.make">Make the key</button><button type="button" id="st-key-backup" data-i18n="pack.key.backup">Back up the key…</button></div>
     <label data-i18n="account.heading">ACRMG Hub account</label>
-    <p class="muted small" data-i18n="account.help">To share your stage packs on ACRMG Hub, log in here once: your author's key is then registered as yours. The packs themselves are shared in the ACRMG Hub app. Nothing else needs the login.</p>
+    <p class="muted small" data-i18n="account.help">To share your stages on ACRMG Hub, log in here once: your author's key is then registered as yours. The stages themselves are shared in the ACRMG Hub app. Nothing else needs the login.</p>
     <div id="hub-account"></div>
     <div id="hub-key"></div>
     <label data-i18n="settings.updates">Updates</label>
@@ -667,8 +667,8 @@
 </dialog>
 <dialog id="pack-dialog" class="small-dialog">
   <form method="dialog">
-    <h2 data-i18n="pack.heading">Export a stage pack</h2>
-    <p class="muted small" data-i18n="pack.help">One file (.acrmgpack) with the stages ticked, for others to install and drive with ACRMG Hub. They cannot open or change the stages in it.</p>
+    <h2 data-i18n="pack.heading">Export an .acrmgpack file</h2>
+    <p class="muted small" data-i18n="pack.help">One .acrmgpack file with the stages ticked, for others to install and drive with ACRMG Hub. They cannot open or change the stages in it.</p>
     <p id="pk-problem" class="error small" hidden></p>
     <div id="pk-stages"></div>
     <fieldset id="pk-access" class="small">
@@ -676,9 +676,9 @@
       <label><input type="radio" name="pk-access" value="free" checked> <span data-i18n="pack.access.free">Everyone</span></label>
       <label><input type="radio" name="pk-access" value="supporter"> <span data-i18n="pack.access.supporter">Only those who support ACRMG with a donation</span></label>
     </fieldset>
-    <p id="pk-sealed" class="muted small" hidden data-i18n="pack.sealed">The stages in the file are encrypted: only ACRMG Hub opens them, for those people. Until you open it to everyone on ACRMG Hub, nobody may pass on the pack. The game files made from it are never to be passed on. Not for a stage made from another author's design, unless they agree.</p>
+    <p id="pk-sealed" class="muted small" hidden data-i18n="pack.sealed">The stages in the file are encrypted: only ACRMG Hub opens them, for those people. Until you open it to everyone on ACRMG Hub, nobody may pass on the file. The game files (.pak) made from it are never to be passed on. Not for a stage made from another author's design, unless they agree.</p>
     <p id="pk-licence" class="small" hidden></p>
-    <label id="pk-email-row" class="small"><input type="checkbox" id="pk-email"> <span data-i18n="pack.email">Put my email in the pack, for all to see</span></label>
+    <label id="pk-email-row" class="small"><input type="checkbox" id="pk-email"> <span data-i18n="pack.email">Put my email in the file, for all to see</span></label>
     <div id="pk-progress" hidden><div class="bar"><span id="pk-bar"></span></div><span id="pk-progress-text" class="muted small"></span></div>
     <p id="pk-error" class="error small" hidden></p>
     <div id="pk-result" hidden>
@@ -686,7 +686,7 @@
       <p class="small"><code id="pk-path"></code></p>
       <p class="small muted">SHA-256 <code id="pk-sha"></code></p>
       <p id="pk-private" class="small warning" hidden></p>
-      <p id="pk-nologo" class="small warning" hidden data-i18n="pack.noLogo">The logo's picture for lists of packs could not be drawn: that needs PowerShell 7, as Install does.</p>
+      <p id="pk-nologo" class="small warning" hidden data-i18n="pack.noLogo">The logo's picture for the hub's lists could not be drawn: that needs PowerShell 7, as Install does.</p>
       <p><button type="button" id="pk-show" data-i18n="pack.show">Show in its folder</button></p>
     </div>
     <div class="pk-key">
@@ -700,7 +700,7 @@
   <form method="dialog">
     <h2 id="key-heading"></h2>
     <p id="key-help" class="muted small"></p>
-    <p id="key-never" class="warning small"><b data-i18n="pack.key.never">Never share the .keys folder or its backup with anyone: whoever has the key can publish packs as you.</b></p>
+    <p id="key-never" class="warning small"><b data-i18n="pack.key.never">Never share the .keys folder or its backup with anyone: whoever has the key can publish stages as you.</b></p>
     <label class="small"><span data-i18n="pack.key.password">Password</span> <input type="password" id="key-pass" autocomplete="off"></label>
     <label id="key-again-row" class="small"><span data-i18n="pack.key.again">The same again</span> <input type="password" id="key-again" autocomplete="off"></label>
     <p id="key-error" class="error small" hidden></p>

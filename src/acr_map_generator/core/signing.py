@@ -308,25 +308,25 @@ def _bytes(doc: dict, name: str, size: int) -> bytes:
     except (binascii.Error, ValueError):
         raw = b""
     if len(raw) != size or base64.b64encode(raw).decode("ascii") != text:
-        raise SigningError(f"the pack's signature is damaged ({name})")
+        raise SigningError(f"the file's signature is damaged ({name})")
     return raw
 
 
 def check_pack(pack_sig: bytes, pack_json: bytes) -> str:
     """The public key that signed this pack.json. SigningError, with a reason for a player, when it is not signed right."""
     if len(pack_sig) > SIG_MAX:
-        raise SigningError("the pack's signature is damaged (too long)")
+        raise SigningError("the file's signature is damaged (too long)")
     try:
         doc = json.loads(pack_sig.decode("utf-8"))
     except (ValueError, RecursionError):
         doc = None
     if not isinstance(doc, dict) or doc.get("schema") != SCHEMA:
-        raise SigningError("the pack's signature is damaged")
+        raise SigningError("the file's signature is damaged")
     if type(doc.get("version")) is not int or doc["version"] != VERSION or doc.get("algorithm") != ALGORITHM:
-        raise SigningError("the pack is signed in a way this version does not know: made with a newer app")
+        raise SigningError("the file is signed in a way this version does not know: made with a newer app")
     public, signature = _bytes(doc, "public_key", 32), _bytes(doc, "signature", 64)
     try:
         Ed25519PublicKey.from_public_bytes(public).verify(signature, PACK + pack_json)
     except (InvalidSignature, ValueError):
-        raise SigningError("the pack was changed after its author signed it") from None
+        raise SigningError("the file was changed after its author signed it") from None
     return doc["public_key"]

@@ -139,7 +139,7 @@
   "map.close.heading": "¿Guardar los cambios antes de cerrar?",
   "map.close.build": "Hay un Build en marcha: cerrar lo detiene donde está (lo descargado hasta ahora se conserva y la próxima actualización sigue desde ahí).",
   "map.close.install": "Hay una instalación en marcha: cerrar ahora puede dejarla sin terminar (instala el tramo de nuevo la próxima vez).",
-  "map.close.pack": "Se está escribiendo un pack: cerrar lo detiene y no queda ningún pack.",
+  "map.close.pack": "Se está escribiendo un archivo .acrmgpack: cerrar lo detiene y no queda ningún archivo.",
   "map.close.drawing": "El trazado de {{stage}} aún se está dibujando: al cerrar se pierde.",
   "map.close.anyway": "¿Cerrar de todos modos?",
   "map.close.close": "Cerrar",

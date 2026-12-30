@@ -318,7 +318,7 @@ def sign_again(pack: dict) -> None:
     except (KeyError, TypeError, AttributeError, ValueError, RecursionError):  # SigningError is a ValueError
         same = False
     if not same:
-        raise AccountError("not_signed", "the pack the hub sent is not signed as it says")
+        raise AccountError("not_signed", "the file the hub sent is not signed as it says")
     ask("acrmg", "PUT", f"me/packs/{sha}/signature", {"pack_sig": signing.sign_pack(raw).decode("ascii")})
 
 

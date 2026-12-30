@@ -139,7 +139,7 @@
   "map.close.heading": "Enregistrer les modifications avant de fermer ?",
   "map.close.build": "Un Build est en cours : fermer l'arrête où il en est (ce qui est déjà téléchargé est gardé, et le prochain Update reprend de là).",
   "map.close.install": "Un Install est en cours : fermer maintenant peut le laisser inachevé (réinstallez la spéciale la prochaine fois).",
-  "map.close.pack": "Un pack de spéciales est en cours d'écriture : fermer l'arrête, et il ne reste aucun pack.",
+  "map.close.pack": "Un fichier .acrmgpack est en cours d'écriture : fermer l'arrête, et il ne reste aucun fichier.",
   "map.close.drawing": "Le tracé de {{stage}} est encore en cours de dessin : fermer le fait perdre.",
   "map.close.anyway": "Fermer quand même ?",
   "map.close.close": "Fermer",
