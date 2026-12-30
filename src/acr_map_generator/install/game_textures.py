@@ -40,6 +40,8 @@ PATH = re.compile(r"/Game(/[\w-]+)+")
 MOST = 64 << 20  # bytes: a texture of the game is a few MB
 _sound: set[tuple[Path, int]] = set()  # the files drop_damaged found right, with the time they were written
 reading = threading.Lock()  # one reading at a time in this app
+READ_S = 240  # for a BATCH of files
+BATCH = 50
 TOOL = "acr-textures"
 OODLE = "oodle-data-shared.dll"
 BUILD_S = (
@@ -103,20 +105,23 @@ def _known(wanted: Iterable[str]) -> list[str]:
     return [p for p in wanted if p in allowed]
 
 
-def is_known(wanted) -> bool:
-    """Whether this is a list of files this module reads, for another PC that asks."""
-    return isinstance(wanted, list) and all(isinstance(p, str) for p in wanted) and _known(wanted) == wanted
-
-
 def _model_textures() -> set[str]:
     """The textures the materials of the models kept here name."""
     files = (_file(p, v[0]) for p, v in _index().items() if p in MODELS and _there(p, v))
     return {t for f in files for m in model_materials(f) for t in m["textures"].values() if PATH.fullmatch(t)}
 
 
-@cache
 def model_materials(file: Path) -> list[dict]:
     """What a .model file says of its materials: [{textures: {parameter: /Game/ path}, ...}] (acr-textures' Model.cs)."""
+    try:
+        return _materials(file, file.stat().st_mtime_ns)
+    except OSError:
+        return []
+
+
+@cache
+def _materials(file: Path, written: int) -> list[dict]:
+    """written: when, as a damaged file is written again under the same name."""
     try:
         with open(file, "rb") as f:
             magic, size = struct.unpack("<4sI", f.read(8))
@@ -157,11 +162,9 @@ def drop_damaged(wanted: Iterable[str]) -> None:
 
 def by_sha(sha: str) -> Path | None:
     """The kept file with this content, None without one."""
-    path = next((p for p, v in _index().items() if v[0] == sha), None)
-    if path is None:
-        return None
-    drop_damaged([path])
-    return kept([path]).get(path)
+    same = [p for p, v in _index().items() if v[0] == sha]
+    drop_damaged(same)
+    return next(iter(kept(same).values()), None)
 
 
 def missing(wanted: Iterable[str], game: str) -> list[str]:
@@ -218,18 +221,25 @@ def _read(wanted: list[str], log: Callable[[str], None]) -> tuple[str, str]:
         tool = _tool(work, log)
         if tool is None:
             return "prepare", ""
-        with incoming() as tmp:
-            listed = Path(tmp) / "wanted.txt"
-            listed.write_text("".join(f"{p}\t{0 if p in TEXTURES else MODEL_PX}\n" for p in todo), encoding="utf-8")
-            where = ["--game", str(game), "--usmap", str(usmap), "--oodle", str(_oodle(work)), "--out", tmp]
-            said = run_text(
-                [str(tool), *where, "--list", str(listed)], timeout=240, check=False, creationflags=needs.NO_WINDOW
-            )
-            if said.returncode != 0:
-                return "failed", _first(said.stderr or said.stdout)
-            made = {p: Path(tmp) / f"{n}{_suffix(p)}" for n, p in enumerate(todo)}
-            keep({p: (f, usmap.stem) for p, f in made.items() if f.is_file()})
-        unread = [line for line in said.stdout.splitlines() if line.startswith("unread ")]
+        unread = []
+        for i in range(0, len(todo), BATCH):  # each kept as it is read: a slow PC goes on from there the next time
+            with incoming() as tmp:
+                batch, listed = todo[i : i + BATCH], Path(tmp) / "wanted.txt"
+                listed.write_text(
+                    "".join(f"{p}\t{0 if p in TEXTURES else MODEL_PX}\n" for p in batch), encoding="utf-8"
+                )
+                where = ["--game", str(game), "--usmap", str(usmap), "--oodle", str(_oodle(work)), "--out", tmp]
+                said = run_text(
+                    [str(tool), *where, "--list", str(listed)],
+                    timeout=READ_S,
+                    check=False,
+                    creationflags=needs.NO_WINDOW,
+                )
+                if said.returncode != 0:
+                    return "failed", _first(said.stderr or said.stdout)
+                made = {p: Path(tmp) / f"{n}{_suffix(p)}" for n, p in enumerate(batch)}
+                keep({p: (f, usmap.stem) for p, f in made.items() if f.is_file()})
+            unread += [line for line in said.stdout.splitlines() if line.startswith("unread ")]
         for line in unread:
             log(line)
         return ("failed", unread[0][:300]) if unread else ("", "")
@@ -238,14 +248,20 @@ def _read(wanted: list[str], log: Callable[[str], None]) -> tuple[str, str]:
 
 
 def _oodle(work: Path) -> Path:
-    """The folder of the tool's Oodle library: the one an install's tools have, when it has none yet, for a PC that cannot
-    download it (builder/docs/troubleshooting.md)."""
+    """The folder of the tool's Oodle library: a copy of the one an install's tools have, when there is one, for a PC that
+    cannot download it (builder/docs/troubleshooting.md). One the tool got by itself is left as it is."""
     own = work / "bin" / TOOL
-    for other in ("acr-ref", "acr-additive"):
-        file = work / "bin" / other / OODLE
-        if file.is_file() and not (own / OODLE).exists():
-            own.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(file, own / OODLE)
+    copied = own / "oodle-copied.txt"  # the content of the one copied: the user may have put another there since
+    files = (work / "bin" / t / OODLE for t in ("acr-ref", "acr-additive"))
+    file = next((f for f in files if f.is_file()), None)
+    if file is None or ((own / OODLE).exists() and not copied.exists()):
+        return own
+    sha = hashlib.sha256(file.read_bytes()).hexdigest()
+    if not (own / OODLE).exists() or copied.read_text(encoding="utf-8") != sha:
+        own.mkdir(parents=True, exist_ok=True)
+        copied.write_text(sha, encoding="utf-8")
+        shutil.copyfile(file, own / f"{OODLE}.new")
+        (own / f"{OODLE}.new").replace(own / OODLE)
     return own
 
 

@@ -32,7 +32,7 @@ export function parseModel(buffer) {
   };
 }
 
-// what the view draws of one of a model's materials: its colour texture (null: none), how often it repeats, its tint (linear)
+// what the view draws of one of a model's materials: its colour texture (null: none, `glass` or not known), how often it repeats, its tint (linear)
 export function lookOf(m) {
   const key = COLOURS.find((k) => m.textures[k]);
   const bright = m.scalars.Global_ColorIntensity ?? m.scalars.BaseColorIntensity ?? 1;
@@ -42,6 +42,7 @@ export function lookOf(m) {
     tiling: (key === "Tex Color" ? m.scalars["Tiling M"] : m.scalars.Tiling) || 1,
     tint,
     clip: m.blend === "BLEND_Masked" ? m.clip || 0.333 : 0,
+    glass: !key && m.blend === "BLEND_Translucent",
     twoSided: !!m.twoSided,
     leaves: key === "ColorOpacity",
   };
@@ -121,6 +122,23 @@ function materialOf(look, pictures) {
   return material;
 }
 
+// a click on one is a click on its box: thousands of triangles each would take too long
+function hitBoxes(raycaster, hits) {
+  if (!this.geometry.boundingBox) this.geometry.computeBoundingBox();
+  const matrix = new THREE.Matrix4(),
+    ray = new THREE.Ray(),
+    box = this.geometry.boundingBox;
+  for (let i = 0; i < this.count; i++) {
+    this.getMatrixAt(i, matrix);
+    matrix.premultiply(this.matrixWorld);
+    ray.copy(raycaster.ray).applyMatrix4(matrix.clone().invert());
+    const point = box.containsPoint(ray.origin) ? null : ray.intersectBox(box, new THREE.Vector3());
+    if (!point) continue;
+    const distance = point.applyMatrix4(matrix).distanceTo(raycaster.ray.origin);
+    if (distance >= raycaster.near && distance <= raycaster.far) hits.push({ distance, point, object: this, instanceId: i });
+  }
+}
+
 // The models at their places ({path, x, y, z, matrix, house, shapes: [{mesh, i, matrix}] the simple ones it stands for}), into
 // `parent`: {drawn: how many of the places can be, choose(camera): draw the nearest it sees, dispose()}. A model lacking one of its
 // textures is left out: its simple shapes stay.
@@ -135,7 +153,7 @@ export function gameModels(models, pictures, places, parent) {
   for (const p of places) count.set(p.path, (count.get(p.path) || 0) + 1);
   for (const [path, m] of models) {
     const looks = m.sections.map((s) => m.materials[s.material] && lookOf(m.materials[s.material]));
-    if (!count.get(path) || looks.some((l) => !l || (l.texture && !pictures.has(l.texture)))) continue;
+    if (!count.get(path) || looks.some((l) => !l || (l.texture ? !pictures.has(l.texture) : !l.glass))) continue;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(m.position, 3));
     geometry.setAttribute("normal", new THREE.BufferAttribute(m.normal, 3));
@@ -150,7 +168,7 @@ export function gameModels(models, pictures, places, parent) {
     const mesh = new THREE.InstancedMesh(geometry, used, count.get(path));
     mesh.count = 0;
     mesh.frustumCulled = false; // they are all around the camera
-    mesh.raycast = () => {};
+    mesh.raycast = hitBoxes;
     meshes.set(path, mesh);
     group.add(mesh);
   }
@@ -160,7 +178,7 @@ export function gameModels(models, pictures, places, parent) {
     ready.push(p);
   }
   let before = new Set(),
-    was = null; // where the camera was, and looked
+    was = null; // where the camera was and looked, and how wide
   const none = new THREE.Matrix4().makeScale(0, 0, 0);
   const shape = (p, shown) => {
     for (const s of p.shapes) {
@@ -174,10 +192,11 @@ export function gameModels(models, pictures, places, parent) {
     choose(camera) {
       const from = camera.getWorldPosition(new THREE.Vector3()),
         to = camera.getWorldDirection(new THREE.Vector3());
-      if (was && was.from.distanceTo(from) < STEP_M && was.to.angleTo(to) < TURN) return;
-      was = { from, to };
-      const up = Math.tan((camera.fov * Math.PI) / 360);
-      const now = nearest(ready, from, to, Math.atan(Math.hypot(up, up * camera.aspect)));
+      const up = Math.tan((camera.fov * Math.PI) / 360),
+        half = Math.atan(Math.hypot(up, up * camera.aspect));
+      if (was && was.from.distanceTo(from) < STEP_M && was.to.angleTo(to) < TURN && Math.abs(half - was.half) < TURN) return;
+      was = { from, to, half };
+      const now = nearest(ready, from, to, half);
       for (const p of before) if (!now.has(p)) shape(p, true);
       for (const p of now) if (!before.has(p)) shape(p, false);
       before = now;

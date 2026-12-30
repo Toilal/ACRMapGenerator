@@ -224,11 +224,11 @@ class Service:
         return {"cars": self._installer.read_cars()}
 
     def textures(self, app: dict, args: dict) -> dict:
-        """The game's files for the 3D view (those game_textures reads, no other file of the game), read from it when they are not
+        """The game's files for the 3D view (those game_textures reads; any other file of the game asked for is left out), read from it when they are not
         kept here: each as game_textures.entries has it, to ask for its content (texture); and `why`, as game_textures.Found."""
         wanted = args.get("wanted")
-        if not game_textures.is_known(wanted):
-            raise ValueError("wanted: not files of the 3D view")
+        if not isinstance(wanted, list) or not all(isinstance(p, str) for p in wanted):
+            raise ValueError("wanted: not a list of files")
         found = self._installer.game_textures(wanted)
         return {"textures": game_textures.entries(wanted), "why": found.why, "detail": found.detail}
 

@@ -1392,8 +1392,8 @@ def test_one_that_cannot_be_had_does_not_lose_the_others(there, textured, monkey
 def test_nothing_but_the_ground_textures_can_be_asked_for(there, textured, tmp_path):
     there.game_textures([T_ONE])
     link = there._link
-    with pytest.raises((RuntimeError, ValueError)):
-        link.call("textures", wanted=["/Game/Cars/T_Secret"])
+    got = link.call("textures", wanted=["/Game/Cars/T_Secret", T_ONE])
+    assert set(got["textures"]) == {T_ONE}  # what it does not know does not hold up the rest
     with pytest.raises((RuntimeError, ValueError)):
         link.call("textures", wanted="all")
     for sha in (SHA_OF_NOTHING, "../index.json", "index.json", "%2e%2e/index.json"):

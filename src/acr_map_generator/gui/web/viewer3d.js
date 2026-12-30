@@ -903,6 +903,7 @@ function addScenery(sc, parent) {
         if (!shapes.has(it)) shapes.set(it, []);
         shapes.get(it).push({ mesh, i, matrix: m.clone() });
       });
+      mesh.computeBoundingSphere(); // with all of them: the game's models hide some later
       group.add(mesh);
     }
   };

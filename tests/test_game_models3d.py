@@ -28,8 +28,9 @@ const places = [["/Game/H", -10], ["/Game/H", -2000], ["/Game/T", -20]].map(([pa
   boxes.setMatrixAt(i, matrix);
   return { path, x: 0, y: 0, z, house: path === "/Game/H", matrix, shapes: [{ mesh: boxes, i, matrix }] };
 });
+places.push({ ...places[0], path: "/Game/U", shapes: [] });
 const parent = new THREE.Group(), camera = new THREE.PerspectiveCamera(60, 1.5, 0.3, 20000);
-const models = new Map([["/Game/H", model], ["/Game/T", tree]]);
+const models = new Map([["/Game/H", model], ["/Game/T", tree], ["/Game/U", read("unread.model")]]);
 const drawn = g.gameModels(models, new Map([["/Game/T_Wall", new THREE.Texture()]]), places, parent); // no picture of the tree's
 const steps = [shown()];
 const step = () => { camera.updateMatrixWorld(); drawn.choose(camera); steps.push(shown()); };
@@ -41,6 +42,12 @@ step();
 camera.rotation.y = Math.PI;
 camera.position.z = -1900;
 step();
+camera.fov = 170; // no nearer, but wider
+camera.position.z = -1950;
+camera.rotation.y = 0;
+step();
+const hit = (x) => new THREE.Raycaster(new THREE.Vector3(x, 2, -1900), new THREE.Vector3(0, 0, -1)).intersectObjects(parent.children).map((h) => h.distance);
+const hits = [hit(3), hit(500)];
 const inView = parent.children[0].children.map((m) => m.count);
 drawn.dispose();
 steps.push(shown());
@@ -51,7 +58,7 @@ console.log(JSON.stringify({
   textures: g.texturesOf(models),
   view: xs([at(0, -100), at(0, 100), at(5, 30), at(0, -360), at(0, -360, true), at(0, -901, true)]),
   most: xs([at(0, -300), at(0, -100), at(0, -200)], 2),
-  drawn: drawn.drawn, steps, inView, left: parent.children.length,
+  drawn: drawn.drawn, steps, inView, hits, left: parent.children.length,
 }));
 """
 
@@ -64,6 +71,7 @@ WALL = {
     "scalars": {"Tiling M": 2, "Global_ColorIntensity": 1.5},
     "colours": {"Color Mult": [0.5, 1, 0.2, 0]},
 }
+UNREAD = {"name": "MI_Unread", "error": "it could not be read", "textures": {}, "scalars": {}}
 GLASS = {"name": "MI_Glass", "blend": "BLEND_Translucent", "textures": {"T_Noises_M": "/Game/T_N"}, "scalars": {}}
 LEAF = {
     "name": "MI_Leaf",
@@ -104,6 +112,7 @@ def got(tmp_path_factory):
     for name, data in {
         "house": house,
         "tree": model("SM_Tree", [LEAF]),
+        "unread": model("SM_Unread", [UNREAD]),
         "cut": house[:-4],
         "html": b"<!doctype html>" * 20,
     }.items():
@@ -125,7 +134,7 @@ def test_a_material_is_drawn_in_its_colour_texture(got):
     wall, glass, leaf = got["looks"]
     assert wall["texture"] == "/Game/T_Wall" and wall["tiling"] == 2 and wall["clip"] == 0 and not wall["twoSided"]
     assert wall["tint"] == pytest.approx([0.75, 1.5, 0.3])
-    assert glass["texture"] is None
+    assert glass["texture"] is None and glass["glass"] and not wall["glass"]
     assert leaf["texture"] == "/Game/T_Leaf" and leaf["clip"] == 0.25 and leaf["twoSided"] and leaf["tint"] == [2, 2, 2]
     assert got["textures"] == ["/Game/T_Wall", "/Game/T_Leaf"]
 
@@ -137,9 +146,17 @@ def test_the_nearest_in_view_are_the_games(got):
 
 
 def test_a_simple_shape_goes_only_where_the_game_model_is(got):
-    assert got["drawn"] == 2  # not the tree: one of its textures is not there
-    start, first, there, same, behind, end = got["steps"]
+    assert (
+        got["drawn"] == 2
+    )  # not the tree, one of its textures is not there, nor the one whose material could not be read
+    start, first, there, same, behind, back, end = got["steps"]
     assert start == [1, 1, 1] and first == [0, 1, 1]
     assert there == same == [1, 0, 1]
-    assert behind == [1, 1, 1] and got["inView"] == [0]  # it looks away, from too far for one beside it
+    assert behind == [1, 1, 1]  # it looks away, from too far for one beside it
     assert end == [1, 1, 1] and got["left"] == 0
+    assert back == [1, 0, 1] and got["inView"] == [1]
+
+
+def test_a_click_finds_a_model_by_its_box(got):
+    (near, *_), missed = got["hits"]
+    assert near == pytest.approx(92) and missed == []

@@ -250,12 +250,11 @@ def test_the_index_holds_no_folder_of_this_pc(pc, tmp_path):
 def test_a_model_brings_the_textures_its_materials_name(pc):
     model = sorted(gt.MODELS)[0]
     bark = "/Game/Foliage/T_Bark"
-    assert gt.read([bark]).files == {} and not gt.is_known([bark])  # nothing kept names it
+    assert gt.read([bark]).files == {} and calls(pc) == []  # nothing kept names it
     file = gt.read([model]).files[model]
     assert file.suffix == ".model" and gt.model_materials(file)[0]["textures"]["Bark"] == bark
-    assert gt.is_known([model, bark, GRASS])
-    assert not gt.is_known(["/Engine/T_White"]) and not gt.is_known([bark, "/Game/Other"]) and not gt.is_known("x")
-    files = gt.read([bark, GRASS]).files
+    files = gt.read([bark, "/Engine/T_White", "/Game/Other", GRASS]).files
+    assert set(files) == {bark, GRASS}
     assert files[bark].read_bytes().endswith(b"up to 1024") and files[GRASS].read_bytes().endswith(b"up to 0")
 
 
@@ -274,3 +273,47 @@ def test_the_tool_takes_the_oodle_library_an_install_has(pc):
     (pc / "bin" / "acr-ref" / gt.OODLE).write_text("library")
     gt.read([GRASS])
     assert tool_file(pc, gt.OODLE).read_text() == "library"
+    (pc / "bin" / "acr-ref" / gt.OODLE).write_text("a good one")  # the first was damaged
+    gt.read([SOIL])
+    assert tool_file(pc, gt.OODLE).read_text() == "a good one"
+    tool_file(pc, "oodle-copied.txt").unlink()
+    tool_file(pc, gt.OODLE).write_text("the tool's own")
+    gt.read([ROCK])
+    assert tool_file(pc, gt.OODLE).read_text() == "the tool's own"
+
+
+def test_a_repaired_model_names_its_textures_again(pc):
+    model = sorted(gt.MODELS)[0]
+    bark = "/Game/Foliage/T_Bark"
+    file = gt.read([model]).files[model]
+    size = file.stat().st_size
+    file.write_bytes(bytes(size))
+    assert gt.read([bark]).files == {}
+    gt.read([model])
+    assert set(gt.read([bark]).files) == {bark}
+
+
+def test_two_files_with_the_same_content(pc, tmp_path):
+    for t in (GRASS, SOIL):
+        (tmp_path / "f").write_text("same")
+        gt.keep({t: (tmp_path / "f", "1")})
+    sha = gt.entries([SOIL])[SOIL][0]
+    gt.kept([GRASS])[GRASS].unlink()
+    assert gt.by_sha(sha) == gt.kept([SOIL])[SOIL]
+
+
+def test_what_was_read_before_a_failure_is_kept(pc, monkeypatch):
+    monkeypatch.setattr(gt, "BATCH", 1)
+    run, times = gt.run_text, []
+
+    def slow(cmd, **kw):
+        if cmd[0] != "dotnet":
+            times.append(cmd)
+            if len(times) == 2:
+                raise subprocess.TimeoutExpired(cmd, 240)
+        return run(cmd, **kw)
+
+    monkeypatch.setattr(gt, "run_text", slow)
+    got = gt.read([GRASS, SOIL])
+    assert set(got.files) == {GRASS} and got.why == "failed"
+    assert set(gt.read([GRASS, SOIL]).files) == {GRASS, SOIL}

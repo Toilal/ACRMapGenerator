@@ -2343,6 +2343,7 @@ class Api(AppApi):
             found = installer.game_textures(wanted)
             name = installer.machine.name if installer.remote else ""
         else:
+            game_textures.drop_damaged(wanted)
             found, name = game_textures.Found(game_textures.kept(wanted)), ""
         urls = {p: self._file_server().file_url(f) for p, f in found.files.items()}
         return {"urls": urls, "why": found.why, "detail": found.detail, "name": name}
