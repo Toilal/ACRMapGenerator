@@ -1841,6 +1841,7 @@ async function loadSidePreview(o) {
     fillRoad();
     boxes.legend(); // the side roads' and surfaces' boxes
     await outlineOf(o, p);
+    drawStates(); // on the tree's row, if drawn again
   } catch (_) {} // the stage's roads not matched (no file yet): the last build's side roads stay
 }
 const junctionRow = (v) => {
