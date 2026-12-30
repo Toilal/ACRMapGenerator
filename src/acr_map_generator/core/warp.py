@@ -8,6 +8,7 @@ surface model and a terrain model when a country publishes those but no canopy m
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -63,27 +64,35 @@ def write_grid(
     out: Path,
     resampling: Resampling = Resampling.bilinear,
     env: dict | None = None,
+    workers: int = 1,
 ) -> Path:
     """Write out: band 1 of the sources (paths or URLs, in any CRS), warped onto the grid over bbox (minx, miny, maxx,
     maxy) at res m in crs; earlier sources first where they overlap, NODATA where none has a value. Raises when none
-    does anywhere."""
+    does anywhere. `workers` sources are read at once: for many remote files."""
     minx, miny, maxx, maxy = bbox
     width, height = round((maxx - minx) / res), round((maxy - miny) / res)
     grid = np.full((height, width), NODATA, np.float32)
     empty = np.ones(grid.shape, bool)
     transform = from_origin(minx, maxy, res, res)
-    with rasterio.Env(**{**HTTP_ENV, **(env or {})}):
-        for src_path in sources:
+
+    def read(src_path: str | Path) -> np.ndarray:
+        # rasterio's Env is a thread's own
+        with rasterio.Env(**{**HTTP_ENV, **(env or {})}):
             with rasterio.open(src_path, overview_level=_overview(src_path, res)) as src:
                 nodata = src.nodata if src.nodata is not None else NODATA
                 with WarpedVRT(
                     src, crs=crs, transform=transform, width=width, height=height, resampling=resampling,
                     src_nodata=nodata, nodata=NODATA, dtype="float32",
                 ) as vrt:  # fmt: skip
-                    a = vrt.read(1)
-            got = empty & (a != NODATA) & np.isfinite(a)
-            grid[got] = a[got]
-            empty &= ~got
+                    return vrt.read(1)
+
+    # `workers` at a time, so no more than that many grids are in memory, and none is read once the grid is full
+    with ThreadPoolExecutor(workers) as pool:
+        for i in range(0, len(sources), workers):
+            for a in pool.map(read, sources[i : i + workers]):
+                got = empty & (a != NODATA) & np.isfinite(a)
+                grid[got] = a[got]
+                empty &= ~got
             if not empty.any():
                 break
     if empty.all():
