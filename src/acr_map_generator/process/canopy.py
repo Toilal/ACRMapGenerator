@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import requests
+from rasterio.errors import RasterioIOError
 
 from ..core import manifest, registry
 from ..core.curve import resample
@@ -95,7 +96,11 @@ def fetch_canopy(stage: Stage) -> Path:
             made = from_cloud(provider)
         else:
             _fetch_model(provider, area, keys, out_dir)
-    except (RuntimeError, requests.RequestException) as e:  # its server's; the point cloud's may answer
+    except (
+        RuntimeError,
+        requests.RequestException,
+        RasterioIOError,
+    ) as e:  # its server's; the point cloud's may answer
         from ..sources.canopy.from_pointcloud import PointcloudCanopy
 
         cloud = PointcloudCanopy()

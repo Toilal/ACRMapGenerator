@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Switzerland has its own LiDAR data** (#38): terrain at 50 cm, the canopy height, and trees and buildings from
+  swisstopo's classified point cloud, fetched by the app. Older point cloud files have to be downloaded whole, 140 to
+  630 MB per square kilometre the road passes; the newer ones are read near the road only.
 - **The game on another PC** (#614): draw and build on one PC, and have 8 · Install put the stages in the game on another
   of the same network. There, the same version of the app runs in remote mode (Start menu, or `acr-map-generator
   --remote`): a console with its pairing key. In Settings, The game on another PC finds it and pairs with it. Only the
@@ -19,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Fetch failed in the northern hemisphere outside UTM zones 28 to 38** (North America, Japan, Korea, Iceland for
+  instance) with `Invalid projection: EPSG:258…`, whatever the project's country (#663).
 - **8 · Install: Cancel pressed just as a step started did not stop it**: the step ran to its end first.
 
 ## [0.14.1] - 2026-12-31
