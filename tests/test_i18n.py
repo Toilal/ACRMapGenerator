@@ -294,8 +294,8 @@ def test_the_3d_views_options():
     assert a.set_view3d({"trees_m": 0})["view3d"] == {**first, "trees_m": 0}
     assert a.set_view3d({"less_sharp": False})["view3d"]["less_sharp"] is False
     assert a.set_view3d({"less_sharp": True})["view3d"]["less_sharp"] is True
-    a.set_view3d({"triangles": 3e6})
-    assert a.info()["view3d"] == {**first, "trees_m": 0, "triangles": 3_000_000}
+    a.set_view3d({"triangles": 5e6, "game": False})
+    assert a.info()["view3d"] == {**first, "trees_m": 0, "triangles": 5_000_000, "game": False}
     for bad in (
         {"trees_m": -1},
         {"trees_m": 1e9},

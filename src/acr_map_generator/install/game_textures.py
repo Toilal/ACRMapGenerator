@@ -260,7 +260,7 @@ def _oodle(work: Path) -> Path:
     new = own.with_name(f"{OODLE}.new")
     shutil.copyfile(file, new)
     # the one there and the one coming: whichever is there after a replacement that failed is known as a copy
-    copied.write_text("\n".join(filter(None, (mine, theirs))), encoding="utf-8")
+    write_atomic(copied, "\n".join(filter(None, (mine, theirs))))
     new.replace(own)
     return own.parent
 

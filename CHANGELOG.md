@@ -25,9 +25,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   or without the game, the plain colours stay, and a line in the legend says why.
 - **3D view: the game's own trees and houses** (#704): near the camera, those of the stage are drawn with the game's models
   and textures, read and kept as the ground's; the simple shapes stay farther away, or where a model is missing, and a line
-  in the legend says why. The far trees and the shrubs, which had no shape, show up too. Settings, The 3D view: how far
-  the trees, the houses and the ground's textures are the game's (0: nowhere, as before), how many triangles at most, and
-  whether the view may be less sharp while it moves on a slow graphics card.
+  in the legend says why. The far trees and the shrubs, which had no shape, show up too. Settings, The 3D view: whether
+  the game's are used at all, how far the trees, the houses and the ground's textures are (0: nowhere, as before), how
+  many triangles at most, and whether the view may be less sharp while it moves on a slow graphics card.
 
 ### Fixed
 

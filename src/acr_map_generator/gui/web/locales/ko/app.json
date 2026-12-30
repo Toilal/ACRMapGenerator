@@ -41,6 +41,8 @@
   "settings.game.default.title": "Steam 라이브러리에서 다시 찾기",
   "settings.builderFolder": "빌더 작업 폴더",
   "settings.view3d": "3D 보기",
+  "settings.view3d.game": "게임의 나무, 집, 지면 텍스처 사용",
+  "settings.view3d.game.title": "선택하지 않으면 모든 곳을 단순한 모양과 단색으로 그리고 게임에서 아무것도 읽지 않습니다.",
   "settings.view3d.trees": "게임의 나무 표시 거리 (m)",
   "settings.view3d.houses": "게임의 집 표시 거리 (m)",
   "settings.view3d.ground": "게임의 지면 텍스처 표시 거리 (m)",

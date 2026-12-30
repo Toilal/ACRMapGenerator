@@ -41,6 +41,8 @@
   "settings.game.default.title": "Find it in the Steam libraries again",
   "settings.builderFolder": "Builder work folder",
   "settings.view3d": "The 3D view",
+  "settings.view3d.game": "Use the game's trees, houses and ground textures",
+  "settings.view3d.game.title": "Unticked: simple shapes and plain colours everywhere, and nothing is read from the game.",
   "settings.view3d.trees": "The game's trees up to (m)",
   "settings.view3d.houses": "The game's houses up to (m)",
   "settings.view3d.ground": "The game's ground textures up to (m)",

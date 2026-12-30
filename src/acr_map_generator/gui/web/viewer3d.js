@@ -583,7 +583,10 @@ async function gameFiles(wanted, read) {
 }
 
 // Settings, The 3D view (gui/view3d.py)
-const options = () => state.info.view3d;
+const options = () => {
+  const o = state.info.view3d;
+  return o.game ? o : { ...o, trees_m: 0, houses_m: 0, ground_m: 0 };
+};
 const kinds = () => [options().trees_m > 0, options().houses_m > 0].join(); // which are the game's at all
 function optionsChanged() {
   wake();

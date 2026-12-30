@@ -41,6 +41,8 @@
   "settings.game.default.title": "Le rechercher de nouveau dans les bibliothèques Steam",
   "settings.builderFolder": "Dossier de travail du builder",
   "settings.view3d": "La vue 3D",
+  "settings.view3d.game": "Utiliser les arbres, les maisons et les textures de sol du jeu",
+  "settings.view3d.game.title": "Décoché : formes simples et couleurs unies partout, et rien n'est lu dans le jeu.",
   "settings.view3d.trees": "Arbres du jeu jusqu'à (m)",
   "settings.view3d.houses": "Maisons du jeu jusqu'à (m)",
   "settings.view3d.ground": "Textures de sol du jeu jusqu'à (m)",

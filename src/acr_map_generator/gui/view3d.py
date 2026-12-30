@@ -8,9 +8,10 @@ from ..core import paths
 
 SETTING = "view3d"  # settings.json: {name: value}, those changed
 OPTIONS = {  # name: (default, most); a yes or no: (default, None)
-    "trees_m": (350, 3000),
-    "houses_m": (900, 5000),
-    "triangles": (1_500_000, 20_000_000),  # of the trees and houses in view, at most
+    "game": (True, None),  # off: none of the game's, whatever the distances
+    "trees_m": (1000, 3000),
+    "houses_m": (1000, 5000),
+    "triangles": (3_000_000, 20_000_000),  # of the trees and houses in view, at most
     "ground_m": (10_000, 10_000),  # past the view's fog
     "less_sharp": (True, None),  # while it moves, on a graphics card that falls behind
 }

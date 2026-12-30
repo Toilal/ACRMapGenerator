@@ -41,6 +41,8 @@
   "settings.game.default.title": "Buscarla de nuevo en las bibliotecas de Steam",
   "settings.builderFolder": "Carpeta de trabajo del builder",
   "settings.view3d": "La vista 3D",
+  "settings.view3d.game": "Usar los árboles, las casas y las texturas del suelo del juego",
+  "settings.view3d.game.title": "Sin marcar: formas sencillas y colores planos en todas partes, y no se lee nada del juego.",
   "settings.view3d.trees": "Árboles del juego hasta (m)",
   "settings.view3d.houses": "Casas del juego hasta (m)",
   "settings.view3d.ground": "Texturas del suelo del juego hasta (m)",

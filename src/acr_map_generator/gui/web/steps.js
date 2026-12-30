@@ -370,6 +370,7 @@ function wireProjects() {
   // the field being typed in is left alone, but the one named
   const drawView3d = (option) => {
     for (const e of view3dInputs) {
+      if (e.type === "number") e.disabled = !shown.view3d.game;
       if (e === document.activeElement && e.dataset.option !== option) continue;
       const value = shown.view3d[e.dataset.option];
       if (e.type === "checkbox") e.checked = value;
