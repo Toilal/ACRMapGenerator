@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   swisstopo's classified point cloud, fetched by the app. Older point cloud files have to be downloaded whole, 140 to
   630 MB per square kilometre the road passes; the newer ones are read near the road only.
 
+### Fixed
+
+- **Fetch failed in the northern hemisphere outside UTM zones 28 to 38** (North America, Japan, Korea, Iceland for
+  instance) with `Invalid projection: EPSG:258…`, whatever the project's country (#663).
+
 ## [0.14.1] - 2026-12-31
 
 ### Fixed

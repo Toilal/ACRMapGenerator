@@ -14,6 +14,7 @@ from pyproj import CRS
 
 # "ETRS89 / UTM zone of the point" (EPSG:258xx): the official grid of countries that span several UTM zones.
 ETRS89_UTM = "ETRS89_UTM"
+ETRS89_ZONES = range(28, 39)  # the only zones that have an EPSG:258xx
 
 # Official projected CRS per country (ISO 3166-1 alpha-2), as the national mapping agency publishes its data.
 NATIONAL_CRS: dict[str, str] = {
@@ -68,7 +69,7 @@ def national_crs(lon: float, lat: float, country: str | None) -> str | None:
     area of use, e.g. an overseas territory)."""
     entry = NATIONAL_CRS.get((country or "").upper())
     if entry == ETRS89_UTM:
-        entry = f"EPSG:{25800 + _zone(lon)}" if lat >= 0 else None
+        entry = f"EPSG:{25800 + _zone(lon)}" if lat >= 0 and _zone(lon) in ETRS89_ZONES else None
     return entry if entry and in_area(entry, lon, lat) else None
 
 
