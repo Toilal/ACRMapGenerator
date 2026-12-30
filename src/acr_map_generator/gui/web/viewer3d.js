@@ -592,7 +592,7 @@ async function gameTextures() {
 }
 
 async function drawTextures(urls, run) {
-  if (run !== v3.loading || !Object.keys(urls).length || JSON.stringify(v3.maps?.urls) === JSON.stringify(urls)) return;
+  if (run !== v3.loading || !Object.keys(urls).length || Object.keys(urls).every((p) => v3.maps?.urls[p] === urls[p] && v3.maps.layers.has(p))) return;
   let maps = null;
   try {
     maps = await loadGroundTextures(urls, v3.renderer);

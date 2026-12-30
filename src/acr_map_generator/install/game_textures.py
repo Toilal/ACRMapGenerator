@@ -1,8 +1,10 @@
-"""The game's own ground textures for the app's 3D view: read from the user's installed game with the builder's acr-textures
-into the app data folder, game-textures/, as .dds files the page gives to the graphics card as they are.
+"""The game's own ground textures, and its trees and houses, for the app's 3D view: read from the user's installed game with the builder's acr-textures
+into the app data folder, game-textures/: .dds files the page gives to the graphics card as they are, and .model ones, a
+mesh with what its materials are (model_materials).
 Nothing of the game is in this repository, a project, a Stage IR or a stage pack.
 
-Only the textures a Ground look can have (native_terrain_texturing.TEXTURES) are read, each when it is first asked for,
+Only the textures a Ground look can have (native_terrain_texturing.TEXTURES), the models a stage can place (MODELS) and the
+textures their materials name are read, each when it is first asked for,
 and again when the game's build changes. The game is never started for it: until an install, or remote mode, made the
 usmap of this build, the ones kept are all there is, and `why` says what is missing. It takes none of an install's locks: it
 writes only its own tool's folder, and an install can run meanwhile."""
@@ -13,22 +15,33 @@ import hashlib
 import json
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import threading
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 
 from ..core import paths
 from ..core.files import run_text, write_atomic
+from ..export.game_assets import HOUSES
+from ..export.scenery import TREE_MESHES
 from ..native_terrain_texturing import TEXTURES
 from . import folders, needs, prebuilt, work_lock
 
+MODELS: frozenset[str] = frozenset(m.path for m in (*HOUSES.values(), *TREE_MESHES.values()))
+MODEL_PX = 1024  # the largest side of a model's texture: a stage has some hundred of them
+MAGIC = b"ACRM"
+
 SHA = re.compile(r"[0-9a-f]{64}")
+PATH = re.compile(r"/Game(/[\w-]+)+")
 MOST = 64 << 20  # bytes: a texture of the game is a few MB
+_sound: set[tuple[Path, int]] = set()  # the files drop_damaged found right, with the time they were written
 reading = threading.Lock()  # one reading at a time in this app
 TOOL = "acr-textures"
+OODLE = "oodle-data-shared.dll"
 BUILD_S = (
     240  # the tool's build from the source tree: its NuGet packages are there already, as an install needs the same
 )
@@ -54,7 +67,7 @@ def _index() -> dict[str, list]:
         kept = json.loads((folder() / "index.json").read_text(encoding="utf-8")).items()
     except (OSError, ValueError, AttributeError):
         return {}
-    return {p: v for p, v in kept if p in TEXTURES and is_entry(v)}
+    return {p: v for p, v in kept if PATH.fullmatch(p) and is_entry(v)}
 
 
 def is_entry(v) -> bool:
@@ -68,7 +81,11 @@ def is_entry(v) -> bool:
 
 def _file(path: str, sha: str) -> Path:
     """Named by its content too: one read again has another address, and is never written over while the page loads it."""
-    return folder() / f"{path.rsplit('/', 1)[-1]}-{sha[:12]}.dds"
+    return folder() / f"{path.rsplit('/', 1)[-1]}-{sha[:12]}{_suffix(path)}"
+
+
+def _suffix(path: str) -> str:
+    return ".model" if path in MODELS else ".dds"
 
 
 def _there(path: str, entry: list) -> bool:
@@ -79,7 +96,34 @@ def _there(path: str, entry: list) -> bool:
 
 
 def _known(wanted: Iterable[str]) -> list[str]:
-    return [p for p in dict.fromkeys(wanted) if p in TEXTURES]
+    wanted = list(dict.fromkeys(wanted))
+    allowed = TEXTURES | MODELS
+    if not allowed.issuperset(wanted):
+        allowed |= _model_textures()
+    return [p for p in wanted if p in allowed]
+
+
+def is_known(wanted) -> bool:
+    """Whether this is a list of files this module reads, for another PC that asks."""
+    return isinstance(wanted, list) and all(isinstance(p, str) for p in wanted) and _known(wanted) == wanted
+
+
+def _model_textures() -> set[str]:
+    """The textures the materials of the models kept here name."""
+    files = (_file(p, v[0]) for p, v in _index().items() if p in MODELS and _there(p, v))
+    return {t for f in files for m in model_materials(f) for t in m["textures"].values() if PATH.fullmatch(t)}
+
+
+@cache
+def model_materials(file: Path) -> list[dict]:
+    """What a .model file says of its materials: [{textures: {parameter: /Game/ path}, ...}] (acr-textures' Model.cs)."""
+    try:
+        with open(file, "rb") as f:
+            magic, size = struct.unpack("<4sI", f.read(8))
+            found = json.loads(f.read(size))["materials"] if magic == MAGIC else []
+        return [m for m in found if isinstance(m["textures"], dict)]
+    except (OSError, ValueError, KeyError, TypeError, struct.error):
+        return []
 
 
 def entries(wanted: Iterable[str]) -> dict[str, list]:
@@ -92,9 +136,32 @@ def kept(wanted: Iterable[str]) -> dict[str, Path]:
     return {p: _file(p, v[0]) for p, v in entries(wanted).items()}
 
 
+def drop_damaged(wanted: Iterable[str]) -> None:
+    """Delete the kept files that no longer have their content, for them to be read again. Each is checked once by this
+    app, and again when it was written since."""
+    for path, (sha, *_) in entries(wanted).items():
+        file = _file(path, sha)
+        try:
+            seen = file, file.stat().st_mtime_ns
+            if seen in _sound:
+                continue
+            with open(file, "rb") as f:
+                right = hashlib.file_digest(f, "sha256").hexdigest() == sha
+            if right:
+                _sound.add(seen)
+            else:
+                file.unlink()
+        except OSError:
+            continue
+
+
 def by_sha(sha: str) -> Path | None:
-    """The kept texture with this content, None without one."""
-    return next((_file(p, sha) for p, v in entries(TEXTURES).items() if v[0] == sha), None)
+    """The kept file with this content, None without one."""
+    path = next((p for p, v in _index().items() if v[0] == sha), None)
+    if path is None:
+        return None
+    drop_damaged([path])
+    return kept([path]).get(path)
 
 
 def missing(wanted: Iterable[str], game: str) -> list[str]:
@@ -117,7 +184,7 @@ def keep(new: dict[str, tuple[Path, str]]) -> None:
         write_atomic(folder() / "index.json", json.dumps(have, indent=1))
         now = {_file(p, v[0]).name for p, v in have.items()}
         for path in new:
-            for old in folder().glob(f"{path.rsplit('/', 1)[-1]}-*.dds"):
+            for old in folder().glob(f"{path.rsplit('/', 1)[-1]}-*{_suffix(path)}"):
                 if old.name not in now:
                     old.unlink(missing_ok=True)
 
@@ -143,6 +210,7 @@ def _read(wanted: list[str], log: Callable[[str], None]) -> tuple[str, str]:
     usmap = needs.usmap(game, work)[0] if work else None
     if usmap is None:
         return "prepare", ""
+    drop_damaged(wanted)
     todo = missing(wanted, usmap.stem)
     if not todo:
         return "", ""
@@ -151,11 +219,15 @@ def _read(wanted: list[str], log: Callable[[str], None]) -> tuple[str, str]:
         if tool is None:
             return "prepare", ""
         with incoming() as tmp:
-            where = ["--game", str(game), "--usmap", str(usmap), "--oodle", str(work / "bin" / TOOL), "--out", tmp]
-            said = run_text([str(tool), *where, *todo], timeout=240, check=False, creationflags=needs.NO_WINDOW)
+            listed = Path(tmp) / "wanted.txt"
+            listed.write_text("".join(f"{p}\t{0 if p in TEXTURES else MODEL_PX}\n" for p in todo), encoding="utf-8")
+            where = ["--game", str(game), "--usmap", str(usmap), "--oodle", str(_oodle(work)), "--out", tmp]
+            said = run_text(
+                [str(tool), *where, "--list", str(listed)], timeout=240, check=False, creationflags=needs.NO_WINDOW
+            )
             if said.returncode != 0:
                 return "failed", _first(said.stderr or said.stdout)
-            made = {p: Path(tmp) / f"{p.rsplit('/', 1)[-1]}.dds" for p in todo}
+            made = {p: Path(tmp) / f"{n}{_suffix(p)}" for n, p in enumerate(todo)}
             keep({p: (f, usmap.stem) for p, f in made.items() if f.is_file()})
         unread = [line for line in said.stdout.splitlines() if line.startswith("unread ")]
         for line in unread:
@@ -163,6 +235,18 @@ def _read(wanted: list[str], log: Callable[[str], None]) -> tuple[str, str]:
         return ("failed", unread[0][:300]) if unread else ("", "")
     except (OSError, RuntimeError, subprocess.SubprocessError) as e:
         return "failed", str(e)
+
+
+def _oodle(work: Path) -> Path:
+    """The folder of the tool's Oodle library: the one an install's tools have, when it has none yet, for a PC that cannot
+    download it (builder/docs/troubleshooting.md)."""
+    own = work / "bin" / TOOL
+    for other in ("acr-ref", "acr-additive"):
+        file = work / "bin" / other / OODLE
+        if file.is_file() and not (own / OODLE).exists():
+            own.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(file, own / OODLE)
+    return own
 
 
 def _tool(work: Path, log: Callable[[str], None]) -> Path | None:
@@ -175,6 +259,7 @@ def _tool(work: Path, log: Callable[[str], None]) -> Path | None:
     sources = [
         *sorted((tools / TOOL).glob("*.cs*")),
         tools / "acr-ref" / "OodleFile.cs",
+        tools / "acr-ref" / "GameMesh.cs",
         tools / "Directory.Build.props",
     ]
     now = "\n".join(f"{f.name} {hashlib.sha256(f.read_bytes()).hexdigest()}" for f in sources)

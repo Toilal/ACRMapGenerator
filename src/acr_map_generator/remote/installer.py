@@ -271,18 +271,28 @@ class RemoteInstaller:
         return game_textures.Found(game_textures.kept(wanted), why, detail)
 
     def _copy_textures(self, link: Link, there: dict, wanted: list[str]) -> None:
+        """Each is kept as it comes: a connection lost, or one that cannot be had, does not lose the others."""
+        failed = None
         with game_textures.reading, game_textures.incoming() as tmp:
-            have, new = game_textures.entries(wanted), {}
+            game_textures.drop_damaged(wanted)
+            have = game_textures.entries(wanted)
             for path in wanted:
                 if path not in there or there[path] == have.get(path):
                     continue
                 if not game_textures.is_entry(there[path]):
                     raise ValueError("not a texture")
                 sha, size, game = there[path]
-                new[path] = Path(tmp) / f"{len(new)}.dds", game
-                link.fetch(sha, size, new[path][0])
-            if new:
-                game_textures.keep(new)
+                file = Path(tmp) / "one"
+                try:
+                    link.fetch(sha, size, file)
+                except (NotPaired, NoAnswer):
+                    raise
+                except RuntimeError as e:
+                    failed = failed or e
+                    continue
+                game_textures.keep({path: (file, game)})
+        if failed:
+            raise failed
 
     def play_job(self, project: Project, label: str, choice: dict, log) -> RemoteJob:
         return self._job("play", "play", log, project=project.id, stages=[project.stage_id(label)], choice=choice)

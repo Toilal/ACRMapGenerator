@@ -2,6 +2,7 @@
 why some are missing. No game and no builder: a Python script stands for acr-textures."""
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -22,21 +23,26 @@ from acr_map_generator.native_terrain_texturing import TEXTURES
 GRASS, SOIL, ROCK = sorted(TEXTURES)[:3]
 
 TOOL = """
-import sys
+import json, struct, sys
 from pathlib import Path
 a = sys.argv[1:]
 here = Path(__file__).parent
-said = {a[i]: a[i + 1] for i in range(0, 8, 2)}
+said = {a[i]: a[i + 1] for i in range(0, len(a), 2)}
+wanted = [line.split("\\t") for line in Path(said["--list"]).read_text().splitlines()]
 with open(here / "calls", "a") as f:
-    f.write(" ".join(a[8:]) + "\\n")
+    f.write(" ".join(p for p, _ in wanted) + "\\n")
 if (here / "broken").exists():
     sys.exit("\\n  the game's files cannot be read\\n")
-for p in a[8:]:
+for n, (p, most) in enumerate(wanted):
     name = p.rsplit("/", 1)[-1]
+    out = Path(said["--out"])
     if (here / f"no-{name}").exists():
         print((here / f"no-{name}").read_text().replace("P", p))
+    elif name.startswith("SM_"):
+        h = json.dumps({"materials": [{"textures": {"Bark": "/Game/Foliage/T_Bark", "Odd": "/Engine/T_White"}}]}).encode()
+        (out / f"{n}.model").write_bytes(b"ACRM" + struct.pack("<I", len(h)) + h + b"arrays")
     else:
-        (Path(said["--out"]) / f"{name}.dds").write_bytes(f"{name} of {said['--usmap']}".encode())
+        (out / f"{n}.dds").write_bytes(f"{name} of {said['--usmap']} up to {most}".encode())
 """
 
 
@@ -143,7 +149,7 @@ def test_the_tool_is_built_when_its_sources_change(pc, tmp_path, monkeypatch):
     builder = tmp_path / "builder"
     shutil.copytree(install.folders.BUILDER / "tools" / "acr-textures", builder / "tools" / "acr-textures")
     (builder / "tools" / "acr-ref").mkdir()
-    for f in ("acr-ref/OodleFile.cs", "Directory.Build.props"):
+    for f in ("acr-ref/OodleFile.cs", "acr-ref/GameMesh.cs", "Directory.Build.props"):
         shutil.copy(install.folders.BUILDER / "tools" / f, builder / "tools" / f)
     monkeypatch.setattr(install.folders, "BUILDER", builder)
     gt.read([GRASS])
@@ -239,3 +245,32 @@ def test_the_index_holds_no_folder_of_this_pc(pc, tmp_path):
     gt.read([GRASS])
     text = (gt.folder() / "index.json").read_text()
     assert str(tmp_path) not in text and set(json.loads(text)) == {GRASS}
+
+
+def test_a_model_brings_the_textures_its_materials_name(pc):
+    model = sorted(gt.MODELS)[0]
+    bark = "/Game/Foliage/T_Bark"
+    assert gt.read([bark]).files == {} and not gt.is_known([bark])  # nothing kept names it
+    file = gt.read([model]).files[model]
+    assert file.suffix == ".model" and gt.model_materials(file)[0]["textures"]["Bark"] == bark
+    assert gt.is_known([model, bark, GRASS])
+    assert not gt.is_known(["/Engine/T_White"]) and not gt.is_known([bark, "/Game/Other"]) and not gt.is_known("x")
+    files = gt.read([bark, GRASS]).files
+    assert files[bark].read_bytes().endswith(b"up to 1024") and files[GRASS].read_bytes().endswith(b"up to 0")
+
+
+def test_a_damaged_file_is_read_again(pc):
+    file = gt.read([GRASS]).files[GRASS]
+    right = file.read_bytes()
+    file.write_bytes(right[::-1])
+    os.utime(file, ns=(1, 1))
+    assert gt.by_sha(gt.entries([GRASS])[GRASS][0]) is None  # another PC does not get it either
+    assert gt.read([GRASS]).files[GRASS].read_bytes() == right
+
+
+def test_the_tool_takes_the_oodle_library_an_install_has(pc):
+    """Offline, the user has put it beside acr-ref and acr-additive (builder/docs/troubleshooting.md)."""
+    (pc / "bin" / "acr-ref").mkdir(parents=True)
+    (pc / "bin" / "acr-ref" / gt.OODLE).write_text("library")
+    gt.read([GRASS])
+    assert tool_file(pc, gt.OODLE).read_text() == "library"

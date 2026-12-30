@@ -1,6 +1,7 @@
 """The game on another PC (remote/): a real server on 127.0.0.1, the app that draws beside it in the same process. The
 builder's scripts are Python ones that write what the builder would; no game, no PowerShell, no network."""
 
+import hashlib
 import json
 import os
 import re
@@ -1373,6 +1374,19 @@ def test_a_texture_damaged_on_the_way_is_not_kept(there, textured, monkeypatch):
     monkeypatch.setattr(Path, "read_bytes", lambda self, real=Path.read_bytes: real(self)[::-1])
     got = there.game_textures([T_ONE, T_TWO])
     assert got.why == "failed" and "damaged" in got.detail and set(got.files) == {T_TWO}
+
+
+def test_one_that_cannot_be_had_does_not_lose_the_others(there, textured, monkeypatch):
+    fetch = client.Link.fetch
+
+    def first_fails(self, sha, size, to):
+        if sha == hashlib.sha256(f"{T_ONE} 1".encode()).hexdigest():
+            raise RuntimeError("the texture came damaged: try again")
+        fetch(self, sha, size, to)
+
+    monkeypatch.setattr(client.Link, "fetch", first_fails)
+    got = there.game_textures([T_ONE, T_TWO])
+    assert set(got.files) == {T_TWO} and got.why == "failed" and "damaged" in got.detail
 
 
 def test_nothing_but_the_ground_textures_can_be_asked_for(there, textured, tmp_path):
