@@ -403,6 +403,8 @@ def _location_settings(project: Path, location: dict) -> dict:
 
 
 def _stage_settings(st: Stage) -> dict:
+    from ..install.stage_spec import crowd
+
     cfg = st.config
     ground = cfg.native_ground
     art = {k: v for k, v in menu_pictures.art_placement(st).items() if v != menu_pictures.DEFAULT[k]}
@@ -410,6 +412,7 @@ def _stage_settings(st: Stage) -> dict:
         "road_look": dict(cfg.install.road_look),
         "native_ground": ground.model_dump(exclude_defaults=True) if ground is not None and ground.enabled else {},
         "marshals": marshals_on(cfg.rally),
+        "crowd": crowd(st),
         "art": art,
     }
     return {k: v for k, v in out.items() if v}

@@ -261,6 +261,18 @@ def test_private_pictures_stay_out_and_are_named(project, tmp_path):
     assert files["location/logo.png"] == b"own" and "stages/t/menu/art.png" not in files
 
 
+def test_the_living_crowd_goes_in_with_its_season(project, tmp_path):
+    def add(s, more):
+        f = project / s / f"{s}.toml"
+        f.write_text(f.read_text(encoding="utf-8") + more, encoding="utf-8")
+
+    one = '\n[[rally.objects]]\nkind = "spectator"\nat = [1.2, 41.2]\n'
+    add("t", one)
+    add("t2", "\n[rally]\nliving_crowd = false\n" + one)
+    d = json.loads(_open(stage_pack.export(project, ["x_t", "x_t2"], tmp_path / "out"))["pack.json"])
+    assert d["stages"][0]["settings"]["crowd"] in ("autumn", "summer") and "crowd" not in d["stages"][1]["settings"]
+
+
 def test_only_the_stage_changed_gets_a_new_revision(project, tmp_path):
     ids, out = ["x_t", "x_t2"], tmp_path / "out"
     first = stage_pack.export(project, ids, out)

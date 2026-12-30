@@ -174,7 +174,10 @@ have there ([stage-format.md](stage-format.md)), so that a stage is installed as
 | In `settings` of | Keys |
 |---|---|
 | the location | `weather` (the region itself, never `auto`), `logo_own`, `logo_style`, the other `logo_*` and `plate_*` keys, the tile's placement, `edge_posts` |
-| a stage | `road_look`, `native_ground`, `marshals`, the art's placement |
+| a stage | `road_look`, `native_ground`, `marshals`, `crowd`, the art's placement |
+
+`crowd` is the season the living spectators are dressed for (`autumn`, `winter` or `summer`), worked out at the export
+from `[rally] living_crowd`, the weather and the road. Left out: they are still figures, or there are none.
 
 A key left out has its default. The reader checks the values as ACRMG checks its project files, and never passes on a
 key it does not know.
