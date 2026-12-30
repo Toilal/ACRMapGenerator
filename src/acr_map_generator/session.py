@@ -214,8 +214,8 @@ class Session:
                 if self._has_roads(st.label, coords):
                     return
                 self._downloads[st.label] = {"stage": st.label, "since": time.time()}
-            margin = fetch_margin(tomllib.loads(load_stage(st.stage_id, self.location["id"])[2]))
             try:
+                margin = fetch_margin(tomllib.loads(load_stage(st.stage_id, self.location["id"])[2]))
                 features = stage_roads(
                     st.stage_id,
                     self.trace_file,
@@ -232,7 +232,7 @@ class Session:
                     self._downloads.pop(st.label, None)
             with self._lock:
                 self._features[st.label] = features
-                self._features_line[st.label] = (list(coords), min(ROADS_SLACK_M, margin / 3))
+                self._features_line[st.label] = (list(coords), min(ROADS_SLACK_M, max(margin, 0) / 3))
 
     def downloads(self) -> list[dict]:
         """The OSM roads being downloaded now: [{stage (its label), seconds}], for the app to say it waits."""
