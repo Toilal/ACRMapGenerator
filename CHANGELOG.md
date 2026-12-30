@@ -21,6 +21,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **8 · Install: Cancel pressed just as a step started did not stop it**: the step ran to its end first.
 
+## [0.14.1] - 2026-12-31
+
+### Fixed
+
+- **Installing next to a mod manager that merges the stage mods' menus** (seen with an `AcrLauncherTables_9_P` file in the
+  game; #701): such a file lists your ACRMG stages too, and every install stopped with "registry build / verify failed: nothing
+  was installed". They are now left out of that list and written again. Other mods' stages stay in the menu, also one in
+  the same location as yours.
+
 ## [0.14.0] - 2026-12-31
 
 ### Added
