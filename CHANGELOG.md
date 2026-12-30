@@ -42,6 +42,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **About shows the terms of use and the licences**: the terms open there, and each program, package and font the app uses
+  is listed with its licence; open one to read its text. It was a link to a page on GitHub.
 - **6 · Build shows how far more of the long steps are** (#662): its bar fills for the point cloud, the scenery and the
   canopy made from the point cloud, by their files, and for the Stage IR, by its parts (the log names the one it is at).
   A stage built before has its scenery and its Stage IR out of date once.
