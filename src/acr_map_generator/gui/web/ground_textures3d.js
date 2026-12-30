@@ -90,21 +90,45 @@ export function commonMips(parsed) {
 const READS = { BC1: "WEBGL_compressed_texture_s3tc_srgb", BC3: "WEBGL_compressed_texture_s3tc_srgb", BC7: "EXT_texture_compression_bptc" };
 const DECODED = 1024; // px: the largest decoded, eight times the memory of the same one as it is
 
-// The textures (their /Game/ path: address) in one array on the graphics card: {texture, layers: Map(path: layer)}; null when
-// none could be read. One that cannot, or of another compression than most, has no layer: its class keeps its plain colour.
-export async function loadGroundTextures(urls, renderer) {
-  const parsed = new Map();
+// each file (its /Game/ path: address) as `read` makes it; one that cannot be read is left out
+export async function fetched(urls, read) {
+  const got = new Map();
   await Promise.all(
     Object.entries(urls).map(async ([path, url]) => {
       try {
         const r = await fetch(url);
         if (!r.ok) throw new Error(`error ${r.status}`);
-        parsed.set(path, parseDds(await r.arrayBuffer()));
+        got.set(path, read(await r.arrayBuffer()));
       } catch (e) {
         console.warn(path, e);
       }
     })
   );
+  return got;
+}
+
+// a parsed texture for the graphics card, on its own
+export function pictureOf({ format, mips }, renderer) {
+  let texture;
+  if (renderer.extensions.has(READS[format])) {
+    texture = new THREE.CompressedTexture(mips, mips[0].width, mips[0].height, GL_FORMAT[format]);
+    texture.minFilter = mips.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+  } else if (format === "BC1") {
+    const mip = mips.find((x) => x.width <= DECODED) || mips[mips.length - 1];
+    texture = new THREE.DataTexture(decodeBc1(mip), mip.width, mip.height);
+    texture.generateMipmaps = true;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+  } else throw new Error(`this graphics card does not read ${format}`);
+  texture.magFilter = THREE.LinearFilter;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+// The textures (their /Game/ path: address) in one array on the graphics card: {texture, layers: Map(path: layer)}; null when
+// none could be read. One that cannot, or of another compression than most, has no layer: its class keeps its plain colour.
+export async function loadGroundTextures(urls, renderer) {
+  const parsed = await fetched(urls, parseDds);
   let { format, names, levels } = commonMips(parsed);
   if (!levels.length) return null;
   let texture;

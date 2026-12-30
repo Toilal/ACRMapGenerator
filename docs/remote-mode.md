@@ -40,7 +40,8 @@ paired or has another version of the app. Closing the console stops remote mode,
 - A stage of the PC with the game, or of another paired app, that has the same name in the game is never replaced.
 - **Test play** opens the game on the other PC, at the stage. The cars and the variants are those of the game there; what
   you choose is kept on the PC you draw on. Steam must be installed there, and someone signed in to Windows.
-- The 3D view's ground in the game's own textures ([stage-format.md](stage-format.md), Ground look): the PC with the game
+- The 3D view's ground in the game's own textures ([stage-format.md](stage-format.md), Ground look), and its trees and
+  houses: the PC with the game
   reads them from it when the view first asks for them, and they are copied to the PC you draw on, where they stay for when
   the other one is off. After an update of the game they are read and copied again.
 - After an update of the game, its mappings are of another version and its base files changed: remote mode sees it as it

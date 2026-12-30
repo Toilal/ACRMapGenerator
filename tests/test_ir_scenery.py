@@ -83,4 +83,45 @@ def test_buildings_as_the_ir_places_them(tmp_path):
 
 
 def test_nothing_without_the_builds_scenery(tmp_path):
-    assert ir_scenery(_ir(("acrmg_tree_x", (1.0, 2.0, 3.0))), tmp_path) == {"trees": [], "buildings": []}
+    assert ir_scenery(_ir(("acrmg_tree_x", (1.0, 2.0, 3.0))), tmp_path) == {
+        "trees": [],
+        "buildings": [],
+        "models": {"meshes": [], "at": []},
+    }
+
+
+def test_the_games_models_where_the_ir_places_them(tmp_path):
+    from acr_map_generator.export.game_assets import HOUSES
+    from acr_map_generator.export.scenery import TREE_MESHES, house_template
+
+    house = next(iter(HOUSES))
+    tree = next(iter(TREE_MESHES))
+    d = _scenery(tmp_path, [{"x": E0 + 10.0, "y": N0 + 20.0, "height": 12.0, "crown_r": 3.0, "kind": "conifer"}], [])
+
+    def drawn(mesh, x=0.0):
+        return {"acr_render": {"mesh": mesh, "transform": {"position": [x, 0.0, 0.0]}}}
+
+    ir = _ir()
+    ir["objects"]["templates"] = {
+        "acrmg_tree_a": drawn(TREE_MESHES[tree].path),
+        "acrmg_decor_a": drawn(TREE_MESHES[tree].path),
+        house_template(house): drawn(HOUSES[house].path, 0.5),
+        "acrmg_grass_a": drawn("/Game/Foliage/GroundCover/SM_Grass"),
+        "acrmg_building": {},
+    }
+    quarter = {"rotation": _yaw(math.pi / 2), "scale": [2.0, 1.5, 1.0]}
+    ir["objects"]["instances"] = [
+        {"template": "acrmg_building", "transform": {"position": [9.0, 0.0, 9.0], **quarter}},
+        {"template": house_template(house), "transform": {"position": [5.0, 1.0, -3.0], **quarter}},
+        {"template": "acrmg_tree_a", "transform": {"position": [10.0, 2.0, -20.0]}},
+        {"template": "acrmg_decor_a", "transform": {"position": [90.0, 3.0, -20.0]}},
+        {"template": "acrmg_grass_a", "transform": {"position": [1.0, 0.0, 1.0]}},
+    ]
+    got = ir_scenery(ir, d)["models"]
+    assert got["meshes"] == [HOUSES[house].path, TREE_MESHES[tree].path]
+    # the mesh's own offset is scaled and turned with it: 0.5 m along x is 1 m to the north (-z)
+    assert got["at"] == [
+        [0, 5.0, 1.0, -4.0, 1.571, 2.0, 1.5, 1.0, -1, 1],
+        [1, 10.0, 2.0, -20.0, 0.0, 1, 1, 1, 0, -1],
+        [1, 90.0, 3.0, -20.0, 0.0, 1, 1, 1, -1, -1],
+    ]

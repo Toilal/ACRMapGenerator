@@ -8,6 +8,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { rallyShape } from "./rally_shapes3d.js";
 import { FLAT, SORTED, classNumber, groundMaterial, loadGroundTextures, wantedTextures } from "./ground_textures3d.js";
+import { gameModels, loadModels, loadPictures, texturesOf } from "./game_models3d.js";
 
 const SKY = 0xbfd4e6;
 const EYE = 1.4; // m above the road when driving
@@ -44,6 +45,9 @@ const v3 = {
   grounds: [], // the stages' ground with a Ground look: {ng, cover, looks: [a mesh's {aerial, native, own}, ...],
   // codes: its meshes' surface codes, material}
   maps: null, // the game's textures for them (loadGroundTextures), and `urls` they were made from
+  places: [], // the trees and buildings that have a model of the game's (addScenery)
+  models: null, // those models (game_models3d.js), chosen again as the camera goes; urls: what they were loaded from
+  modelsFor: 0, // the loading they were asked for, as mapsFor
   mapsFor: 0, // the loading (v3.loading) they were asked for; 0 to ask again, when some did not come
 };
 
@@ -124,6 +128,7 @@ async function show(keys, drive = null, now = false) {
   if (v3.key === id && v3.root) {
     applyRally();
     applyGround(); // the textures that were missing may be there since
+    if (v3.groundsReady === v3.loading) gameScenery();
     return showPlayer(); // another step may show it now
   }
   v3.key = id;
@@ -273,6 +278,7 @@ async function show(keys, drive = null, now = false) {
   status(scs.length > 1 ? "map.v3.stages" : null, { count: scs.length });
   v3.groundsReady = run;
   applyGround();
+  gameScenery();
 }
 
 function clear() {
@@ -290,7 +296,10 @@ function clear() {
   for (const g of v3.grounds) for (const m of [g.material, ...g.looks.map((l) => l.native)]) m?.dispose();
   v3.grounds = [];
   dropMaps();
+  dropModels();
+  v3.places = [];
   groundNote(null);
+  modelsNote(null);
   v3.root = null;
   v3.rally = null;
   v3.ir = null; // its timing (runOn)
@@ -564,6 +573,47 @@ function applyGround() {
   if (native && v3.root && v3.groundsReady === v3.loading) gameTextures();
 }
 
+// files of the game by their /Game/ path (api.ground_textures): those kept, or `read` from it first
+async function gameFiles(wanted, read) {
+  const r = await window.pywebview.api.ground_textures(wanted, read).catch((e) => ({ error: String(e) }));
+  return r.error ? { urls: {}, why: "failed", detail: r.error } : r;
+}
+
+// the game's own trees and houses for the stages shown: with the files kept at once, then with those read from the game, or
+// from the PC that has it. Asked for once for each loading, and again (show) when some did not come
+async function gameScenery() {
+  const run = v3.loading;
+  if (v3.modelsFor === run || !v3.places.length || !window.pywebview.api.ground_textures) return;
+  v3.modelsFor = run;
+  const paths = [...new Set(v3.places.map((p) => p.path))];
+  for (const read of [false, true]) {
+    if (read && v3.models?.drawn !== v3.places.length) modelsNote("map.v3.models.reading");
+    const files = await gameFiles(paths, read);
+    if (run !== v3.loading) return;
+    const models = await loadModels(files.urls);
+    const textures = await gameFiles(texturesOf(models), read);
+    if (run !== v3.loading) return;
+    const urls = JSON.stringify([files.urls, textures.urls]);
+    if (models.size && urls !== v3.models?.urls) {
+      const pictures = await loadPictures(textures.urls, v3.renderer);
+      if (run !== v3.loading) return pictures.forEach((p) => p.dispose());
+      dropModels();
+      v3.models = { ...gameModels(models, pictures, v3.places, v3.root), urls };
+      v3.models.group.visible = sceneryShown();
+      wake();
+    }
+    if (!read) continue;
+    if (v3.models?.drawn === v3.places.length) return modelsNote(null);
+    const r = files.why ? files : textures;
+    const lacking = Object.keys(files.urls).length < paths.length || r.why;
+    modelsNote(`map.v3.models.why.${r.why || (lacking ? "failed" : "undrawable")}`, { name: r.name, error: r.detail || "" });
+    v3.modelsFor = 0;
+  }
+}
+function dropModels() {
+  v3.models?.dispose();
+  v3.models = null;
+}
 // the game's textures for the stages shown: those kept at once, then read from the game, or from the PC that has it, what is
 // not there or has changed. Asked for once for each loading, and again (applyGround) as long as some are missing
 async function gameTextures() {
@@ -573,10 +623,7 @@ async function gameTextures() {
   v3.mapsFor = run;
   const wanted = [...new Set(v3.grounds.flatMap((g) => wantedTextures(g.ng, g.codes)))];
   if (!wanted.length) return;
-  const get = async (read) => {
-    const r = await api.ground_textures(wanted, read).catch((e) => ({ error: String(e) }));
-    return r.error ? { urls: {}, why: "failed", detail: r.error } : r;
-  };
+  const get = (read) => gameFiles(wanted, read);
   const lacking = () => wanted.filter((p) => !v3.maps?.layers.has(p));
   await drawTextures((await get(false)).urls, run);
   if (run !== v3.loading) return;
@@ -626,6 +673,15 @@ function groundNote(key, opts) {
   const e = document.getElementById("v3-ground-note");
   e.textContent = key ? t(key, opts) : "";
   e.hidden = !key || !(v3.groundChoice ?? v3.groundOwn);
+}
+// and the one under the trees and buildings' box
+let modelsSaid = null;
+function modelsNote(key, opts) {
+  wake();
+  modelsSaid = key ? [key, opts] : null;
+  const e = document.getElementById("v3-models-note");
+  e.textContent = key ? t(key, opts) : "";
+  e.hidden = !key;
 }
 
 // planar UVs: the aerial texture is north up over bounds (x0, z0, x1, z1)
@@ -819,7 +875,8 @@ const SCENERY_COLOURS = { conifer: 0x2f5a35, broadleaf: 0x5d8a3a, trunk: 0x6b4a2
 function addScenery(sc, parent) {
   const trees = sc.scenery?.trees || [],
     blds = sc.scenery?.buildings || [];
-  if (!trees.length && !blds.length) return;
+  if (!trees.length && !blds.length && !sc.scenery?.models?.at.length) return;
+  const shapes = new Map(); // a tree's or a building's (its array in the scene): [{mesh, i, matrix}]
   const group = new THREE.Group();
   group.name = "scenery";
   group.visible = sceneryShown();
@@ -843,6 +900,8 @@ function addScenery(sc, parent) {
       its.forEach((it, i) => {
         place(it);
         mesh.setMatrixAt(i, m);
+        if (!shapes.has(it)) shapes.set(it, []);
+        shapes.get(it).push({ mesh, i, matrix: m.clone() });
       });
       group.add(mesh);
     }
@@ -866,6 +925,13 @@ function addScenery(sc, parent) {
   many(up(new THREE.BoxGeometry(1, 1, 1)), SCENERY_COLOURS.building, blds, ([x, y, z, len, wid, angle, h]) => {
     m.compose(p.set(x, y, z), q.setFromAxisAngle(Y, angle), k.set(len, h, wid));
   });
+  const { meshes = [], at = [] } = sc.scenery.models || {};
+  for (const [mesh, x, y, z, angle, sx, sy, sz, tree, house] of at) {
+    p.set(x, y, z).add(parent.position);
+    const matrix = new THREE.Matrix4().compose(p, q.setFromAxisAngle(Y, angle), k.set(sx, sy, sz));
+    const simple = tree >= 0 ? trees[tree] : blds[house];
+    v3.places.push({ path: meshes[mesh], x: p.x, y: p.y, z: p.z, matrix, house: house >= 0, shapes: shapes.get(simple) || [] });
+  }
 }
 
 function placeCamera(scs, groups) {
@@ -2284,6 +2350,7 @@ function tick(t) {
   else drawView(); // at rest the card runs slower: says nothing of how it moves
 }
 function drawView() {
+  if (v3.models?.group.visible) v3.models.choose(v3.camera);
   v3.renderer.render(v3.scene, v3.camera);
   if (v3.drive.on && MM.on && v3.line) drawMinimap();
 }
@@ -2422,6 +2489,7 @@ onLanguage(() => {
   if (!v3.renderer) return;
   if (statusShown) status(...statusShown);
   if (groundSaid) groundNote(...groundSaid);
+  if (modelsSaid) modelsNote(...modelsSaid);
   playIcon();
   voiceShow();
   showMinimap();

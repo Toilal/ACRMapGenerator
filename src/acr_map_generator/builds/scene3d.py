@@ -38,14 +38,16 @@ def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
     piece from its IR instance (cut back from the road, split when long): a box's size is its scale, a game house's its
     mesh's extents (game_assets.HOUSES) times its scale. Trees only with the build's scenery; a conifer by the mesh the
     IR has there (a low tree's kind is the export's: export.scenery.low_as_forest), by its kind where that is unknown.
+    `models`: every one placed as a mesh of the game's (HOUSES, TREE_MESHES; far trees and shrubs have no simple shape):
+    meshes [/Game/ path], at [[mesh, x, y, z, angle, scale x, y, z, its tree above, its building]] (-1: none).
     by_hand: the trees and shrubs planted by hand (core.planting.planted)."""
     from ..export.game_assets import HOUSES
-    from ..export.scenery import PLANTED_SHRUBS, conifer_templates, decor_template, house_template
+    from ..export.scenery import PLANTED_SHRUBS, TREE_MESHES, conifer_templates, decor_template, house_template
 
     o = ir["coordinates"]["origin"]
     e0, n0 = o["easting"], o["northing"]
     inst = ir.get("objects", {}).get("instances", [])
-    out_t = []
+    out_t, tree_at = [], {}
     try:
         trees = json.loads((scenery_dir / "trees.json").read_text(encoding="utf-8"))["trees"]
     except (OSError, ValueError, KeyError):
@@ -68,10 +70,11 @@ def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
                 y, is_conifer = placed[x, z]
                 if is_conifer is None:
                     is_conifer = t["kind"] == "conifer"
+                tree_at[x, z] = len(out_t)
                 out_t.append([x, round(y, 2), z, t["height"], t["crown_r"], is_conifer])
     houses = {house_template(n): v for n, v in HOUSES.items()}
-    out_b = []
-    for i in inst:
+    out_b, building_of = [], {}
+    for n, i in enumerate(inst):
         tpl = i["template"]
         if not tpl.startswith(BUILDING_TEMPLATES):
             continue
@@ -83,8 +86,24 @@ def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
         else:  # a box (or one with façades): the unit box scaled
             length, width, height = sx, sz, sy
         angle = 2 * float(np.arctan2(q[1], q[3]))  # a turn about y (export.ir_objects.yaw_quat)
+        building_of[n] = len(out_b)
         out_b.append([x, y, z, round(length, 2), round(width, 2), round(angle, 5), round(height, 2)])
-    return {"trees": out_t, "buildings": out_b}
+    known = {m.path for m in (*HOUSES.values(), *TREE_MESHES.values())}
+    drawn = {k: t["acr_render"] for k, t in ir.get("objects", {}).get("templates", {}).items() if t.get("acr_render")}
+    meshes, at = {}, []
+    for n, i in enumerate(inst):
+        r = drawn.get(i["template"])
+        if r is None or r["mesh"] not in known:
+            continue
+        tr = i["transform"]
+        (x, y, z), (sx, sy, sz), q = tr["position"], tr.get("scale") or (1, 1, 1), tr.get("rotation") or (0, 0, 0, 1)
+        a = 2 * float(np.arctan2(q[1], q[3]))
+        dx, dy, dz = np.multiply(r["transform"]["position"], (sx, sy, sz))
+        c, s = np.cos(a), np.sin(a)
+        place = [round(float(v), 3) for v in (x + c * dx + s * dz, y + dy, z - s * dx + c * dz, a, sx, sy, sz)]
+        tree = -1 if n in building_of else tree_at.get((round(x, 1), round(z, 1)), -1)
+        at.append([meshes.setdefault(r["mesh"], len(meshes)), *place, tree, building_of.get(n, -1)])
+    return {"trees": out_t, "buildings": out_b, "models": {"meshes": list(meshes), "at": at}}
 
 
 def ir_roadside(ir: dict, drive: dict | None = None) -> dict | None:

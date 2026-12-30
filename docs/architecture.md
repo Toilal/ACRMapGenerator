@@ -146,7 +146,7 @@ src/acr_map_generator/
                    into ~mods only while the game opens), gamewatch.py (whether the game runs, holds a file open),
                    installer.py (Installer: what step 8 asks for, of a project given by its location and stages, not
                    the open one), work_lock.py (WorkLock: one install at a time on a work folder, whichever process runs it),
-                   game_textures.py (the game's ground textures for the 3D view, read from the user's own install by the
+                   game_textures.py (the game's ground textures, trees and houses for the 3D view, read from the user's own install by the
                    builder's acr-textures into game-textures/ in the app data folder: nothing of the game in the repo),
                    tied.py (the builder's processes end with the app, on Windows)
   remote/          8 · Install with the game on another PC ([remote-mode.md](remote-mode.md)): on that PC, server.py (`--remote`), pairing.py,
