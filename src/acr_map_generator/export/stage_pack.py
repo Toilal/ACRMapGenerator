@@ -31,6 +31,7 @@ from ..core.stage import (
     read_location,
     read_location_author,
     read_project_meta,
+    stage_exists,
     stage_files,
 )
 from ..job import check_cancelled
@@ -193,6 +194,8 @@ def _stage_problem(st: Stage) -> PackError | None:
             return PackError("old_build")
         if renamed(st, head["name"]):
             return PackError("renamed", name=head["name"])
+        if head["id"] != ir.name and stage_exists(head["id"]):  # renumbered since: another stage has that id now
+            return PackError("renamed", name=head["id"])
         if head["country"] != st.config.location.country:
             return PackError("country")
         if [v["name"] for v in head["variants"]] != [v.name for v in st.config.variants]:
@@ -398,7 +401,7 @@ def _hash_all(files: dict[str, Path | bytes]) -> dict[str, tuple[int, str]]:
 
 
 def _location_settings(project: Path, location: dict) -> dict:
-    out = {"weather": weather.region(location), **logo_style.location_keys(project)}
+    out = {"weather": weather.region(weather.of_project(project, location)), **logo_style.location_keys(project)}
     return out | ({"edge_posts": True} if read_edge_posts(project) else {})
 
 

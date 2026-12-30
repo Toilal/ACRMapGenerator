@@ -273,6 +273,43 @@ def test_the_living_crowd_goes_in_with_its_season(project, tmp_path):
     assert d["stages"][0]["settings"]["crowd"] in ("autumn", "summer") and "crowd" not in d["stages"][1]["settings"]
 
 
+def test_auto_weather_goes_by_the_latitude_in_a_country_not_listed(project, tmp_path):
+    from acr_map_generator import weather
+    from acr_map_generator.install import stage_spec
+    from acr_map_generator.session import Session
+
+    text = '\n[[rally.objects]]\nkind = "spectator"\nat = [1.2, 41.2]\n'
+    for f in (stage_mod.location_file(project), project / "t" / "t.toml"):
+        s = re.sub(r"(?m)^country = .*$", 'country = "PL"', f.read_text(encoding="utf-8"))
+        f.write_text(s + (text if f.suffix == ".toml" else ""), encoding="utf-8")
+    for s in ("t", "t2"):
+        r = project / s / f"{s}.route.geojson"
+        d = json.loads(r.read_text(encoding="utf-8"))
+        d.setdefault("properties", {})["code"] = s.upper()
+
+        def north(c):
+            return [c[0], c[1] + 9.0, *c[2:]] if isinstance(c[0], (int, float)) else [north(x) for x in c]
+
+        for x in d["features"]:
+            x["geometry"]["coordinates"] = north(x["geometry"]["coordinates"])
+        r.write_text(json.dumps(d), encoding="utf-8")
+        build(project, s)
+    location = stage_mod.read_location(project)
+    lat = Session(stage_mod.location_file(project)).latitude()
+    assert weather.of_project(project, location)["lat"] == lat and 45 < lat < 57
+    settings = json.loads(_open(stage_pack.export(project, ["x_t"], tmp_path / "out"))["pack.json"])
+    assert settings["location"]["settings"]["weather"] == "Alsace" == weather.region(location | {"lat": lat})
+    assert settings["stages"][0]["settings"]["crowd"] == "autumn" == stage_spec.crowd(stage_mod.load_stage("x_t"))
+
+
+def test_a_stage_renumbered_since_its_build_is_built_again(project, tmp_path):
+    build(project, "t2", id="x_t")  # built as t, which another stage is now
+    rows = {s["id"]: s["problem"] for s in stage_pack.plan(project)["stages"]}
+    assert "x_t" in rows["x_t2"]["text"] and rows["x_t"] is None
+    with pytest.raises(stage_pack.PackError, match="build it again"):
+        stage_pack.export(project, ["x_t", "x_t2"], tmp_path / "out")
+
+
 def test_only_the_stage_changed_gets_a_new_revision(project, tmp_path):
     ids, out = ["x_t", "x_t2"], tmp_path / "out"
     first = stage_pack.export(project, ids, out)
