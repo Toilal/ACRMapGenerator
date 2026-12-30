@@ -259,10 +259,16 @@ class RemoteInstaller:
             else:
                 for i in range(0, len(wanted), game_textures.BATCH):  # each copied as it is read there
                     batch = wanted[i : i + game_textures.BATCH]
-                    there = link.call("textures", timeout=TEXTURES_S, wanted=batch)
-                    if there["why"] and not why:
-                        why, detail = str(there["why"]), str(there["detail"])
-                    self._copy_textures(link, there["textures"], batch)
+                    try:
+                        there = link.call("textures", timeout=TEXTURES_S, wanted=batch)
+                        if there["why"] and not why:
+                            why, detail = str(there["why"]), str(there["detail"])
+                        self._copy_textures(link, there["textures"], batch)
+                    except (NotPaired, NoAnswer):
+                        raise
+                    except (OSError, RuntimeError, ValueError, KeyError, TypeError) as e:  # the other batches may do
+                        if not why:
+                            why, detail = "failed", str(e)
         except NotPaired:
             why = "unpaired"
         except NoAnswer:

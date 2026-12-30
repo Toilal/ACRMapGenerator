@@ -366,12 +366,18 @@ function wireProjects() {
   const sd = $("settings-dialog");
   const view3dInputs = document.querySelectorAll("#st-view3d input");
   const unitOf = (e) => (e.dataset.option === "triangles" ? 1e6 : 1);
+  let view3dSaving = 0;
+  // the field being typed in is left alone, but the one named
+  const drawView3d = (option) => {
+    for (const e of view3dInputs)
+      if (e !== document.activeElement || e.dataset.option === option) e.value = shown.view3d[e.dataset.option] / unitOf(e);
+  };
   let shown = null; // the settings last shown: drawn again in another language
   const showSettings = (s) => {
     shown = s;
     $("st-check-updates").checked = s.check_updates !== false;
     $("st-theme").value = s.theme;
-    for (const e of view3dInputs) e.value = s.view3d[e.dataset.option] / unitOf(e);
+    if (!view3dSaving) drawView3d();
     $("st-language").replaceChildren(
       ...Object.entries(LANGUAGES).map(([code, name]) => el("option", { value: code, textContent: name, selected: code === s.language })),
     );
@@ -498,19 +504,27 @@ What was found in it stays, so its stages still build. It is downloaded again on
     setTheme(s.theme);
   };
   let view3dSaved = Promise.resolve(); // one change after the other: each is written with the others
-  const setView3d = (change) =>
-    (view3dSaved = view3dSaved.then(async () => {
-      const s = await api("set_view3d", change);
-      if (s.error) return reportError(s.error);
-      showSettings(s);
-      state.info.view3d = s.view3d;
-      window.viewer3d?.optionsChanged();
-    }));
+  const setView3d = (change, option) => {
+    view3dSaving++;
+    view3dSaved = view3dSaved.then(async () => {
+      let refused = false;
+      try {
+        shown = await api("set_view3d", change);
+        state.info.view3d = shown.view3d;
+        window.viewer3d?.optionsChanged();
+      } catch (err) {
+        refused = true;
+        reportError(err.message);
+      }
+      if (!--view3dSaving) drawView3d(refused && option);
+    });
+  };
   for (const e of view3dInputs)
     e.onchange = () => {
-      const value = Math.min(+e.max, Math.max(0, e.valueAsNumber)); // NaN: left empty
-      if (Number.isNaN(value)) return showSettings(shown);
-      setView3d({ [e.dataset.option]: value * unitOf(e) });
+      const option = e.dataset.option;
+      if (Number.isNaN(e.valueAsNumber)) return drawView3d(option); // left empty
+      e.value = Math.min(+e.max, Math.max(0, e.valueAsNumber));
+      setView3d({ [option]: e.valueAsNumber * unitOf(e) }, option);
     };
   $("st-view3d-default").onclick = () => setView3d(null);
   for (const d of [np, sd, $("move-dialog")]) closeOnBackdrop(d);

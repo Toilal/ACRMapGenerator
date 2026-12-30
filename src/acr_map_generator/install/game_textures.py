@@ -253,14 +253,15 @@ def _oodle(work: Path) -> Path:
     if file is None:
         return own.parent
     theirs, mine = _sha(file), _sha(own) if own.exists() else None
-    if mine not in (None, theirs) and not (copied.exists() and copied.read_text(encoding="utf-8") == mine):
+    ours = copied.read_text(encoding="utf-8").split() if copied.exists() else []
+    if mine == theirs or (mine and mine not in ours):
         return own.parent
-    if mine != theirs:
-        own.parent.mkdir(parents=True, exist_ok=True)
-        new = own.with_name(f"{OODLE}.new")
-        shutil.copyfile(file, new)
-        new.replace(own)
-    copied.write_text(theirs, encoding="utf-8")
+    own.parent.mkdir(parents=True, exist_ok=True)
+    new = own.with_name(f"{OODLE}.new")
+    shutil.copyfile(file, new)
+    # the one there and the one coming: whichever is there after a replacement that failed is known as a copy
+    copied.write_text("\n".join(filter(None, (mine, theirs))), encoding="utf-8")
+    new.replace(own)
     return own.parent
 
 

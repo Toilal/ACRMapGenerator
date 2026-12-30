@@ -1376,7 +1376,9 @@ def test_a_texture_damaged_on_the_way_is_not_kept(there, textured, monkeypatch):
     assert got.why == "failed" and "damaged" in got.detail and set(got.files) == {T_TWO}
 
 
-def test_one_that_cannot_be_had_does_not_lose_the_others(there, textured, monkeypatch):
+@pytest.mark.parametrize("batch", [1, 50])
+def test_one_that_cannot_be_had_does_not_lose_the_others(there, textured, monkeypatch, batch):
+    monkeypatch.setattr(game_textures, "BATCH", batch)
     fetch = client.Link.fetch
 
     def first_fails(self, sha, size, to):

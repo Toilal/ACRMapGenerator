@@ -1164,7 +1164,10 @@ function drawMinimap() {
   r.setViewport(x, y, S, S);
   const fog = v3.scene.fog;
   v3.scene.fog = null;
+  const far = groundFar.value;
+  if (far) groundFar.value = 1e9; // its camera is high above the car
   r.render(v3.scene, MM.cam);
+  groundFar.value = far;
   v3.scene.fog = fog;
   r.setScissorTest(false);
   r.setViewport(0, 0, w, v3.box.clientHeight);

@@ -299,6 +299,17 @@ def test_an_oodle_library_that_could_not_be_replaced_is_tried_again(pc, monkeypa
     assert tool_file(pc, gt.OODLE).read_text() == "a good one"
 
 
+def test_the_tools_own_oodle_library_does_not_become_a_copy(pc):
+    theirs = pc / "bin" / "acr-ref" / gt.OODLE
+    for file in (theirs, tool_file(pc, gt.OODLE)):
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("the right one")
+    gt.read([GRASS])
+    theirs.write_text("damaged since")
+    gt.read([SOIL])
+    assert tool_file(pc, gt.OODLE).read_text() == "the right one"
+
+
 def test_a_repaired_model_names_its_textures_again(pc):
     model = sorted(gt.MODELS)[0]
     bark = "/Game/Foliage/T_Bark"
