@@ -16,8 +16,10 @@ import rasterio
 from rasterio.enums import Resampling
 from rasterio.transform import from_origin
 from rasterio.vrt import WarpedVRT
+from rasterio.windows import Window
 
 NODATA = -99999.0
+BEYOND = "ACRMG_BEYOND"  # a grid's tag: the id of the provider that filled what its own one has no data for
 HTTP_ENV = {  # remote files: one ranged read per window, no directory listing, a few retries
     "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
     "GDAL_HTTP_MAX_RETRY": "3",
@@ -56,6 +58,23 @@ def _overview(src_path: str | Path, res: float) -> int | None:
     return best
 
 
+LARGE = 4_000_000  # cells: a source is read over its own part of a grid from this size on (_window)
+WINDOW_PAD = 4  # cells kept around a source's box on the grid: its edge as warped, and the resampling's reach
+
+
+def _window(src, crs: str, bbox: tuple[float, float, float, float], res: float, width: int, height: int):
+    """The part of the grid a source can fill, as (row slice, column slice); None where it lies off the grid. All of
+    the grid for a small one, or a source in another CRS: over a part of it GDAL chooses its steps differently, and the
+    heights come out a little different (not at 0.5 and 1 m in the source's CRS, the large grids there are)."""
+    if width * height < LARGE or src.crs != rasterio.crs.CRS.from_user_input(crs):
+        return slice(0, height), slice(0, width)
+    x0, y0, x1, y1 = src.bounds
+    c0, c1 = np.floor((x0 - bbox[0]) / res) - WINDOW_PAD, np.ceil((x1 - bbox[0]) / res) + WINDOW_PAD
+    r0, r1 = np.floor((bbox[3] - y1) / res) - WINDOW_PAD, np.ceil((bbox[3] - y0) / res) + WINDOW_PAD
+    rows, cols = (slice(int(max(a, 0)), int(min(b, n))) for a, b, n in ((r0, r1, height), (c0, c1, width)))
+    return (rows, cols) if rows.start < rows.stop and cols.start < cols.stop else None
+
+
 def write_grid(
     sources: list[str | Path],
     bbox: tuple[float, float, float, float],
@@ -68,31 +87,38 @@ def write_grid(
 ) -> Path:
     """Write out: band 1 of the sources (paths or URLs, in any CRS), warped onto the grid over bbox (minx, miny, maxx,
     maxy) at res m in crs; earlier sources first where they overlap, NODATA where none has a value. Raises when none
-    does anywhere. `workers` sources are read at once: for many remote files."""
+    does anywhere. `workers` sources are read at once: for many remote files. On a large
+    grid in its CRS a source is held only where it lies: a long stage's is some hundred million cells."""
     minx, miny, maxx, maxy = bbox
     width, height = round((maxx - minx) / res), round((maxy - miny) / res)
     grid = np.full((height, width), NODATA, np.float32)
     empty = np.ones(grid.shape, bool)
     transform = from_origin(minx, maxy, res, res)
 
-    def read(src_path: str | Path) -> np.ndarray:
+    def read(src_path: str | Path):
         # rasterio's Env is a thread's own
         with rasterio.Env(**{**HTTP_ENV, **(env or {})}):
             with rasterio.open(src_path, overview_level=_overview(src_path, res)) as src:
+                where = _window(src, crs, bbox, res, width, height)
+                if where is None:
+                    return None
                 nodata = src.nodata if src.nodata is not None else NODATA
                 with WarpedVRT(
                     src, crs=crs, transform=transform, width=width, height=height, resampling=resampling,
                     src_nodata=nodata, nodata=NODATA, dtype="float32",
                 ) as vrt:  # fmt: skip
-                    return vrt.read(1)
+                    return where, vrt.read(1, window=Window.from_slices(*where))
 
-    # `workers` at a time, so no more than that many grids are in memory, and none is read once the grid is full
+    # `workers` at a time, so no more than that many sources are in memory, and none is read once the grid is full
     with ThreadPoolExecutor(workers) as pool:
         for i in range(0, len(sources), workers):
-            for a in pool.map(read, sources[i : i + workers]):
-                got = empty & (a != NODATA) & np.isfinite(a)
-                grid[got] = a[got]
-                empty &= ~got
+            for found in pool.map(read, sources[i : i + workers]):
+                if found is None:
+                    continue
+                where, a = found
+                got = empty[where] & (a != NODATA) & np.isfinite(a)
+                grid[where][got] = a[got]  # a view of the grid
+                empty[where] &= ~got
             if not empty.any():
                 break
     if empty.all():

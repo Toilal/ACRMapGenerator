@@ -84,6 +84,31 @@ PAD = 10.0  # m of the neighbouring tiles around a tile while it is read (crowns
 MARGIN = 5.0  # m beyond max_distance_m that is read too, so the objects at the limit are whole
 
 
+SAME_LEVEL = 1.5  # files whose road is brighter than another's by less than this are on one scale
+LEVEL_M = 2.0  # m from a line: the ground taken as road for that
+LEVEL_POINTS = 100  # the fewest of those points; with fewer, all the file's
+
+
+def level_files(ints: list[np.ndarray], dists: list[np.ndarray]) -> list[np.ndarray]:
+    """The files' intensities on one scale, where a provider's differ from file to file (SourceInfo.file_scales): the
+    road is one surface across a file's edge, so a file whose road is more than SAME_LEVEL times brighter or darker than
+    that of the file with the most points is multiplied to match it. dists: the points' distance to the nearest line."""
+    if len(ints) < 2:
+        return ints
+
+    def level(v: np.ndarray, d: np.ndarray) -> float:
+        on = d <= LEVEL_M
+        return float(np.median(v[on] if on.sum() >= LEVEL_POINTS else v))
+
+    levels = [level(v, d) for v, d in zip(ints, dists)]
+    base = levels[int(np.argmax([len(v) for v in ints]))]
+    out = []
+    for v, lv in zip(ints, levels):
+        differs = base > 0 and lv > 0 and not 1 / SAME_LEVEL <= lv / base <= SAME_LEVEL
+        out.append((v * (base / lv)).astype(np.float32) if differs else v)
+    return out
+
+
 def scenery_band(cfg) -> float:
     """m either side of the line that the scenery step reads the points in ([scenery] cfg)."""
     far = cfg.far_trees_m if cfg.trees else 0.0  # as process/scenery reads the far trees
@@ -120,7 +145,7 @@ def fetch_pointcloud(stage: Stage) -> Path:
         f" and {len(side) * STEP / 1000:.2f} km of side roads"
     )
     cost = {"tiles": 0, "chunks": 0, "cached": 0, "requests": 0, "bytes": 0}
-    xs, ys, ints, sheets = [], [], [], []
+    xs, ys, ints, dists, sheets = [], [], [], [], []
     if len(near):
         lo, hi = near.min(axis=0) - BAND, near.max(axis=0) + BAND
         tiles = provider.tiles((lo[0], lo[1], hi[0], hi[1]), cache)
@@ -139,10 +164,13 @@ def fetch_pointcloud(stage: Stage) -> Path:
                 xs.append(p.x[g][k_])
                 ys.append(p.y[g][k_])
                 ints.append(p.intensity[g][k_].astype(np.float32))
+                dists.append(d[k_])
             print(
                 f"  tile {t['name']} ({k}/{len(tiles)}): {c['requests']} requests, {c['bytes'] / 1e6:.1f} MB"
                 f" ({c.get('cached', 0)}/{c['chunks']} chunks read before)"
             )
+    if provider.info.file_scales:
+        ints = level_files(ints, dists)
     fetched = fetch_for_scenery(stage, provider, pts, cache)
     if fetched:
         print(

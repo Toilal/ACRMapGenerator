@@ -8,7 +8,7 @@ A tile's file is of one of two forms, by the year it was flown:
 
 Classes: 1 unclassified, 2 ground, 3 vegetation, 6 building, 9 water. Its 3 is all the vegetation, trees too, where ASPRS
 has low (3), medium (4) and high (5): it is given as 5, as Estonia has it, or no tree would be found. The intensity's scale differs
-from tile to tile (3-13 near Bern, 25000-50000 in the COPC ones). Tiles, terms: sources/swisstopo.py.
+from survey to survey (3-13 near Bern, 25000-50000 in the COPC ones; both on one stage near Basel): file_scales. Tiles, terms: sources/swisstopo.py.
 """
 
 from __future__ import annotations
@@ -46,6 +46,7 @@ class SwitzerlandPointCloud:
         envelope=ENVELOPE,
         crs=CRS,
         density=12.0,  # along the roads of a tile near Bern (2023); the others looked at have more
+        file_scales=True,
         classes=(2, 5, 6),  # as read_near gives them: 5 all the vegetation
     )
 

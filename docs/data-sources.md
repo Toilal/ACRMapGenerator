@@ -71,7 +71,7 @@ checked 2026-12: **France** IGN LiDAR HD (classes 3-6, COPC, ~10-65 pts/m²; IRC
 outlines, ~4 pts/m²): supported. **Rest of Spain** ([by hand](#spain-files-downloaded-by-hand)) CNIG PNOA-LiDAR 3rd coverage (2022-2026: classes 3/4/5 at 1 and
 3 m, 6, ~5 pts/m², LAZ in 1 x 1 km tiles; no direct links, so the user downloads the files,
 [#63](https://github.com/icq4ever/ACRMapGenerator/issues/63); the 2nd coverage, 0.5-2 pts/m², is too thin; Mapa
-Forestal de España for kinds). **Poland** GUGiK ([below](#poland)): trees and buildings found on one real stage. **Wales**: no point cloud open (DSM - DTM only: trees could come from the canopy height, buildings
+Forestal de España for kinds). **Poland** GUGiK ([below](#poland)): trees and buildings found on one real stage. **Switzerland** swisstopo ([below](#switzerland)): 5 = all vegetation as the app reads it, 6, 12 pts/m² or more: supported. **Wales**: no point cloud open (DSM - DTM only: trees could come from the canopy height, buildings
 from OSM; not done). Copernicus elsewhere: not enough.
 
 ### Spain: files downloaded by hand
@@ -149,7 +149,11 @@ newest year is used. All of it is in LV95 (EPSG:2056), heights in LN02.
   They are kept, zipped, in the project's `_cache/lidar/`, so each is downloaded once.
 
 The intensity's scale differs from one tile to the next (3 to 13 near Bern, 25 000 to 50 000 in the COPC tiles). The road is
-told from the ground beside it by comparing them on the spot, not by a fixed value.
+told from the ground beside it by that intensity, so the files a stage crosses are first brought to one scale, by the
+brightness of the road in each.
+
+The data ends at the border. A stage near it, and the distance around one, has the worldwide 30 m terrain beyond (the Log says
+so, and the stage credits it). A road that crosses the border is rough there.
 
 ## Aerial imagery
 

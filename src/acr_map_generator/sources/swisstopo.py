@@ -36,6 +36,7 @@ POINTS = "ch.swisstopo.swisssurface3d"
 TILE = 1000.0  # m
 SQUARE = 5  # km: the tiles are listed a square of this side at a time
 PAGE = 100  # items in an answer
+KEPT_DAYS = 30  # a listing kept on disk is asked for again after that: for tiles published since
 _known: dict[tuple[str, int, int], list[dict]] = {}
 _lock = threading.Lock()
 
@@ -70,36 +71,54 @@ def newest(features: list[dict]) -> list[dict]:
     return [found[t] for t in sorted(found)]
 
 
-def _square(collection: str, i: int, j: int, cache: Path | None) -> list[dict]:
-    """The newest tiles of a square of SQUARE km, listed once in a run, and once for good under `cache`."""
+def _listed(collection: str, i: int, j: int) -> list[dict]:
+    """The newest tiles of a square of SQUARE km, asked for once in a run."""
     key = (collection, i, j)
     with _lock:
         if key in _known:
             return _known[key]
-    kept = cache / "swisstopo" / f"{collection.rpartition('.')[2]}_{i * SQUARE}_{j * SQUARE}.json" if cache else None
-    if kept is not None and kept.exists():
-        out = [{**t, "tile": tuple(t["tile"])} for t in json.loads(kept.read_text(encoding="utf-8"))]
-    else:
-        inv = Transformer.from_crs(CRS, "EPSG:4326", always_xy=True)
-        x0, y0, side = i * SQUARE * TILE, j * SQUARE * TILE, SQUARE * TILE
-        w, s, e, n = inv.transform_bounds(x0, y0, x0 + side, y0 + side)
-        url: str | None = STAC.format(collection=collection)
-        params: dict | None = {"bbox": f"{w:.6f},{s:.6f},{e:.6f},{n:.6f}", "limit": PAGE}
-        features: list[dict] = []
-        while url:
-            page = _get(url, params)
-            features += page["features"]
-            url = next((ln["href"] for ln in page.get("links", []) if ln.get("rel") == "next"), None)
-            params = None  # the next page's address has them
-        # the answer has the neighbours the box touches too: they belong to other squares
-        out = [t for t in newest(features) if (t["tile"][0] // SQUARE, t["tile"][1] // SQUARE) == (i, j)]
-        if kept is not None:
-            kept.parent.mkdir(parents=True, exist_ok=True)
-            tmp = kept.with_suffix(".part")
-            tmp.write_text(json.dumps(out), encoding="utf-8")
-            tmp.replace(kept)
+    inv = Transformer.from_crs(CRS, "EPSG:4326", always_xy=True)
+    x0, y0, side = i * SQUARE * TILE, j * SQUARE * TILE, SQUARE * TILE
+    w, s, e, n = inv.transform_bounds(x0, y0, x0 + side, y0 + side)
+    url: str | None = STAC.format(collection=collection)
+    params: dict | None = {"bbox": f"{w:.6f},{s:.6f},{e:.6f},{n:.6f}", "limit": PAGE}
+    features: list[dict] = []
+    while url:
+        page = _get(url, params)
+        features += page["features"]
+        url = next((ln["href"] for ln in page.get("links", []) if ln.get("rel") == "next"), None)
+        params = None  # the next page's address has them
+    # the answer has the neighbours the box touches too: they belong to other squares
+    out = [t for t in newest(features) if (t["tile"][0] // SQUARE, t["tile"][1] // SQUARE) == (i, j)]
     with _lock:
         _known[key] = out
+    return out
+
+
+def _square(collection: str, i: int, j: int, cache: Path | None) -> list[dict]:
+    """The tiles of a square: the newest, or under `cache` those its files were chosen from. A kept listing is asked for
+    again after KEPT_DAYS, or while it is empty, and only gains tiles: one it has stays at its year, whose file (up to
+    630 MB) is there already. Without an answer the kept one serves."""
+    if cache is None:
+        return _listed(collection, i, j)
+    kept = cache / "swisstopo" / f"{collection.rpartition('.')[2]}_{i * SQUARE}_{j * SQUARE}.json"
+    had: list[dict] = []
+    if kept.exists():
+        had = [{**t, "tile": tuple(t["tile"])} for t in json.loads(kept.read_text(encoding="utf-8"))]
+        if had and time.time() - kept.stat().st_mtime < KEPT_DAYS * 86400:
+            return had
+    try:
+        now = _listed(collection, i, j)
+    except requests.RequestException:
+        if had:
+            return had
+        raise
+    by = {t["tile"]: t for t in (*now, *had)}
+    out = [by[t] for t in sorted(by)]
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    tmp = kept.with_suffix(".part")
+    tmp.write_text(json.dumps(out), encoding="utf-8")
+    tmp.replace(kept)
     return out
 
 
