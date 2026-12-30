@@ -9,7 +9,7 @@ are built on the player's PC with their own copy of the game (#243).
 - One pack is one location (a project, a rally) with the stages its author picks, and each stage with all its variants.
   SS1 can be shared while SS2 is still being made.
 - It is for installing only. A stage cannot be opened or changed from it: for that, its author shares the design
-  (Settings, Export this project).
+  (the location's panel, Project as a zip).
 - It is data. Nothing in it is ever run.
 - It installs without a network connection and without any site, unless it is [sealed](#sealed-packs).
 
