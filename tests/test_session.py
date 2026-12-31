@@ -1,5 +1,6 @@
 import json
 import tomllib
+from collections import defaultdict
 
 import numpy as np
 import pytest
@@ -1139,6 +1140,38 @@ def test_place_by_terrain_leaves_out_pavements_not_measured(tmp_path, monkeypatc
     view = s.roadside_generate("SS1 Test", ["ditch"])
     assert view["left_out"] == [] and not view["to_measure"]
     assert _saved(res)["roadside"]["runs"] == [mine]  # nothing to put in its place
+
+
+@pytest.mark.parametrize("kind", ["pavement", "dropped_kerb"])
+def test_one_kind_alone_turns_on_the_choice_it_shares(tmp_path, monkeypatch, kind):
+    """[roadside] pavements is for the pavements and their lowered kerbs: either one asked for places them."""
+    from acr_map_generator.core import raster
+    from acr_map_generator.export import roadside as rs_mod
+    from acr_map_generator.export import stage_ir
+    from acr_map_generator.process import centreline
+
+    class Planned(Exception):
+        pass
+
+    def plan(*a, **k):
+        raise Planned(a[4].pavements)
+
+    kml, roads = _files(tmp_path)
+    monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
+    s = Session(kml, roads_file=roads)
+    s.write("SS1 Test")
+    line = np.array([[0.0, 0.0], [2.0, 0.0]])
+    inputs = defaultdict(lambda: None, cl=line, s=line[:, 0], hw=np.array([3.0, 3.0]))
+    monkeypatch.setattr(centreline, "centreline_inputs", lambda st: inputs)
+    monkeypatch.setattr(raster, "load_terrain", lambda area: None)
+    monkeypatch.setattr(stage_ir, "start_line", lambda st: 0.0)
+    monkeypatch.setattr(rs_mod, "placeable", lambda st, kinds: kinds)
+    monkeypatch.setattr(rs_mod, "_kerbed", lambda st, pavements, along, hw: hw)
+    monkeypatch.setattr(rs_mod, "runs_in_metres", lambda *a: ([], []))
+    monkeypatch.setattr(rs_mod, "plan_roadside", plan)
+    with pytest.raises(Planned) as got:
+        rs_mod.generate_runs(s._roadside_stage("SS1 Test"), [kind])
+    assert got.value.args == (True,)
 
 
 def _lonlat(x):

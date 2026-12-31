@@ -1681,8 +1681,9 @@ def generate_runs(stage, kinds=None) -> list[dict]:
         if not kinds or not kinds <= ROADSIDE_KIND_TOGGLE.keys():
             raise ValueError(f"{stage.name}: roadside kinds to place: some of {', '.join(ROADSIDE_KIND_TOGGLE)}")
         kinds = placeable(stage, kinds)
+        asked = {ROADSIDE_KIND_TOGGLE[k] for k in kinds}
         cfg = rs.model_copy(
-            update={"runs": None, "enabled": True} | {t: k in kinds for k, t in ROADSIDE_KIND_TOGGLE.items()}
+            update={"runs": None, "enabled": True} | {t: t in asked for t in ROADSIDE_KIND_TOGGLE.values()}
         )
     from ..process.centreline import centreline_inputs
 
