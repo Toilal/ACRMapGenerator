@@ -201,7 +201,7 @@ buildings; GSI's pages do not say how trees are treated. The finest set with a v
   At three places the 1 m and 5 m models were mostly within 0.5 m of each other, the 5 m and 10 m ones within 11 m.
 - **On 5 m and 10 m ground** the shape of the land is right, but a cell is as wide as the road: no ditches or camber.
 - **The sea** has no tiles: the worldwide 30 m model there, credited too.
-- **Trees** come from estimated heights ([below the table of sources](#trees-without-a-point-cloud)); **buildings** need a point cloud, not there yet.
+- **Trees** come from estimated heights ([how](#trees-without-a-point-cloud)); **buildings** need a point cloud, not there yet.
 
 **Terms** (GSI's pages as we read them; they do not mention games):
 
