@@ -59,7 +59,7 @@ needs is listed in its `build/manifest.json` ([licensing.md](licensing.md)).
 | Sardegna | IT | Sardinia regional geoportal | partial, check |
 | Central Europe | CZ/AT/DE | ČÚZK DMR 5G, Austrian states, some German states | ~1 m |
 | Wales | UK | DataMapWales, Environment Agency | up to 25 cm, OGL |
-| Japan | JP | Shizuoka point-cloud DB, GSI 5 m DEM | regional |
+| Japan | JP | GSI elevation tiles (1 m in some areas, 5 m in more), Shizuoka point-cloud DB | not used yet: [Japan](#japan) |
 | New Zealand | NZ | LINZ / OpenTopography | CC BY 4.0 |
 
 Also: Switzerland (**implemented**, [below](#switzerland)), Slovenia, Norway hoydedata.no, Denmark, USGS 3DEP, OpenTopography (global catalogue).
@@ -154,6 +154,37 @@ brightness of the road in each.
 
 The data ends at the border. A stage near it, and the distance around one, has the worldwide 30 m terrain beyond (the Log says
 so, and the stage credits it). A road that crosses the border is rough there.
+
+### Japan
+
+The terrain is the worldwide 30 m model for now. GSI, the national mapping agency, has better, not connected yet (checked 2026-12-31).
+
+GSI's [elevation tiles](https://maps.gsi.go.jp/development/ichiran.html) (PNG, `https://cyberjapandata.gsi.go.jp/xyz/<set>/{z}/{x}/{y}.png`,
+no account) give the height of the ground, without buildings; the pages read do not say how trees are treated:
+
+| Set | Cell | Made from | Finest zoom | Where |
+|---|---|---|---|---|
+| `dem1a_png` | 1 m | airborne laser | 17 | some areas |
+| `dem5a_png` | 5 m | airborne laser | 15 | more areas |
+| `dem_png` | 10 m | contour lines | 14 | the fallback for the others |
+
+One point was tried in each of eight hilly areas. 1 m was there in Izu, Obihiro, Aso and Nikko; Hakone, Akagi, Shinshiro and
+Ena had only 5 m and 10 m.
+
+**Terms** (GSI's pages as we read them; they do not mention games):
+
+- GSI [lists](https://maps.gsi.go.jp/development/ichiran.html) the elevation tiles, like the seamless photo, under "not
+  Basic Survey Results, usable with the credit only" (基本測量成果以外で出典の記載のみで利用可能なもの): no application.
+  Its [Q&A](https://www.gsi.go.jp/LAW/2930-qa.html) (Q1-19) says the same of making maps from such tiles.
+- The [site's terms](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html) apply, PDL 1.0: commercial use and
+  changes allowed. The credit must say that the data was processed; their example for these tiles is
+  「地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成」.
+- The original files (基盤地図情報) from GSI's download site are Basic Survey Results. Relief maps and 3D models
+  [made from them](https://www.gsi.go.jp/LAW/2930-sample.html) need approval under the Survey Act (測量法, article 30).
+  So a provider should read the tiles, not those files.
+
+Shizuoka and Hyōgo publish data of their own (CC BY; Shizuoka's point cloud is ODbL in the centre and west). Whether the
+Survey Act asks for an approval there is still to be checked.
 
 ## Aerial imagery
 
