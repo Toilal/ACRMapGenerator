@@ -59,7 +59,7 @@
   "terrain.ditch.depth": "Profondeur",
   "terrain.ditch.finish.title": "Ce qui le garnit dans le jeu (la voiture y roule comme sur l'accotement)",
   "terrain.placed": "Placé",
-  "terrain.scenery": "Arbres et bâtiments (LiDAR)",
+  "terrain.scenery": "Arbres et bâtiments",
   "terrain.scenery.enabled": "Placer des arbres et des bâtiments",
   "terrain.scenery.trees.title": "Les arbres, avec ceux du jeu : un par couronne trouvée dans le nuage de points",
   "terrain.scenery.trees": "Arbres",
