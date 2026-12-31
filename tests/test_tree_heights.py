@@ -121,6 +121,27 @@ def test_the_sea_has_no_file_and_a_failing_server_is_an_error(monkeypatch, tmp_p
     assert not (tmp_path / "i.tif").exists()
 
 
+def test_a_tile_at_sea_has_no_trees_and_a_failed_download_stops(tmp_path, monkeypatch):
+    """Wales' measured heights end at the coast: a tile without any is empty, the fetch goes on (a coast road)."""
+    from acr_map_generator.core import warp
+
+    def fetch_bbox(bbox, res, out, crs, quiet=True):
+        if bbox[0] < 0:
+            raise warp.NoData("no data over the sea")
+        if bbox[0] > 1000:
+            raise RuntimeError("the server is away")
+        return warp._write(out, np.full((272, 272), 9.0, np.float32), bbox, res, crs)
+
+    provider = SimpleNamespace(info=SimpleNamespace(id="x"), fetch_bbox=fetch_bbox)
+    stage = SimpleNamespace(area=SimpleNamespace(crs="EPSG:27700"))
+    files = th._tiles(stage, provider, [(-1, 5), (1, 5)], tmp_path)
+    sea, land = (th.open_raster(files[k]).z for k in ((-1, 5), (1, 5)))
+    assert sea.shape == land.shape and np.isnan(sea).all() and (land == 9).all()
+    assert len(th.find(sea, 0.0, 0.0, measured=True, estimate=sea)) == 0
+    with pytest.raises(RuntimeError, match="away"):
+        th._tiles(stage, provider, [(9, 5)], tmp_path)
+
+
 def test_each_step_knows_its_own_trees(tmp_path):
     """Both write scenery/: the point cloud's files do not count as the heights' or the other way round."""
     st = SimpleNamespace(area=SimpleNamespace(data_dir=tmp_path))

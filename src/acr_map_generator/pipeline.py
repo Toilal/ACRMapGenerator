@@ -639,7 +639,7 @@ STEPS: list[Step] = [
         _tree_heights,
         lambda st: _scenery_outputs(st, True),
         code=_code(
-            ("process/tree_heights.py", "process/scenery.py", "core/laz.py", "process/pointcloud.py"),
+            ("process/tree_heights.py", "core/warp.py", "process/scenery.py", "core/laz.py", "process/pointcloud.py"),
             CENTRELINE_CODE,
         ),
         doc="trees beside the road from a map of tree heights, where no point cloud covers the stage ([scenery])",
