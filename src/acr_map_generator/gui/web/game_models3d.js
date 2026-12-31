@@ -482,7 +482,11 @@ export function gameModels(models, pictures, places, parent, renderer, name = "s
       materials.set(path, material);
       add(square, material, screen);
       const shadow = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: colours.texture, alphaTest: 0.4 });
-      shadow.onBeforeCompile = (shader) => turnToView(shader, geometry.boundingSphere);
+      shadow.onBeforeCompile = (shader) => {
+        turnToView(shader, geometry.boundingSphere);
+        // behind the whole tree as the light goes: across the square turned to the camera, it would shade half of it
+        shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", "transformed -= ball.w * seen;\n#include <project_vertex>");
+      };
       shadow.customProgramCacheKey = () => "far tree's shadow";
       materials.set(`${path} shadow`, shadow);
       levels.at(-1).mesh.customDepthMaterial = shadow;
