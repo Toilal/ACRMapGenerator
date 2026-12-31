@@ -34,6 +34,34 @@ def work_dir() -> Path | None:
     return Path(chosen) if chosen else None
 
 
+def set_game_dir(folder: str | None) -> None:
+    """The game's folder, kept in the settings (None: found in the Steam libraries again)."""
+    from ..codriver import BANK
+
+    s = paths.load_settings()
+    if folder:
+        if not (Path(folder) / BANK).exists():
+            raise ValueError(f"{folder} is not an Assetto Corsa Rally folder (no {BANK.parts[0]}/Content in it)")
+        s["acr_dir"] = str(Path(folder).resolve())
+    else:
+        s.pop("acr_dir", None)
+    paths.save_settings(s)
+
+
+def set_work_dir(folder: str | None) -> None:
+    """The builder's work folder, kept in the settings (None: none chosen)."""
+    s = paths.load_settings()
+    if folder:
+        work = Path(folder).resolve()
+        problem = work_problem(work, game_dir())
+        if problem:
+            raise ValueError(problem)
+        s["builder_work"] = str(work)
+    else:
+        s.pop("builder_work", None)
+    paths.save_settings(s)
+
+
 def in_app_folder(folder: Path) -> bool:
     return Path(folder).resolve().is_relative_to(paths.INSTALL_DIR.resolve())
 
