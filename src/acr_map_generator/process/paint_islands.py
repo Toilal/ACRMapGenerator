@@ -28,6 +28,7 @@ FINE = 0.1  # m between the points of the profile across the bands
 SHADE = -32.0  # brightness over the asphalt: darker than the newest asphalt
 OUTLINE = 0.15  # m wide
 TURNS = 0.5  # m across per m along that an outline hardly ever goes over
+ALONG = 1.0  # m from an outline within which a line goes along it
 NARROW = 0.8  # m between the outlines, under which all is white
 
 
@@ -57,6 +58,13 @@ class Island:
         out = np.zeros(len(track), bool)
         t = track[self.rows]
         out[self.rows] = (t < self.left + 0.3) & (t > self.right - 0.3)
+        return out
+
+    def beside(self, track: np.ndarray) -> np.ndarray:
+        """The rows of a line's track that are on it or go along it."""
+        out = np.zeros(len(track), bool)
+        t = track[self.rows]
+        out[self.rows] = (t < self.left + ALONG) & (t > self.right - ALONG)
         return out
 
     def covers(self, strip: Strip, p: np.ndarray) -> np.ndarray:

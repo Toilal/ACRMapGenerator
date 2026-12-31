@@ -563,7 +563,10 @@ The road's painted lines. Only the stage IR uses them. Two ways:
   it is carried on from where it is sure. A hole of up to 150 m between two pieces of the centre line is filled from both
   ends, each as its own kind, up to where the photo shows the other begin; it is left out on crossings and arrows, and
   asphalt seen bare (some 12 m) ends it. Longer, under trees, a line is carried on as it is when it is solid at both ends; else its kind is
-  not known, and the rules' centre line is laid on its path. No edge line is added under trees. Edge lines are looked for
+  not known, and the rules' centre line is laid on its path. The centre line is drawn on the middle of the road built, without the
+  swings of its reading. It keeps its place, evened out, where it meets an island, or where it is painted 1 m or more beside
+  the middle for some 30 m (in the photo too, and with a lane left on both sides); so does a side road's. The other paint
+  is drawn where it was read. No edge line is added under trees. Edge lines are looked for
   as dashes only, as France's rules have them on roads: a continuous pale streak along the edge is most often gravel. Roundabout rings, hatched
   areas beside the road, islands on the side roads and lettering are not read. What a country needs for it: [data-sources.md](data-sources.md#painted-lines). The search was set on one French stage and tried on a second: expect some lines missed, and a few that are not there.
 - **By the rules**, elsewhere or with `from_photos = false`: plausible, not surveyed, on the `TarmacSmooth` stretches. A

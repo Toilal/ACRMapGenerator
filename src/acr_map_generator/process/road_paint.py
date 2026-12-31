@@ -85,7 +85,18 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
         taken |= on_it
     on_island = lambda p: np.any([x.covers(main, p) for x in islands], axis=0) if islands else np.zeros(len(p), bool)  # noqa: E731
     line = paint_lines.fill_holes(line, evidence, taken)
+    as_read = line.track
     line, hidden = paint_lines.under_trees(main, line, evidence, taken)
+    met = np.zeros(len(main), bool)
+    for island in islands:
+        met |= island.beside(line.track)
+    line = paint_lines.laid(main, line, evidence.seen_middle, met)
+    for island in islands:
+        line.runs = paint_lines.off_rows(line.runs, island.holds(line.track + line.aside))
+    with_line = lambda p: paint_lines.moved(main, line.aside, p)  # noqa: E731
+    from_read = line.track + line.aside - as_read  # the arrows' place, also where the line goes on under trees
+    shapes = [(kind, paint_lines.moved(main, from_read, p), along, wear) for kind, p, along, wear in shapes]
+    hidden = [(with_line(p), wear) for p, wear in hidden]
     centre = main.centre + main.normal * line.track[:, None]
     bars, stubs = _bars(junctions, pictures, road, photos, crossings, centre[::5], on_island)
 
@@ -100,12 +111,16 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
         if way.get("highway") in NO_CENTRE:
             continue
         if (found := paint_lines.side_centre(strip, blocked)) is not None:
-            for _, p, width, wear in paint_lines.draw(strip, found):
+            for _, p, width, wear in paint_lines.draw(strip, paint_lines.evened(found)):
                 clear = lambda q: ~(road.on_stage(q) | _near(stubs, q, 0.7))  # noqa: E731
                 cut += [("side centre", q, width, wear) for q in _keep(p, clear)]
     for a, b, wear in stubs:
         own = road.on_stage(np.array([(a + b) / 2]))[0]
-        cut.append(("centre" if own else "side centre", np.array([a, b]), paint_lines.WIDTH, wear))
+        parts = [np.array([a, b])]
+        if own:
+            on_line = _near_line(centre, parts[0])
+            parts = paint_lines.unpainted(main, line, a, b) if on_line else [with_line(parts[0])]
+        cut += [("centre" if own else "side centre", p, paint_lines.WIDTH, wear) for p in parts]
     lines = [
         (kind, q, width, wear) for kind, p, width, wear in cut for q in _keep(p, lambda q: ~_any(crossings, q, 0.25))
     ]
@@ -118,6 +133,11 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
     )
     off_crossings = lambda q: ~_any(crossings, q, 0.25)  # noqa: E731
     return lines, shapes, [(q, wear) for p, wear in hidden for q in _keep(p, off_crossings)]
+
+
+def _near_line(line: np.ndarray, p: np.ndarray) -> bool:
+    """Whether the points p are all on the line's own path."""
+    return bool((cKDTree(line).query(p)[0] < paint_lines.SAME).all())
 
 
 def _main_road(road: Road):

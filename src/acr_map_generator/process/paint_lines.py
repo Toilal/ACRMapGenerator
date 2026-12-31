@@ -15,7 +15,8 @@ from collections import Counter
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d, median_filter, percentile_filter, uniform_filter1d
+from scipy.ndimage import gaussian_filter1d, maximum_filter1d, median_filter, percentile_filter, uniform_filter1d
+from scipy.spatial import cKDTree
 
 from ..core.curve import arc_length, left_normals
 
@@ -45,6 +46,19 @@ SAME = 0.45  # m aside: the same dashes
 OFF_CENTRE = 1.8  # m from the centre line: nearer, it is that line
 BEND = 0.02  # what a track pays per 0.1 m aside, each metre
 STIFF = 0.05  # the same, for the track that tells where the first one jumps to another line
+EVEN = 5.0  # m along over which a line's place beside the middle of the road is evened out
+EVEN_MIDDLE = 4.0  # m along, for that middle
+EVEN_SIDE = 3.0  # m along, for a side road's line, whose mapped road is less sure
+EASE = 8.0  # m along over which a line moves between its own place and the middle
+WIDER = 100.0  # m along: where the road is wider for less than half of it, as at a bus stop, its middle does not move
+APART = 0.9  # m from the middle from which a line is painted beside it, as before an island: nearer, it is on it
+APART_LONG = 15.0  # m of it, at least, once evened out
+APART_PAINT = 5.0  # m of paint there, at least: more than one dash, which may be misread
+CONFIRMED = 0.5  # m from the middle of the asphalt in the photo that such a line has at least
+ON_IT = 0.1  # m from the middle where such a line is back on it
+LANE = 2.0  # m of road left on its narrow side, else it is the road that was drawn beside the real one
+EACH_WAY = 30.0  # m such a line goes on for, nearer the middle, before and after
+JOINS = 15.0  # m before and after what a line meets as painted, where it keeps its place
 
 
 @dataclass
@@ -76,6 +90,7 @@ class Line:
 
     track: np.ndarray
     runs: list[tuple]
+    aside: np.ndarray | float = 0.0  # m to add to the track where the line is drawn (laid())
 
 
 def unroll(line: np.ndarray, photos, width, read) -> Strip | None:
@@ -174,6 +189,7 @@ class Evidence:
     clear: np.ndarray  # (n, m): the asphalt beside is even: what is there would show
     ground: np.ndarray  # (n, m): the brightness beside
     white: np.ndarray  # (n, m): the darkest band
+    seen_middle: np.ndarray  # m left, of the asphalt in the photo alone
 
     def along(self, what: np.ndarray, track: np.ndarray, wide: int = 0) -> np.ndarray:
         """what under the track, the most within `wide` samples of it."""
@@ -185,7 +201,7 @@ def column(track: np.ndarray) -> np.ndarray:
     return np.clip(np.round((track - OFF[0]) / ACROSS).astype(int), 2, len(OFF) - 3)
 
 
-def evidence(strip: Strip, edges, two_ages: bool) -> Evidence:
+def evidence(strip: Strip, edges, two_ages: bool, seen_middle: np.ndarray | None = None) -> Evidence:
     """edges: asphalt()'s. two_ages: a strong line also counts between two asphalts that differ (laid one lane at a time)."""
     left, right, sure = edges
     width, middle = left - right, (left + right) / 2
@@ -218,7 +234,19 @@ def evidence(strip: Strip, edges, two_ages: bool) -> Evidence:
     use = strip.read & (width > NARROW) & (sure > 0.1)
     half = np.clip(width / 2 - 1.8, 0.3, 1.6)
     lane = np.abs(OFF[None] - middle[:, None]) <= half[:, None]
-    return Evidence(strip, middle, width, use, (width > NARROW) & (sure > 0.1), lane, paint, clear, ground, white)
+    return Evidence(
+        strip,
+        middle,
+        width,
+        use,
+        (width > NARROW) & (sure > 0.1),
+        lane,
+        paint,
+        clear,
+        ground,
+        white,
+        middle if seen_middle is None else seen_middle,
+    )
 
 
 def _track(gain: np.ndarray, middle: np.ndarray, less: float, floor: float, pull: float, bend=BEND) -> np.ndarray:
@@ -287,11 +315,13 @@ def wear_of(over: float) -> int:
 def main_centre(strip: Strip, crossed) -> tuple[Line, Evidence]:
     """The stage's centre line. crossed(points) -> bool: on a pedestrian crossing."""
     left, right, _ = asphalt(strip)
-    built = strip.left, -strip.right
+    built, seen_middle = (strip.left, -strip.right), _middle(left, -right)
+    one_lane = left - right < 0.7 * (strip.left + strip.right)  # the asphalt laid one lane at a time
+    seen_middle = np.where(one_lane, (strip.left - strip.right) / 2, seen_middle)
     # the wider of the road built and the asphalt seen: one lane alone is not the road
     left = np.minimum(gaussian_filter1d(np.maximum(built[0], left), 8), built[0] + 3.5)
     right = np.maximum(gaussian_filter1d(np.minimum(built[1], right), 8), built[1] - 3.5)
-    ev = evidence(strip, (left, right, np.ones(len(strip))), two_ages=True)
+    ev = evidence(strip, (left, right, np.ones(len(strip))), two_ages=True, seen_middle=seen_middle)
     seen = np.where(ev.lane & ev.use[:, None], ev.paint, -0.05)
     track = _track(seen, ev.middle, 0.07, -0.004, 0.002)
     # regular dashes beside the path found draw it to them
@@ -531,12 +561,12 @@ def _worn(runs, strip: Strip, track) -> list[tuple]:
 
 def draw(strip: Strip, line: Line) -> list[tuple]:
     """The line's runs as marks: [(kind, points, width, wear)]."""
-    out = []
+    out, at = [], line.track + line.aside
 
     def put(a: int, b: int, aside: float, width: float, wear: int) -> None:
         if b - a > 3:
             k = np.unique(np.r_[a:b:2, min(b, len(strip) - 1)])  # to its very end, where another run may start
-            p = strip.centre[k] + strip.normal[k] * (line.track[k] + aside)[:, None]
+            p = strip.centre[k] + strip.normal[k] * (at[k] + aside)[:, None]
             out.append(("centre", p, width, wear))
 
     mixed = [q for q in line.runs if q[2].startswith("mixed")]
@@ -551,6 +581,86 @@ def draw(strip: Strip, line: Line) -> list[tuple]:
         for t in np.arange(first - period, (b - a) * STEP, period):
             put(a + int(max(t, 0) / STEP), a + int(min(t + 3, (b - a) * STEP) / STEP), 0.12 * side, 0.1, wear)
     return out
+
+
+def _painted(line: Line) -> np.ndarray:
+    on = np.zeros(len(line.track), bool)
+    for a, b, *_ in line.runs:
+        on[a:b] = True
+    return on
+
+
+def _evened(x: np.ndarray, on: np.ndarray, along: float) -> np.ndarray:
+    """x over `along` m, told by the rows that are `on` alone: a straight line fitted around each of them, so that it does
+    not lag where x moves up to the last one. Between them, straight from one to the next; past the last, as there."""
+    i = np.arange(len(x))
+    s, w = i * STEP, on.astype(float)
+    mean = lambda v: gaussian_filter1d(v, along / STEP, mode="constant")  # noqa: E731
+    w0, w1, w2, x0, x1 = (mean(v) for v in (w, w * s, w * s * s, w * x, w * x * s))
+    w0, w1, w2, x0, x1, at = (v[on] for v in (w0, w1, w2, x0, x1, s))
+    first, second, product = w1 - at * w0, w2 - 2 * at * w1 + at * at * w0, x1 - at * x0
+    slope = (w0 * product - first * x0) / (w0 * second - first**2 + w0**2)  # the last: 1 m2, one dash tells no slope
+    return np.interp(i, i[on], (x0 - slope * first) / w0)
+
+
+def _middle(on_left: np.ndarray, on_right: np.ndarray) -> np.ndarray:
+    """The middle (m left) of a road of these half widths, which a short widening or narrowing on one side does not move."""
+    usual = lambda x: np.interp(  # noqa: E731
+        np.arange(len(x)), np.arange(0, len(x), 5), median_filter(x[::5], int(WIDER / STEP / 5) | 1, mode="reflect")
+    )
+    wide = on_left + on_right
+    extra = wide - usual(wide)
+    least, most = np.minimum(extra, 0), np.maximum(extra, 0)
+    left, right = (x - np.clip(x - usual(x), least, most) for x in (on_left, on_right))
+    return gaussian_filter1d((left - right) / 2, EVEN_MIDDLE / STEP, mode="nearest")
+
+
+def laid(strip: Strip, line: Line, asphalt_middle: np.ndarray, keeps: np.ndarray) -> Line:
+    """The line where it is to be drawn, without the small swings of its reading. The photo tells its place to some 0.3 m
+    and the road is not built where it is to the metre: a line is on the middle of the road built, unless painted beside
+    it (APART) and beside the asphalt's in the photo too. keeps: rows where it stays where it was read, evened out, to
+    meet what is painted there (an island)."""
+    on = _painted(line)
+    if not on.any():
+        return line
+    middle = _middle(strip.left, strip.right)
+    known = gaussian_filter1d(maximum_filter1d(on.astype(float), int(HOLE / STEP) | 1), EASE / STEP, mode="nearest")
+    off = known * _evened(line.track - middle, on, EVEN)
+    off_asphalt = _evened(line.track - asphalt_middle, on, EVEN)
+    beside = maximum_filter1d(keeps.astype(float), 2 * int(JOINS / STEP) + 1)
+    for way, side in ((1, strip.left), (-1, strip.right)):
+        lane = gaussian_filter1d(side, EVEN / STEP, mode="nearest") - way * (middle + off)
+        apart = (way * off > APART) & (way * off_asphalt > CONFIRMED) & (lane > LANE)
+        goes_on = (way * off > ON_IT) & (lane > LANE)
+        more = int(EACH_WAY / STEP)
+        for a, b in runs_of(goes_on, gap=5.0, least=APART_LONG):
+            for u, v in runs_of(apart[a:b], gap=5.0, least=APART_LONG):
+                if on[a + u : a + v].sum() * STEP >= APART_PAINT:
+                    beside[max(a, a + u - more) : min(b, a + v + more)] = 1.0
+    beside = gaussian_filter1d(beside, EASE / STEP, mode="nearest")
+    return Line(line.track, line.runs, middle + beside * off - line.track)
+
+
+def evened(line: Line) -> Line:
+    """The line where it was read, without the small swings of its reading."""
+    on = _painted(line)
+    return Line(line.track, line.runs, _evened(line.track, on, EVEN_SIDE) - line.track) if on.any() else line
+
+
+def unpainted(strip: Strip, line: Line, a: np.ndarray, b: np.ndarray) -> list[np.ndarray]:
+    """The line's path from beside a to beside b, as drawn, where none of its runs is."""
+    middle, reach = cKDTree(strip.centre).query((a + b) / 2)[1], int(np.hypot(*(b - a)) / STEP)
+    rows = np.arange(max(0, middle - reach), min(len(strip), middle + reach + 1))  # of one passage, if there are two
+    first, last = sorted(rows[cKDTree(strip.centre[rows]).query([a, b])[1]])
+    at = line.track + line.aside
+    parts = runs_of(~_painted(line)[first : last + 1], gap=0.0, least=0.5)
+    return [strip.at(k, at[k]) for k in (np.arange(first + u, first + v) for u, v in parts)]
+
+
+def moved(strip: Strip, by: np.ndarray | float, points: np.ndarray) -> np.ndarray:
+    """Points (..., 2) moved to the left by what `by` (m, per row) is beside them."""
+    k = cKDTree(strip.centre).query(points)[1]
+    return points + strip.normal[k] * np.broadcast_to(by, len(strip))[k][..., None]
 
 
 def _dashes_beside(strip: Strip, track: np.ndarray, runs) -> list[tuple[int, float, float]]:
