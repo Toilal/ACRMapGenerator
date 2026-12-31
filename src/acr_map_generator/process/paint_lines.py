@@ -654,40 +654,59 @@ def _arrow(strip: Strip, line: Line, a: int, b: int, forward: bool) -> tuple:
 
 
 def fill_holes(line: Line, ev: Evidence, taken: np.ndarray) -> Line:
-    """The line without the holes left between two pieces of it at most HOLE m apart. Each goes on into the hole as its
-    kind does, dash by dash, up to where the other fits better, then as dashes of another kind where these are seen; only
-    asphalt seen bare stops them. taken: rows with other paint."""
+    """The line with pieces added in the holes, at most HOLE m long, between two of its own, which stay as they are. Each
+    of the two goes on into the hole as its kind does, dash by dash, up to where the other fits better, then as dashes of
+    another kind where these are seen; asphalt seen bare stops them. taken: rows with other paint."""
     n = len(line.track)
     weak, clear = ev.along(ev.paint, line.track, 2), ev.along(ev.clear, line.track)
     ways = (weak, clear, taken), (weak[::-1], clear[::-1], taken[::-1])
+    free = ev.strip.read & ev.asphalt & ~taken
     runs, more = sorted(line.runs), []
     for before, after in zip(runs, runs[1:], strict=False):
         a, b = before[1], after[0]
-        if not 1.5 < (b - a) * STEP < HOLE or not ev.asphalt[a:b].mean() > 0.6:
+        if not _is_hole(b - a, before[2], after[2]):
             continue
         on = _go_on(*ways[0], a, b, before[2], before[1] - before[0])
         back = _go_on(*ways[1], n - b, n - a, after[2], after[1] - after[0])
         value = lambda x: sum(q[2] for q in on if q[1] <= x) + sum(q[2] for q in back if n - q[1] >= x)  # noqa: B023, E731
-        x = max([a, *(q[1] for q in on), *(n - q[1] for q in back)], key=value)
+        middle = (a + b) / 2  # what is hidden whole is shared between the two
+        x = max([a, *(q[1] for q in on), *(n - q[1] for q in back)], key=lambda x: (value(x), -abs(x - middle)))  # noqa: B023
         on = _until_bare([q for q in on if q[1] <= x], before[2])
         back = _until_bare([q for q in back if n - q[1] >= x], after[2])
-        more += [(u, v, before[2], before[3]) for u, v, _ in on] + [
-            (n - v, n - u, after[2], after[3]) for u, v, _ in back
-        ]
-        a, b = max([a, *(q[1] for q in on)]), min([b, *(n - q[1] for q in back)])
-        for way, (u, v), (_, _, kind, wear) in ((0, (a, b), before), (1, (n - b, n - a), after)):
-            tried = [(k, _until_bare(_go_on(*ways[way], u, v, k, 0), k)) for k in ("3/1.3", "3/10") if k != kind]
-            kind, got = max(tried, key=lambda q: sum(x[2] for x in q[1]))
+        new = [(u, v, *before[2:]) for u, v, _ in on] + [(n - v, n - u, *after[2:]) for u, v, _ in back]
+        u, v = max([a, *(q[1] for q in on)]), min([b, *(n - q[1] for q in back)])
+        for way, ends, (_, _, kind, wear) in ((0, (u, v), before), (1, (n - v, n - u), after)):
+            tried = [(k, _until_bare(_go_on(*ways[way], *ends, k, 0), k)) for k in ("3/1.3", "3/10") if k != kind]
+            other, got = max(tried, key=lambda q: sum(x[2] for x in q[1]))
             if sum(q[2] > 0 for q in got) >= 3 and sum(q[2] for q in got) >= 0.5 * len(got):
-                more += [(*((c, d) if way == 0 else (n - d, n - c)), kind, wear) for c, d, _ in got]
+                new += [(*((c, d) if way == 0 else (n - d, n - c)), other, wear) for c, d, _ in got]
                 break
+        more += _within(sorted(new), a, b, free)
+    return Line(line.track, sorted(runs + more))
+
+
+def _is_hole(rows: int, before: str, after: str) -> bool:
+    """Whether this many rows between two pieces are more than the gap their own dashes leave."""
+    own = (PERIOD[before] / STEP - DASH) if before == after and before in PERIOD else 0
+    return own + (DASH if own else 1.5 / STEP) < rows < HOLE / STEP
+
+
+def _within(pieces: list[tuple], a: int, b: int, free: np.ndarray) -> list[tuple]:
+    """The pieces kept to rows a to b and to the free ones; those that touch and go on alike are one."""
     out: list[tuple] = []
-    for q in sorted(runs + more):
-        if out and out[-1][2] == q[2] and q[2] not in PERIOD and q[0] <= out[-1][1] + 1:
-            out[-1] = (out[-1][0], max(q[1], out[-1][1]), q[2], out[-1][3])
-        elif not out or q[0] >= out[-1][1]:
-            out.append(q)
-    return Line(line.track, out)
+    for u, v, kind, wear in pieces:
+        u, v = max(u, a, out[-1][1] if out else a), min(v, b)
+        if kind in PERIOD:
+            if v - u >= DASH - 3 and free[u:v].all():
+                out.append((u, v, kind, wear))
+            continue
+        for c, d in runs_of(free[u:v], gap=0.0, least=0.0) if v > u else []:
+            c, d = u + c, u + d
+            if out and out[-1][1] == c and out[-1][2:] == (kind, wear):
+                out[-1] = (out[-1][0], d, kind, wear)
+            else:
+                out.append((c, d, kind, wear))
+    return out
 
 
 def _go_on(weak, clear, taken, a: int, b: int, kind: str, long: int) -> list[tuple[int, int, float]]:

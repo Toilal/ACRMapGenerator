@@ -98,7 +98,8 @@ def chosen(read: Marks, rules: Marks, cfg) -> Marks:
     ruled = [x for x in rules.lines if x[0] == "centre"]
     if cfg.centre not in ("auto", "none") and ruled:
         near = cKDTree(np.concatenate([x[1] for x in ruled]))
-        off = lambda p: near.query(p)[0] > RULED  # noqa: E731
+        reach = max(RULED, cfg.gap_m / 2 + 5)
+        off = lambda p: near.query(p)[0] > reach  # noqa: E731
         lines = [q for x in lines for q in (_cut(x, off(x[1])) if x[0] == "centre" else [x])] + ruled
         shapes = [x for x in shapes if x[0] != "arrow" or off(x[1].reshape(-1, 2)).all()]
     elif cfg.centre == "auto":

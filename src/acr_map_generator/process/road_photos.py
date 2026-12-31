@@ -116,13 +116,19 @@ def fetch(stage: Stage) -> Path:
 
 def _wanted_tiles(area) -> tuple[Path | None, list[tuple[int, int]]]:
     """(the photos' folder, the tiles the road needs)."""
+    folder, wanted = _listed(area)
+    return folder, wanted or []
+
+
+def _listed(area) -> tuple[Path | None, list[tuple[int, int]] | None]:
+    """(the photos' folder, the tiles in its list; None when the list does not read)."""
     index = manifest.layer_path(area, "road_photos")
     if index is None or not index.exists():
         return None, []
     try:
         wanted = json.loads(index.read_text(encoding="utf-8")).get("wanted", [])
-    except ValueError:  # the next Fetch writes it again
-        wanted = []
+    except ValueError:
+        return index.parent, None
     return index.parent, [tuple(k) for k in wanted]
 
 
@@ -134,8 +140,10 @@ def tiles(area) -> list[tuple[int, int]]:
 
 
 def failed(area) -> dict | None:
-    """Where the server failed at the last Fetch: {"failed": the provider's id, "missing": tiles not there}; else None."""
-    missing = len(_wanted_tiles(area)[1]) - len(tiles(area))
+    """What the next Fetch is to ask for again, since the server failed or the list of tiles does not read: {"failed": the
+    provider's id, "missing": tiles not there, at least one}; else None."""
+    wanted = _listed(area)[1]
+    missing = 1 if wanted is None else len(wanted) - len(tiles(area))
     return {"failed": manifest.made_by(area, "road_photos"), "missing": missing} if missing else None
 
 
