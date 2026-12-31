@@ -96,8 +96,8 @@ def test_install_takes_the_stages_as_the_app_does(run, stages, tmp_path):
     assert stages["options"]["country"] == "FR"
 
 
-def test_a_project_s_name_installs_what_is_built(run, stages):
-    code, out, _ = run("install", "rally")
+def test_all_installs_what_is_built(run, stages):
+    code, out, _ = run("install", "--all", "rally")
     assert code == 0 and "left out: rally_ss3: no Stage IR yet" in out
     assert [t[0] for t in stages["todo"]] == ["rally_ss1", "rally_ss2"]
     code, out, _ = run("install", "rally_ss3")  # named itself: it stops
@@ -108,7 +108,11 @@ def test_what_cannot_be_installed_is_said(run, stages, monkeypatch):
     code, out, _ = run("install", "rally_ss1", "other_ss1")
     assert code == 1 and "one project at a time" in out
     code, out, _ = run("install", "nothing")
-    assert code == 1 and "no stage or project 'nothing'" in out
+    assert code == 1 and "no stage 'nothing'" in out
+    code, out, _ = run("install", "rally")  # never all of them by mistake
+    assert code == 1 and "--all rally" in out and "todo" not in stages
+    code, out, _ = run("install", "--all", "rally", "other")
+    assert code == 1 and "one project" in out
 
     def missing(*a, **kw):
         raise RuntimeError("PowerShell 7: not found")
@@ -151,8 +155,9 @@ def test_ctrl_c_stops_the_job(run, stages, monkeypatch):
 
 
 def test_uninstall_takes_out_what_is_installed(run, stages):
-    assert run("uninstall", "rally")[0] == 0
+    assert run("uninstall", "rally")[0] == 1 and "out" not in stages
+    assert run("uninstall", "--all", "rally")[0] == 0
     assert stages.pop("out") == ["AcrMgRallySS1"]
     code, out, _ = run("uninstall", "rally_ss2")
     assert code == 1 and "not installed: rally_ss2" in out and "out" not in stages
-    assert run("uninstall", "other")[0] == 1
+    assert run("uninstall", "--all", "other")[0] == 1

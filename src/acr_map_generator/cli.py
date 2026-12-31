@@ -9,8 +9,8 @@ acr-map-generator validate <id>              check a stage file
 acr-map-generator build <id> [--to STEP] [--only STEP] [--force]
 acr-map-generator status <id> [--json]       per-step state
 acr-map-generator list [--json]              all stages
-acr-map-generator install <id> ... [--json]  put built stages in the game (a project's name: all it has built)
-acr-map-generator uninstall <id> ... [--json]   take them out
+acr-map-generator install <id> ... [--json]  put built stages in the game (--all <project>: all it has built)
+acr-map-generator uninstall <id> ... [--json]   take them out (--all <project>: all of its)
 acr-map-generator pack <project> [stage ...] [--out DIR]   a stage pack to share (docs/acrmgpack.md)
 acr-map-generator stage-ir <id> [--fit-host | --from-m A --to-m B] [--id ID]   one-off IR export
 acr-map-generator preview <id>               hillshade PNG with roads, route and centreline
@@ -175,27 +175,40 @@ def cmd_list(args: argparse.Namespace) -> None:
         print(json.dumps(out, indent=1, ensure_ascii=False))
 
 
-def _chosen(names: list[str]) -> tuple[str, list[str], bool]:
-    """What install and uninstall are given: stage ids, or a project's name for all its stages. The project, the stage
-    ids, and whether a project was named. The stages of one project at a time: one location in the game's menu."""
+def _chosen(names: list[str], every: bool) -> dict[str, list[str]]:
+    """The stages a command is given, by project: these stage ids, or with --all (every) all the stages of these
+    projects, of every project when none is named. Raises for a name that is not there."""
     from .core.stage import stage_files
 
-    project_of = {sid: f.parent.parent.name for sid, f in stage_files().items()}
-    ids: list[str] = []
-    whole = False
-    for name in names:
-        if name in project_of:
-            ids.append(name)
-        elif found := [sid for sid, p in project_of.items() if p == name]:
-            ids += found
-            whole = True
-        else:
-            raise RuntimeError(f"no stage or project {name!r} (see: acr-map-generator list)")
-    ids = list(dict.fromkeys(ids))
-    projects = sorted({project_of[sid] for sid in ids})
-    if len(projects) > 1:
-        raise RuntimeError(f"stages of one project at a time, these are of {', '.join(projects)}")
-    return projects[0], ids, whole
+    projects: dict[str, list[str]] = {}
+    for sid, f in stage_files().items():
+        projects.setdefault(f.parent.parent.name, []).append(sid)
+    if every:
+        unknown = [n for n in names if n not in projects]
+        if unknown:
+            raise RuntimeError(f"no project with a stage: {', '.join(unknown)} (see: acr-map-generator list)")
+        return {p: projects[p] for p in dict.fromkeys(names or projects)}
+    out: dict[str, list[str]] = {}
+    for name in dict.fromkeys(names):
+        pid = next((p for p, ids in projects.items() if name in ids), None)
+        if pid is None and name in projects:
+            raise RuntimeError(f"{name} is a project: --all {name} takes all its stages")
+        if pid is None:
+            raise RuntimeError(f"no stage {name!r} (see: acr-map-generator list)")
+        out.setdefault(pid, []).append(name)
+    if not out:
+        raise RuntimeError("which stages? Give their ids, or --all")
+    return out
+
+
+def _of_one(args: argparse.Namespace) -> tuple[str, list[str]]:
+    """The project and the stages install and uninstall are given: of one project, one location in the game's menu."""
+    if args.all and len(args.stages) != 1:
+        raise RuntimeError("--all takes one project here: --all <project>")
+    chosen = _chosen(args.stages, args.all)
+    if len(chosen) > 1:
+        raise RuntimeError(f"stages of one project at a time, these are of {', '.join(chosen)}")
+    return next(iter(chosen.items()))
 
 
 def _run_job(make, as_json: bool) -> None:
@@ -231,17 +244,17 @@ def cmd_install(args: argparse.Namespace) -> None:
     from .install import project
 
     def make(log):
-        pid, ids, whole = _chosen(args.stages)
-        every = _chosen([pid])[1]  # the menu's info box is of all the project's stages
+        pid, ids = _of_one(args)
+        every = _chosen([pid], True)[pid]  # the menu's info box is of all the project's stages
         read = {sid: install.read_stage(sid) for sid in every}
         todo = []
         for sid in ids:
             try:
                 todo += project.to_install(pid, [(sid, sid)], read)
             except RuntimeError as e:
-                if not whole:
+                if not args.all:
                     raise
-                log(f"left out: {e}")  # a project's name: those that can be installed
+                log(f"left out: {e}")
         if not todo:
             raise RuntimeError(f"{pid}: no stage to install: build one first")
         loc = project.location(read_location(project_dir(pid)) or {"id": pid})
@@ -255,11 +268,11 @@ def cmd_uninstall(args: argparse.Namespace) -> None:
     from . import install
 
     def make(log):
-        pid, ids, whole = _chosen(args.stages)
+        pid, ids = _of_one(args)
         there = {i.lower() for i in install.read_state().get("ids") or []}
         chosen = {sid: install.acr_id(pid, sid) for sid in ids}
         out = [sid for sid, acr in chosen.items() if acr.lower() not in there]
-        if out and (not whole or len(out) == len(ids)):
+        if out and (not args.all or len(out) == len(ids)):
             raise RuntimeError(f"not installed: {', '.join(out)}")
         return install.uninstall_job([acr for sid, acr in chosen.items() if sid not in out], log=log)
 
@@ -456,7 +469,8 @@ def main() -> None:
         ("uninstall", cmd_uninstall, "take stages out of the game (the others stay)"),
     ):
         p = sub.add_parser(name, help=what)
-        p.add_argument("stages", nargs="+", metavar="STAGE", help="stage ids of one project, or the project's name")
+        p.add_argument("stages", nargs="+", metavar="STAGE", help="stage ids of one project (with --all: the project)")
+        p.add_argument("--all", action="store_true", help="all the stages of the project")
         p.add_argument("--json", action="store_true", help="the result as JSON on stdout, the log on stderr")
         p.set_defaults(func=func)
 

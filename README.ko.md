@@ -170,7 +170,7 @@ uv run acr-map-generator list                            # 전체 스테이지, 
 uv run acr-map-generator validate rally_ss1              # 스테이지 파일 검사 (docs/stage-format.md)
 uv run acr-map-generator build rally_ss1                 # 데이터를 받고 모든 단계 실행
 uv run acr-map-generator status rally_ss1                # 무엇이 만들어졌고 무엇이 오래됐는지
-uv run acr-map-generator install rally_ss1               # 게임에 설치 (rally: 빌드된 스테이지 전부); uninstall은 게임에서 빼기
+uv run acr-map-generator install rally_ss1               # 게임에 설치 (--all rally: 빌드된 스테이지 전부); uninstall은 게임에서 빼기
 ```
 
 `install`은 8 · Install과 같은 일을 합니다. 앱의 Settings에서 고른 폴더를 쓰고, 그 단계에 나오는 준비물이 필요합니다. `list`, `status`,

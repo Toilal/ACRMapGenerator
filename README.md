@@ -180,7 +180,7 @@ uv run acr-map-generator list                            # all stages, by id: <p
 uv run acr-map-generator validate rally_ss1              # check a stage file (docs/stage-format.md)
 uv run acr-map-generator build rally_ss1                 # download data and run every step
 uv run acr-map-generator status rally_ss1                # what is built, what is out of date
-uv run acr-map-generator install rally_ss1               # put it in the game (rally: every stage built); uninstall takes it out
+uv run acr-map-generator install rally_ss1               # put it in the game (--all rally: every stage built); uninstall takes it out
 ```
 
 `install` does what 8 · Install does, with the folders chosen in the app's Settings, and needs what that step lists. `list`,

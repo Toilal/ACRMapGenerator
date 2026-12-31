@@ -1,7 +1,7 @@
 ### Added
 
 - **From a route file to the game on the command line** (#723): `install` puts built stages in the game, as 8 · Install does, and
-  `uninstall` takes them out; both take stage ids, or a project's name for all its stages. `new` makes the project too, with
+  `uninstall` takes them out; both take stage ids, or `--all` and a project. `new` makes the project too, with
   `--name` and `--country`. `list`, `install` and `uninstall` have `--json`, for scripts and AI tools.
 
 ### Fixed
