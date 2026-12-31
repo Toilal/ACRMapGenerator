@@ -15,7 +15,7 @@ from scipy.ndimage import gaussian_filter1d, uniform_filter1d
 
 from ..core.curve import resample
 from .paint_crossings import ANGLES, Filters
-from .paint_lines import STEP, WIDTH, wear_of
+from .paint_lines import STEP, wear_of
 from .paint_road import Junction
 
 AROUND = 26.0  # m around the junction
@@ -279,7 +279,3 @@ def draw(bar: Bar, photos) -> list[tuple]:
     phase = max(np.arange(0, 1, 0.05), key=lambda h: y[lit(h)].mean() - y[~lit(h)].mean())
     at = [w for w in np.arange(phase - 1, bar.long, 1.0) if w > -0.2 and w + WIDE < bar.long + 0.25]
     return [("give way", bar.a + np.array([[w], [w + WIDE]]) * bar.way, WIDE, bar.wear) for w in at]
-
-
-def draw_thin(stubs: list[tuple]) -> list[tuple]:
-    return [("centre", np.array([a, b]), WIDTH, wear) for a, b, wear in stubs]

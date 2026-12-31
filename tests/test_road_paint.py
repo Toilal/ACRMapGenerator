@@ -1,18 +1,20 @@
 """The painted lines read in the aerial photos (process/road_paint.py and paint_*.py), on a drawn photo of a known road,
 and where the photos come from (process/road_photos.py)."""
 
+import io
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from PIL import Image
 from scipy.ndimage import gaussian_filter, map_coordinates
 
 from acr_map_generator.core import manifest, registry
 from acr_map_generator.core.stage import RoadLinesConfig
 from acr_map_generator.export import road_marks as rm
 from acr_map_generator.job import Cancelled
-from acr_map_generator.process import paint_lines, road_paint, road_photos
+from acr_map_generator.process import paint_islands, paint_lines, road_paint, road_photos
 from acr_map_generator.process.paint_road import Road, Ways
 
 LONG = 400.0
@@ -140,9 +142,30 @@ def test_road_lines_settings_leave_lines_out_of_those_read():
     assert [x[1][0, 0] for x in dashed.lines if x[0] == "centre"] == [1.0]
 
 
+def test_the_rules_centre_line_takes_the_place_of_the_one_read_only_where_it_is():
+    x = np.arange(0, 101, 2.0)
+    line = lambda y: np.column_stack([x, np.full(len(x), y)])  # noqa: E731
+    read = rm.Marks([("centre", line(0.3), 0.12, 3), ("side centre", line(4), 0.12, 2)])
+    dashes = [("centre", line(0)[a : a + 3], 0.12, 1) for a in (0, 6, 12, 18)]
+    got = rm.chosen(read, rm.Marks(dashes), RoadLinesConfig(centre="dashed")).lines
+    assert sum(k == "side centre" for k, *_ in got) == 1 and sum(p[0, 1] == 0 for _, p, *_ in got) == 4
+    left = [p for k, p, *_ in got if k == "centre" and p[0, 1] == 0.3]
+    assert len(left) == 1 and left[0][0, 0] > 48 and left[0][-1, 0] == 100
+    assert not rm.chosen(read, rm.Marks(dashes), RoadLinesConfig(centre="none")).lines
+
+
+def jpeg():
+    out = io.BytesIO()
+    Image.fromarray(np.random.default_rng(0).integers(0, 255, (64, 64, 3), np.uint8)).save(out, "JPEG")
+    return out.getvalue()
+
+
+JPEG = jpeg()
+
+
 class Source:
     info = SimpleNamespace(id="ign_bdortho", res=0.2)
-    bad = ()
+    bad = cut = ()
     fails_after = 99
 
     def fetch_jpeg(self, bounds, px, crs):
@@ -150,7 +173,7 @@ class Source:
         self.fails_after -= 1
         if self.fails_after < 0 or len(self.asked) in self.bad:
             raise RuntimeError("server down")
-        return b"jpeg"
+        return JPEG[: len(JPEG) // 2] if len(self.asked) in self.cut else JPEG
 
 
 @pytest.fixture
@@ -185,6 +208,23 @@ def test_what_a_failed_server_left_out_is_asked_for_again(stage):
     assert len(stage.source.asked) == 2 + road_photos.GIVE_UP
     assert road_photos.failed(stage.area)["missing"] == len(whole) - 2
     stage.source.fails_after = 99
+    road_photos.fetch(stage)
+    assert road_photos.tiles(stage.area) == whole and road_photos.failed(stage.area) is None
+
+
+def test_a_photo_cut_short_is_asked_for_again(stage):
+    stage.source.cut = (2,)
+    road_photos.fetch(stage)
+    assert road_photos.failed(stage.area)["missing"] == 1
+    road_photos.fetch(stage)
+    assert road_photos.failed(stage.area) is None
+
+
+def test_a_list_of_photos_that_does_not_read_is_written_again(stage):
+    index = road_photos.fetch(stage)
+    whole = road_photos.tiles(stage.area)
+    index.write_text('{"crs": "EPSG:2154", "wan')
+    assert road_photos.failed(stage.area) and not road_photos.tiles(stage.area)
     road_photos.fetch(stage)
     assert road_photos.tiles(stage.area) == whole and road_photos.failed(stage.area) is None
 
@@ -367,19 +407,263 @@ def test_a_row_does_not_go_on_over_the_centre_line_or_fainter_ground():
     assert len(walk(ridge, 1.5, 8.0)) == 10
 
 
-def carried(paint, arrow=None):
-    """The runs and the hidden paths, m along."""
+def under_leaves(paint):
+    """The road's strip, what is dark on it as uneven as trees are."""
     road, photo = the_road(), Drawn(paint)
     leaves = gaussian_filter(np.random.default_rng(3).normal(0, 1, photo.picture.shape), 2)  # tufts of a metre
     leaves *= 14 / leaves.std()
     photo.picture += np.where(photo.picture < 55, leaves, 0)
-    strip = paint_lines.unroll(road.cl, photo, *road_paint._main_road(road))
+    return paint_lines.unroll(road.cl, photo, *road_paint._main_road(road))
+
+
+def carried(paint, arrow=None):
+    """The runs and the hidden paths, m along."""
+    strip = under_leaves(paint)
     line, seen = paint_lines.main_centre(strip, lambda p: np.zeros(len(p), bool))
     taken = np.zeros(len(strip), bool)
     if arrow:
         taken[slice(*(int(m / paint_lines.STEP) for m in arrow))] = True
     line, paths = paint_lines.under_trees(strip, line, seen, taken)
     return line, [(p[0, 0], p[-1, 0], np.abs(p[:, 1]).max()) for p, _ in paths]
+
+
+def a_strip():
+    road = the_road()
+    return paint_lines.unroll(road.cl, Drawn([]), *road_paint._main_road(road))
+
+
+def test_runs_are_drawn_to_their_very_ends():
+    strip = a_strip()
+    line = paint_lines.Line(
+        np.zeros(len(strip)), [(100, 267, "solid", 1), (267, 434, "solid", 1), (500, 515, "3/10", 1)]
+    )
+    solid, more, dash = (p[:, 0] for _, p, *_ in paint_lines.draw(strip, line))
+    assert solid[-1] == more[0] and np.isclose(dash[-1] - dash[0], 3.0)
+
+
+def drawn_aside(track, half=3.5, keeps=(0, 0), asphalt=0.0, solid=None):
+    """Where a line read along `track` (m left, by m along) is drawn: (m along, m left) of its painted rows. half: of the
+    road, or both of its halves by m along; solid: from m to m, else dashes all along."""
+    strip = a_strip()
+    at = np.arange(len(strip)) * paint_lines.STEP
+    strip.left, strip.right = half(at) if callable(half) else (np.full(len(strip), half),) * 2
+    runs = [(a, a + paint_lines.DASH, "3/10", 1) for a in range(10, len(strip) - 20, 65)]
+    if solid:
+        runs = [(*(int(m / paint_lines.STEP) for m in solid), "solid", 1)]
+    kept, seen_middle = (at >= keeps[0]) & (at < keeps[1]), np.full(len(strip), asphalt)
+    line = paint_lines.laid(strip, paint_lines.Line(track(at), runs), seen_middle, kept)
+    return np.concatenate([p for _, p, *_ in paint_lines.draw(strip, line)]).T
+
+
+def aside(m, a=0.0, b=LONG):
+    """A track m to the left from a to b, on the middle elsewhere."""
+    return lambda at: np.where((at >= a) & (at < b), m, 0.0)
+
+
+def test_a_line_read_about_in_the_middle_is_drawn_on_it_without_swings():
+    _, left = drawn_aside(lambda at: 0.3 + 0.3 * np.sin(at / 5))
+    assert np.abs(left).max() < 0.05
+
+
+def test_a_line_painted_beside_the_middle_stays_there():
+    along, left = drawn_aside(lambda at: aside(1.2, 150, 250)(at) + 0.2 * np.sin(at / 2), solid=(0, LONG - 5))
+    inside = (along > 175) & (along < 225)
+    assert np.abs(left[inside] - 1.2).max() < 0.12
+    assert np.abs(left[(along < 110) | (along > 290)]).max() < 0.05
+    assert np.abs(np.diff(left) / np.diff(along)).max() < 0.12  # no kink where it moves aside
+
+
+@pytest.mark.parametrize(("m", "long"), [(1.0, 40), (1.2, 30), (1.5, 20)])
+def test_a_line_beside_the_middle_for_a_short_way_stays_there(m, long):
+    along, left = drawn_aside(aside(m, 200, 200 + long), solid=(0, LONG - 5))
+    assert left[np.abs(along - 200 - long / 2) < 3].min() > 0.7 * m
+
+
+def test_uneven_edges_do_not_move_a_line_painted_beside_the_middle():
+    rng = np.random.default_rng(2)
+    for _ in range(20):
+        rough = [np.interp(np.arange(2000), np.arange(0, 2001, 10), 3.2 + rng.normal(0, 0.15, 201)) for _ in range(2)]
+        along, left = drawn_aside(aside(1.05, 150, 210), half=lambda at, r=rough: [x[: len(at)] for x in r])
+        assert left[np.abs(along - 180) < 15].min() > 0.7
+
+
+def test_a_line_with_no_lane_left_beside_it_is_on_a_road_drawn_beside_the_real_one():
+    _, left = drawn_aside(aside(1.2), half=2.5)
+    assert np.abs(left).max() < 0.05
+
+
+def test_a_line_in_the_middle_of_the_asphalt_seen_is_on_the_middle_of_the_road_built():
+    _, left = drawn_aside(aside(1.2), asphalt=1.0)
+    assert np.abs(left).max() < 0.05
+
+
+@pytest.mark.parametrize("long", [15, 30, 45])
+def test_a_line_goes_straight_past_a_bus_stop(long):
+    wider = lambda at: (np.where((at > 200) & (at < 200 + long), 6.5, 3.5), np.full(len(at), 3.5))  # noqa: E731
+    _, left = drawn_aside(aside(0.0), half=wider, solid=(0, LONG - 5))
+    assert np.abs(left).max() < 0.05
+
+
+@pytest.mark.parametrize(("a", "b", "deep"), [(0, 15, 3.0), (200, 230, -1.5), (LONG - 15, LONG + 5, 3.0)])
+def test_a_line_goes_straight_past_a_wide_or_narrow_place_wherever_it_is(a, b, deep):
+    odd = lambda at: (np.where((at >= a) & (at < b), 3.5 + deep, 3.5), np.full(len(at), 3.5))  # noqa: E731
+    _, left = drawn_aside(aside(0.0), half=odd, solid=(0, LONG - 5))
+    assert np.abs(left).max() < 0.05
+
+
+@pytest.mark.parametrize("row", [205, 1505, 1960])
+def test_one_dash_misread_aside_is_drawn_on_the_middle(row):
+    strip = a_strip()
+    k = np.arange(len(strip))
+    rows = [q for q in range(10, len(strip) - 20, 65) if row != 1505 or not 1530 < q < 1900]
+    rows = [q for q in rows if abs(q - row) > 40] + [min(rows, key=lambda q: abs(q - row))]
+    track = np.where(np.abs(k - rows[-1] - 7) < 30, 1.2, 0.0)
+    line = paint_lines.Line(track, [(q, q + paint_lines.DASH, "3/10", 1) for q in sorted(rows)])
+    line = paint_lines.laid(strip, line, np.zeros(len(strip)), np.zeros(len(strip), bool))
+    assert np.abs((track + line.aside)[rows[-1] : rows[-1] + paint_lines.DASH]).max() < 0.05
+
+
+def test_a_line_stays_on_the_road_where_the_route_wanders_on_it():
+    bow = lambda at: np.where(np.abs(at - 200) < 15, np.cos((at - 200) * np.pi / 30) ** 2, 0.0)  # noqa: E731
+    along, left = drawn_aside(bow, half=lambda at: (3.5 + bow(at), 3.5 - bow(at)), solid=(0, LONG - 5))
+    assert np.abs(left - bow(along)).max() < 0.25
+
+
+def test_a_line_keeps_its_place_where_it_meets_an_island():
+    along, left = drawn_aside(aside(0.6), keeps=(200, 220))
+    assert np.abs(left[(along > 200) & (along < 220)] - 0.6).max() < 0.05
+    assert np.abs(left[(along < 150) | (along > 270)]).max() < 0.05
+
+
+def test_a_line_that_moves_aside_reaches_the_island():
+    track = lambda at: np.interp(at, [180, 200], [0, 1.5])  # noqa: E731
+    _, left = drawn_aside(track, keeps=(200, 240), solid=(0, 200))
+    assert abs(left[-1] - 1.5) < 0.2
+
+
+def test_a_line_far_away_does_not_move_a_path_under_trees():
+    strip = a_strip()
+    line = paint_lines.Line(np.where(np.arange(len(strip)) < 500, 1.3, 0.0), [(0, 500, "solid", 1)])
+    line = paint_lines.laid(strip, line, np.zeros(len(strip)), np.zeros(len(strip), bool))
+    assert np.abs((line.track + line.aside)[1200:]).max() < 0.05
+
+
+def test_a_straight_line_stays_straight_along_a_long_turning_lane():
+    wider = lambda at: (3.5 + 2.5 * np.interp(at, [80, 100, 280, 300], [0, 1, 1, 0]), np.full(len(at), 3.5))  # noqa: E731
+    strip = a_strip()
+    at = np.arange(len(strip)) * paint_lines.STEP
+    strip.left, strip.right = wider(at)
+    line = paint_lines.Line(np.zeros(len(at)), [(0, len(at), "solid", 1)])
+    line = paint_lines.laid(strip, line, (strip.left - strip.right) / 2, np.zeros(len(at), bool))
+    assert np.abs(line.track + line.aside).max() < 0.12
+
+
+def test_a_line_beside_the_middle_goes_straight_past_a_bus_stop_too():
+    left, right = np.full(2000, 3.5), np.full(2000, 3.5)
+    left[900:1100] += 3.0
+    assert np.abs(paint_lines._middle(left, right)).max() < 0.01
+
+
+def test_an_island_that_a_line_does_not_go_along_does_not_hold_it():
+    _, (island,) = islands_on(hatched)
+    rows = np.zeros(2000)
+    assert island.beside(rows).sum() > 0 and not island.beside(rows + island.left.max() + 1.1).any()
+
+
+def test_a_path_under_trees_has_no_kink_where_the_line_is_too_far_to_tell():
+    strip = a_strip()
+    line = paint_lines.Line(np.full(len(strip), 1.2), [(0, 500, "solid", 1)])
+    line = paint_lines.laid(strip, line, np.zeros(len(strip)), np.zeros(len(strip), bool))
+    assert np.abs(np.diff(line.track + line.aside)).max() < 0.02  # m from one row to the next
+
+
+def test_a_line_beside_the_middle_is_not_where_the_road_gets_too_narrow():
+    narrower = lambda at: (np.where(at < 200, 3.5, 2.5),) * 2  # noqa: E731
+    along, left = drawn_aside(aside(1.2), half=narrower, solid=(0, LONG - 5))
+    assert left[along < 170].min() > 1.1 and np.abs(left[along > 230]).max() < 0.05
+
+
+def test_one_place_beside_the_middle_does_not_keep_the_whole_line_there():
+    along, left = drawn_aside(lambda at: 0.7 + aside(0.6, 100, 125)(at), solid=(0, LONG - 5))
+    assert left[np.abs(along - 112) < 5].min() > 1.0 and np.abs(left[along > 190]).max() < 0.05
+
+
+def test_what_is_beside_a_line_moves_by_the_row_it_is_at():
+    strip = a_strip()
+    points, by = strip.at([500, 1500], [0.2, -0.2]).reshape(1, 2, 2), np.linspace(0, 1, len(strip))
+    got = paint_lines.moved(strip, by, points)
+    assert got.shape == points.shape and np.allclose(got[0, :, 1] - points[0, :, 1], by[[500, 1500]])
+
+
+def test_a_side_roads_line_is_drawn_straight_where_its_mapped_road_is_not():
+    track = lambda at: np.interp(at, [0, 14], [1.2, 0.0])  # noqa: E731
+    at = np.arange(200) * paint_lines.STEP
+    line = paint_lines.evened(paint_lines.Line(track(at) + 0.05 * np.sin(3 * at), [(0, 190, "solid", 1)]))
+    assert np.abs((line.track + line.aside - track(at))[:190]).max() < 0.15
+
+
+def swinging(middle):
+    """A solid line up to the side road, its paint swinging 0.3 m about `middle`."""
+    at = lambda x: middle + 0.3 * np.sin(x * np.pi / 10)  # noqa: E731
+    return [(x, x + 0.5, at(x) - 0.07, at(x) + 0.07) for x in np.arange(0, MOUTH - 9, 0.5)]
+
+
+def test_one_centre_line_goes_up_to_a_stop_line():
+    stop = (MOUTH - 9, MOUTH - 8.5, -3.4, -0.1)
+    lines, *_ = road_paint.read(the_road(), Drawn([*swinging(0.0), stop]))
+    assert of(lines, "stop")
+    near = [p for p in of(lines, "centre") if p[:, 0].max() > MOUTH - 25 and p[:, 0].min() < MOUTH - 9]
+    assert near and max(np.abs(p[:, 1]).max() for p in near) < 0.05
+
+
+def test_the_piece_read_with_a_stop_line_is_drawn_on_the_lines_path_where_it_has_none():
+    strip, n = a_strip(), 2000
+    line = paint_lines.Line(np.full(n, 0.3), [(0, 1000, "solid", 1)], np.full(n, -0.3))
+    (piece,) = paint_lines.unpainted(strip, line, np.array([190.0, 0.4]), np.array([220.0, 0.2]))
+    assert abs(piece[0, 0] - 200) < 0.3 and abs(piece[-1, 0] - 220) < 0.3 and np.abs(piece[:, 1]).max() < 0.01
+
+
+def test_the_piece_read_with_a_stop_line_stays_on_one_passage_of_a_road_used_twice():
+    strip, n = a_strip(), 1900
+    strip.centre = np.vstack([strip.centre[:950], strip.centre[949::-1]])
+    strip.normal = strip.normal[:n]
+    strip.left = strip.right = np.full(n, 3.5)
+    strip.rgb, strip.read = strip.rgb[:n], strip.read[:n]
+    ends = np.array([100.0, 0.1]), np.array([112.0, -0.1])
+    pieces = paint_lines.unpainted(strip, paint_lines.Line(np.zeros(n), []), *ends)
+    assert sum(np.hypot(*np.diff(p, axis=0).T).sum() for p in pieces) < 13
+
+
+def test_an_arrow_under_trees_moves_with_the_line(monkeypatch):
+    real = paint_lines.under_trees
+
+    def under_trees(strip, line, *rest):
+        line, hidden = real(strip, line, *rest)
+        track = line.track.copy()
+        track[600:900] = 0.0
+        return paint_lines.Line(track, line.runs), hidden
+
+    arrow = ("arrow", np.array([[[150.0, 0.7], [152.0, 0.7], [151.0, 0.9]]]), (1.0, 0.0), 1)
+    monkeypatch.setattr(paint_lines, "under_trees", under_trees)
+    monkeypatch.setattr(paint_lines, "arrows", lambda strip, line, crossed: ([arrow], line, np.zeros(len(strip), bool)))
+    paint = [(a, a + 3, 0.33, 0.47) for a, *_ in dashes()]
+    _, shapes, _ = road_paint.read(the_road(), Drawn(paint))
+    assert abs(shapes[0][1][..., 1].mean() - (0.7667 - 0.4)) < 0.15
+
+
+def test_dashes_painted_a_little_aside_are_read_onto_the_middle():
+    paint = [(a, a + 3, 0.23, 0.37) for a, *_ in dashes() if not CROSSING - 4 < a < CROSSING + 4]
+    lines, *_ = road_paint.read(the_road(), Drawn(paint))
+    centre = of(lines, "centre")
+    assert len(centre) > 20 and max(np.abs(p[:, 1]).max() for p in centre) < 0.05
+
+
+def test_a_dash_begun_before_its_run_is_drawn_from_there(monkeypatch):
+    strip = a_strip()
+    monkeypatch.setattr(paint_lines, "_dashes_beside", lambda *a: [(1, 2.5, 4.33)])
+    line = paint_lines.Line(np.zeros(len(strip)), [(500, 700, "mixed 3/1.3", 1)])
+    _, first, *_ = (p[:, 0] - strip.centre[500, 0] for _, p, *_ in paint_lines.draw(strip, line))
+    assert np.isclose(first[0], 0) and 0.9 < first[-1] < 1.3
 
 
 SOLID, TREES = (0, LONG, -0.07, 0.07), (110, 270, -9.0, 9.0, 40)
@@ -404,6 +688,297 @@ def test_no_line_goes_on_past_bare_asphalt():
     assert not carried([(150, 210, -9.0, 9.0, 40)])[1]
 
 
+def filled(paint, *pieces, taken=(), hidden=(0, 0)):
+    """The pieces [(from m, to m, kind)] of a line on this paint, once its holes are filled."""
+    strip = under_leaves(paint)
+    _, seen = paint_lines.main_centre(strip, lambda p: np.zeros(len(p), bool))
+    rows = lambda m: round(m / paint_lines.STEP)  # noqa: E731
+    nothing = slice(rows(hidden[0]), rows(hidden[1]))
+    seen.paint[nothing], seen.clear[nothing] = 0, False
+    other = np.zeros(len(strip), bool)
+    for a, b in taken:
+        other[rows(a) : rows(b)] = True
+    line = paint_lines.Line(np.zeros(len(strip)), [(rows(a), rows(b), kind, 2) for a, b, kind in pieces])
+    line = paint_lines.fill_holes(line, seen, other)
+    return [(a * paint_lines.STEP, b * paint_lines.STEP, kind) for a, b, kind, _ in line.runs]
+
+
+def dashes_from(a, b, period, light=()):
+    return [(x, x + 3, -0.07, 0.07, *light) for x in np.arange(a, b - 2.9, period)]
+
+
+def test_a_hole_between_dashes_is_filled_on_their_beat():
+    painted = dashes_from(100, 200, 4.33)
+    pieces = [(a, b, "3/1.3") for a, b, *_ in painted]
+    got = filled(painted, *pieces[:8], *pieces[14:])
+    assert len(got) == len(pieces)
+    assert all(abs(g[0] - p[0]) < 0.7 for g, p in zip(got, pieces, strict=True))
+
+
+def test_each_line_goes_on_to_where_the_other_begins():
+    painted = [*dashes_from(100, 150, 4.33), (151, 220, -0.07, 0.07)]
+    got = filled(painted, (100, 103, "3/1.3"), (200, 220, "solid"))
+    solid = [q for q in got if q[2] == "solid"]
+    assert abs(solid[0][0] - 151) < 6 and 10 <= len(got) - len(solid) <= 13
+
+
+def test_dashes_in_a_hole_between_solid_pieces_stay_dashes():
+    painted = [(80, 120, -0.07, 0.07), *dashes_from(121.3, 200, 4.33), (201, 240, -0.07, 0.07)]
+    got = filled(painted, (80, 110, "solid"), (211, 240, "solid"))
+    assert sum(kind == "3/1.3" for *_, kind in got) >= 14
+    assert not any(kind == "solid" and a < 150 < b for a, b, kind in got)
+
+
+def test_a_hole_with_nothing_painted_stays():
+    painted = [(80, 120, -0.07, 0.07), (170, 210, -0.07, 0.07)]
+    got = filled(painted, (80, 120, "solid"), (170, 210, "solid"))
+    assert len(got) == 2 and got[0][1] < 126 and got[1][0] > 164
+
+
+def test_the_pieces_read_stay_as_they_are():
+    painted = [(80, 160, -0.07, 0.07), (240, 300, -0.07, 0.07)]
+    read = [(80, 119, "solid"), (119, 158, "solid"), (243, 300, "solid")]
+    got = filled(painted, *read)
+    assert [q for q in got if any(np.allclose(q[:2], r[:2]) for r in read)] == [
+        (*map(float, r[:2]), r[2]) for r in read
+    ]
+
+
+def test_the_own_gap_of_long_dashes_is_no_hole():
+    for period, kind in ((13.0, "3/10"), (6.5, "3/3.5")):
+        painted = dashes_from(100, 180, period)
+        short = [(a + 0.4, b - 0.4, kind) for a, b, *_ in painted]
+        assert len(filled(painted, *short)) == len(short)
+
+
+def test_a_hole_hidden_whole_is_shared_the_same_both_ways():
+    there = filled([], (110, 130, "solid"), (170, 173, "3/1.3"), hidden=(130, 170))
+    back = filled([], (127, 130, "3/1.3"), (170, 190, "solid"), hidden=(130, 170))
+    metres = [sum(b - a for a, b, kind in got if kind == "solid") - 20 for got in (there, back)]
+    assert abs(metres[0] - metres[1]) < 3 and 12 < metres[0] < 28
+
+
+def test_no_solid_piece_goes_over_other_paint_in_a_hole():
+    painted = [(100, 160, -0.07, 0.07)]
+    got = filled(painted, (100, 120, "solid"), (140, 160, "solid"), taken=[(127, 133)])
+    assert not any(a < 133 and b > 127 for a, b, _ in got) and sum(b - a for a, b, _ in got) > 52
+
+
+def line_at(y, a, b, period):
+    return [(x, x + 3, y - 0.07, y + 0.07) for x in np.arange(a, b, period)]
+
+
+def test_short_dashes_in_a_short_hole_beside_a_solid_piece_stay_dashes():
+    paint = [(0, 200, -0.07, 0.07), *line_at(0, 201.3, 300, 4.33)]
+    line = filled(paint, (150, 200, "solid"), (222.95, 300, "3/1.3"))
+    assert sum(b - a for a, b, kind in line if kind == "solid" and a >= 199) < 5
+    assert sum(kind == "3/1.3" for a, _, kind in line if 199 < a < 222) >= 4
+
+
+def test_short_dashes_between_two_long_ones_are_no_long_ones():
+    paint = [*line_at(0, 100, 151, 13.0), *line_at(0, 165, 205, 4.33), *line_at(0, 217, 270, 13.0)]
+    line = filled(paint, (100, 155, "3/10"), (217, 270, "3/10"))
+    assert sum(kind == "3/1.3" for a, _, kind in line if 160 < a < 206) >= 7
+    assert not [a for a, _, kind in line if kind == "3/10" and 168 < a < 201]
+
+
+def test_a_wider_place_on_a_narrow_wooded_road_gets_no_line():
+    strip = under_leaves([SOLID, TREES])
+    line, seen = paint_lines.main_centre(strip, lambda p: np.zeros(len(p), bool))
+    at = np.arange(len(strip)) * paint_lines.STEP
+    seen.asphalt = seen.asphalt & ((at < 120) | (at > 260) | ((at > 180) & (at < 185)))
+    got, paths = paint_lines.under_trees(strip, line, seen, np.zeros(len(strip), bool))
+    inside = [q for q in got.runs if 130 < q[0] * paint_lines.STEP and q[1] * paint_lines.STEP < 250]
+    assert not inside and not [p for p, _ in paths if 130 < p[0, 0] and p[-1, 0] < 250]
+
+
+def go_on(starts, b, kind="3/1.3"):
+    light = np.zeros(b + 40)
+    for u in starts:
+        light[u : u + paint_lines.DASH] = 0.2
+    n = len(light)
+    return paint_lines._go_on(light, np.ones(n, bool), np.zeros(n, bool), 20, b, kind, 15)
+
+
+def test_a_dash_seen_takes_the_place_of_the_bare_one_it_overlaps():
+    parts = go_on([70, 92, 113, 135], 160)
+    assert all(q[1] <= r[0] for q, r in zip(parts, parts[1:], strict=False) if min(q[2], r[2]) < r[2])
+    assert sum(q[2] > 0 for q in parts) >= 3
+
+
+def test_the_last_dash_before_the_line_read_again_is_kept_after_a_bare_place():
+    parts = go_on([26, 91], 107)
+    assert parts[-1][2] > 0 and abs(parts[-1][0] - 91) <= 2
+
+
+def test_an_arrow_in_the_gap_does_not_hide_a_long_dash():
+    light, taken = np.zeros(300), np.zeros(300, bool)
+    light[70:85] = light[135:150] = 0.2
+    light[90:130], taken[90:130] = 0.3, True
+    parts = paint_lines._go_on(light, np.ones(300, bool), taken, 20, 200, "3/10", 15)
+    assert [q[0] for q in parts if q[2] > 0] == [70, 135]
+
+
+def test_the_wide_part_of_a_hole_is_filled_where_the_rest_is_too_narrow(monkeypatch):
+    was = paint_lines.main_centre
+
+    def narrow(strip, on_crossing):
+        line, seen = was(strip, on_crossing)
+        at = np.arange(len(strip)) * paint_lines.STEP
+        seen.asphalt = seen.asphalt & ((at < 150) | (at > 200) | ((at > 170) & (at < 174)))
+        return line, seen
+
+    monkeypatch.setattr(paint_lines, "main_centre", narrow)
+    got = filled([(100, 230, -0.07, 0.07)], (100, 130, "solid"), (205, 230, "solid"))
+    assert sum(b - a for a, b, _ in got if a >= 130 and b <= 151) > 18
+    assert not [q for q in got if q[0] < 172 < q[1]]
+
+
+def test_a_faint_spot_off_the_beat_before_the_lines_next_piece_is_no_dash():
+    light = np.zeros(200)
+    light[95:110] = 0.05
+    parts = paint_lines._go_on(light, np.ones(200, bool), np.zeros(200, bool), 20, 124, "3/1.3", 15)
+    assert not [q for q in parts if q[2] > 0]
+
+
+def test_a_mixed_piece_shorter_than_its_dashes_takes_its_neighbours_side():
+    paint = [(2, 398, -0.17, -0.07)] + [(a, a + 3, 0.07, 0.17) for a in range(4, 390, 13)]
+    strip = paint_lines.unroll(the_road().cl, Drawn(paint), *road_paint._main_road(the_road()))
+    runs = [(500, 695, "mixed 3/10", 1), (700, 707, "mixed 3/10", 1)]
+    sides = [side for side, *_ in paint_lines._dashes_beside(strip, np.zeros(len(strip)), runs)]
+    assert sides == [1, 1]
+
+
+def test_a_line_before_a_stop_line_on_the_stage_is_its_centre_line(monkeypatch):
+    stubs = [(np.array([90.0, 0.2]), np.array([98.0, 0.2]), 2), (np.array([MOUTH, 8.0]), np.array([MOUTH, 14.0]), 2)]
+    monkeypatch.setattr(road_paint, "_bars", lambda *_: ([], stubs))
+    lines, *_ = road_paint.read(the_road(), Drawn([]))
+    assert {(k, round(p[0, 0])) for k, p, *_ in lines} >= {("centre", 90), ("side centre", int(MOUTH))}
+
+
+def painted_over(shape):
+    """The road's strip with white where shape(m along, m left) is."""
+    road, photo = the_road(), Drawn([])
+    x = photo.x0 + (np.arange(photo.picture.shape[1] * 4) + 0.5) * road_photos.RES / 4
+    y = photo.y1 - (np.arange(photo.picture.shape[0] * 4) + 0.5) * road_photos.RES / 4
+    white = gaussian_filter(np.where(shape(x[None], y[:, None]), 1.0, 0.0), 2)
+    share = white.reshape(len(y) // 4, 4, -1, 4).mean((1, 3))
+    photo.picture = photo.picture + share * (215 - photo.picture)
+    return paint_lines.unroll(road.cl, photo, *road_paint._main_road(road))
+
+
+def islands_on(shape):
+    strip = painted_over(shape)
+    return strip, paint_islands.along(strip, np.zeros(len(strip), bool))
+
+
+def hatched(x, y, outline=True, band=0.8):
+    """An island 40 m long that opens from a line to 3 m, its bands every 3 m, and a full end."""
+    half = np.clip((x - 200) / 40 * 1.5, 0, 1.5)
+    inside = (x > 200) & (x < 240) & (np.abs(y) < half)
+    return inside & (((x + y) % 3.0 < band) | (x > 236) | (outline & (np.abs(y) > half - 0.25)))
+
+
+def test_a_hatched_island_is_read_band_by_band():
+    strip, (island,) = islands_on(hatched)
+    assert abs(island.slant + 1) < 0.15 and 7 <= len(island.bands) <= 12
+    assert np.allclose(np.diff([t for t, _ in island.bands]), 3.0, atol=0.4)
+    lines, shapes = paint_islands.draw(strip, island, np.zeros(len(strip), bool))
+    points = np.concatenate([p for _, p, *_ in lines])
+    assert points[:, 0].min() > 195 and points[:, 0].max() < 243 and np.abs(points[:, 1]).max() < 1.7
+    assert any(tri.reshape(-1, 2)[:, 0].max() > 238 for _, tri, *_ in shapes)
+
+
+def test_an_island_without_outlines_gets_none():
+    strip, (island,) = islands_on(lambda x, y: hatched(x, y, outline=False, band=1.5))
+    long = [p for _, p, *_ in paint_islands.draw(strip, island, np.zeros(len(strip), bool))[0] if np.ptp(p[:, 0]) > 6]
+    assert len(island.bands) >= 6 and not long
+
+
+def test_a_wedge_is_an_island_and_a_line_a_car_or_a_crossing_is_none():
+    count = lambda shape: len(islands_on(shape)[1])  # noqa: E731
+    assert count(lambda x, y: (x > 200) & (x < 210) & (np.abs(y) < (x - 200) / 10)) == 1
+    assert count(lambda x, y: (x > 0) & (np.abs(y) < 0.1)) == 0
+    assert count(lambda x, y: (x > 200) & (x < 204.5) & (np.abs(y - 1.5) < 0.9)) == 0
+    assert count(lambda x, y: (x > 200) & (x < 203) & (np.abs(y) < 3.4) & (y % 1.0 < 0.5)) == 0
+
+
+def test_the_centre_line_stops_at_an_island():
+    strip, (island,) = islands_on(hatched)
+    on = np.flatnonzero(island.holds(np.zeros(len(strip)))) * paint_lines.STEP
+    assert on.min() > 195 and on.max() < 243 and not island.holds(np.full(len(strip), 3.5)).any()
+
+
+def test_only_the_part_of_a_line_on_an_island_goes():
+    on = np.zeros(400, bool)
+    on[150:220] = True
+    runs = [(100, 300, "solid", 1), (145, 160, "3/1.3", 2), (310, 325, "3/1.3", 2)]
+    assert paint_lines.off_rows(runs, on) == [(100, 150, "solid", 1), (220, 300, "solid", 1), (310, 325, "3/1.3", 2)]
+    mixed = [(q[0], q[2]) for q in paint_lines.off_rows([(100, 420, "mixed 3/10", 1)], np.r_[on, on[:50] & False])]
+    assert mixed == [(100, "solid"), (220, "mixed 3/10")]
+
+
+def test_an_islands_paint_is_no_stop_line(monkeypatch):
+    strip, (island,) = islands_on(hatched)
+    on = np.array([[230.0, 0.0], [230, 3], [190, 0], [245, 0]])
+    assert island.covers(strip, on).tolist() == [True, False, False, False]
+    ends = lambda x: {"a": np.array([x, -1.0]), "b": np.array([x, 1.0]), "middle": np.array([x, 0.0])}  # noqa: E731
+    bars = [SimpleNamespace(**ends(x)) for x in (230, 260)]
+    monkeypatch.setattr(road_paint.paint_junctions, "candidates", lambda *_: [])
+    monkeypatch.setattr(road_paint.paint_junctions, "across_arms", lambda *_: (bars, []))
+    monkeypatch.setattr(road_paint.paint_junctions, "believed", lambda *_: True)
+    j, picture = SimpleNamespace(at=np.array([245.0, 0.0])), np.zeros((400, 400))
+    got, _ = road_paint._bars(
+        [j], [(picture,) * 3], None, None, [], np.zeros((1, 2)), lambda p: island.covers(strip, p)
+    )
+    assert [b.middle[0] for b in got] == [260]
+
+
+def test_the_rules_centre_line_does_not_go_through_an_island():
+    x = np.arange(0, 101, 1.0)
+    line = lambda y, k=slice(None): np.column_stack([x, np.full(len(x), y)])[k]  # noqa: E731
+    read = rm.Marks([("island", line(y, slice(40, 61)), 0.15, 2) for y in (1.4, -1.4)])
+    got = rm.chosen(read, rm.Marks([("centre", line(0), 0.12, 1)]), RoadLinesConfig(centre="solid")).lines
+    ends = sorted((p[0, 0], p[-1, 0]) for kind, p, *_ in got if kind == "centre")
+    assert len(ends) == 2 and 37 <= ends[0][1] < 40 and 60 < ends[1][0] <= 63
+
+
+def test_a_wedge_ends_where_its_paint_does_and_leaves_other_paint_alone():
+    strip, (island,) = islands_on(lambda x, y: (x > 200) & (x < 210) & (np.abs(y) < 0.3 + (x - 200) / 12))
+    taken = np.zeros(len(strip), bool)
+    whole = paint_islands.draw(strip, island, taken)[1][0][1].reshape(-1, 2)
+    assert abs(whole[:, 0].min() - 200) < 0.5 and abs(whole[:, 0].max() - 210) < 0.5
+    taken[1030:] = True
+    assert paint_islands.draw(strip, island, taken)[1][0][1].reshape(-1, 2)[:, 0].max() < 206.1
+
+
+def test_a_nose_wider_than_half_the_road_is_painted_all_over():
+    def shape(x, y):
+        half = np.clip((x - 200) / 8, 0, 2.5)
+        outline = np.abs(y) > half - 0.25
+        return (x > 200) & (x < 232) & (np.abs(y) < half) & (((x + y) % 3.0 < 0.8) | (x > 226) | outline)
+
+    _, (island,) = islands_on(shape)
+    assert 5 < island.full.sum() * paint_lines.STEP < 7
+
+
+def test_an_islands_tip_at_a_crossing_is_no_arrow():
+    stem = [(200, 204, -0.1, 0.1), (204, 206, -0.45, 0.45)]
+    road = the_road()
+    strip = paint_lines.unroll(road.cl, Drawn(stem), *road_paint._main_road(road))
+    line = paint_lines.Line(np.zeros(len(strip)), [(700, 980, "solid", 1)])
+    crossed = np.zeros(len(strip), bool)
+    assert len(paint_lines.arrows(strip, line, crossed)[0]) == 1
+    crossed[1031:1050] = True
+    assert not paint_lines.arrows(strip, line, crossed)[0]
+
+
+def test_a_hole_is_not_filled_over_other_paint():
+    painted = dashes_from(100, 160, 4.33)
+    got = filled(painted, (100, 103, "3/1.3"), (156, 159, "3/1.3"), taken=[(125, 132)])
+    assert len(got) >= 10 and not any(a < 132 and b > 125 for a, b, _ in got)
+
+
 def test_shade_alone_is_no_proof_of_a_line():
     shade = lambda a, b: (a, b, -9.0, 9.0, 40)  # noqa: E731
     long_dashes = [(a, a + 3, -0.07, 0.07) for a in np.arange(2, LONG - 3, 13.0)]
@@ -425,6 +1000,17 @@ def test_no_line_goes_over_an_arrow():
     mixed = [(0, 111, -0.07, 0.07), *[(a, a + 3, -0.07, 0.07) for a in np.arange(272, 397, 13.0)], TREES]
     _, paths = carried(mixed, arrow=(180, 186))
     assert [b <= 180.5 or a >= 185.5 for a, b, _ in paths] == [True, True]
+    line, paths = carried([SOLID, TREES], arrow=(180, 186))
+    inside = [(a * paint_lines.STEP, b * paint_lines.STEP) for a, b, *_ in line.runs if 550 < a < b < 1400]
+    assert not paths and len(inside) == 2 and inside[0][1] <= 180.5 and inside[1][0] >= 185.5
+
+
+def test_no_line_read_shows_in_the_long_gaps_of_the_rules_dashes():
+    dash = lambda a: ("centre", np.column_stack([np.linspace(a, a + 3, 4), np.zeros(4)]), 0.12, 1)  # noqa: E731
+    x = np.arange(0, 100, 1.0)
+    read = rm.Marks([("centre", np.column_stack([x, np.full(len(x), 0.5)]), 0.12, 3)])
+    got = rm.chosen(read, rm.Marks([dash(a) for a in (0, 33, 66, 99)]), RoadLinesConfig(centre="dashed", gap_m=30))
+    assert len(got.lines) == 4
 
 
 def test_the_rules_centre_line_takes_the_path_hidden_under_trees():

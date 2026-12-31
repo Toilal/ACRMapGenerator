@@ -2,8 +2,8 @@
 docs/stage-format.md), which the export lays on the road (export/road_marks.py) in place of the rules' lines.
 
 Read on paved road only, in this order, since each tells the next where not to look: the pedestrian crossings
-(paint_crossings.py), the stage's centre line, arrows and edges (paint_lines.py), the stop and give-way lines
-(paint_junctions.py), the side roads' centre lines.
+(paint_crossings.py), the stage's centre line and its arrows (paint_lines.py), the islands (paint_islands.py), the edges,
+the stop and give-way lines (paint_junctions.py), the side roads' centre lines.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from scipy.spatial import cKDTree
 
 from ..core import manifest
 from ..core.stage import Stage
-from . import paint_crossings, paint_junctions, paint_lines
+from . import paint_crossings, paint_islands, paint_junctions, paint_lines
 from .paint_lines import OFF, Strip, unroll
 from .paint_road import Road
 from .road_photos import Photos
@@ -73,25 +73,54 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
     on_crossing = lambda p: _any(crossings, p)  # noqa: E731
 
     line, evidence = paint_lines.main_centre(main, on_crossing)
-    shapes, line = paint_lines.arrows(main, line)
-    taken = np.zeros(len(main), bool)
-    for _, triangles, *_ in shapes:
-        d, i = cKDTree(main.centre).query(triangles.reshape(-1, 2))
-        taken[i.min() : i.max() + 1] = True
+    crossed = on_crossing(main.centre + main.normal * line.track[:, None])
+    shapes, line, taken = paint_lines.arrows(main, line, crossed)
+    line.runs = [q for q in line.runs if crossed[q[0] : q[1]].mean() < 0.5]
+    taken |= crossed
+    other = taken.copy()
+    islands = paint_islands.along(main, other)
+    for island in islands:
+        on_it = island.holds(line.track)
+        line.runs = paint_lines.off_rows(line.runs, on_it)
+        taken |= on_it
+    on_island = lambda p: np.any([x.covers(main, p) for x in islands], axis=0) if islands else np.zeros(len(p), bool)  # noqa: E731
+    line = paint_lines.fill_holes(line, evidence, taken)
+    as_read = line.track
     line, hidden = paint_lines.under_trees(main, line, evidence, taken)
+    met = np.zeros(len(main), bool)
+    for island in islands:
+        met |= island.beside(line.track)
+    line = paint_lines.laid(main, line, evidence.seen_middle, met)
+    for island in islands:
+        line.runs = paint_lines.off_rows(line.runs, island.holds(line.track + line.aside))
+    with_line = lambda p: paint_lines.moved(main, line.aside, p)  # noqa: E731
+    from_read = line.track + line.aside - as_read  # the arrows' place, also where the line goes on under trees
+    shapes = [(kind, paint_lines.moved(main, from_read, p), along, wear) for kind, p, along, wear in shapes]
+    hidden = [(with_line(p), wear) for p, wear in hidden]
     centre = main.centre + main.normal * line.track[:, None]
-    bars, stubs = _bars(junctions, pictures, road, photos, crossings, centre[::5])
+    bars, stubs = _bars(junctions, pictures, road, photos, crossings, centre[::5], on_island)
 
-    cut = paint_lines.draw(main, line) + paint_lines.edge_dashes(main, line)
+    edges = [x for x in paint_lines.edge_dashes(main, line) if on_island(x[1]).mean() < 0.3]
+    cut = paint_lines.draw(main, line) + edges
+    for island in islands:
+        drawn, whole = paint_islands.draw(main, island, other)
+        cut += drawn
+        shapes += whole
     blocked = lambda p: _any(crossings, p) | _near([(b.a, b.b) for b in bars], p, 0.3)  # noqa: E731
     for strip, way in sides:
         if way.get("highway") in NO_CENTRE:
             continue
         if (found := paint_lines.side_centre(strip, blocked)) is not None:
-            for kind, p, width, wear in paint_lines.draw(strip, found):
+            for _, p, width, wear in paint_lines.draw(strip, paint_lines.evened(found)):
                 clear = lambda q: ~(road.on_stage(q) | _near(stubs, q, 0.7))  # noqa: E731
-                cut += [(kind, q, width, wear) for q in _keep(p, clear)]
-    cut += paint_junctions.draw_thin(stubs)
+                cut += [("side centre", q, width, wear) for q in _keep(p, clear)]
+    for a, b, wear in stubs:
+        own = road.on_stage(np.array([(a + b) / 2]))[0]
+        parts = [np.array([a, b])]
+        if own:
+            on_line = _near_line(centre, parts[0])
+            parts = paint_lines.unpainted(main, line, a, b) if on_line else [with_line(parts[0])]
+        cut += [("centre" if own else "side centre", p, paint_lines.WIDTH, wear) for p in parts]
     lines = [
         (kind, q, width, wear) for kind, p, width, wear in cut for q in _keep(p, lambda q: ~_any(crossings, q, 0.25))
     ]
@@ -100,10 +129,15 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
     n = {k: sum(x[0] == k for x in lines) for k in ("crossing", "give way", "stop")}
     print(
         f"  road marks: {len(crossings)} crossings ({n['crossing']} bands), {n['stop']} stop lines, "
-        f"{len(bars) - n['stop']} give-way lines, {len(shapes)} arrows"
+        f"{len(bars) - n['stop']} give-way lines, {sum(x[0] == 'arrow' for x in shapes)} arrows, {len(islands)} islands"
     )
     off_crossings = lambda q: ~_any(crossings, q, 0.25)  # noqa: E731
     return lines, shapes, [(q, wear) for p, wear in hidden for q in _keep(p, off_crossings)]
+
+
+def _near_line(line: np.ndarray, p: np.ndarray) -> bool:
+    """Whether the points p are all on the line's own path."""
+    return bool((cKDTree(line).query(p)[0] < paint_lines.SAME).all())
 
 
 def _main_road(road: Road):
@@ -154,7 +188,7 @@ def _crossings(main, sides, pictures, road, photos) -> list[paint_crossings.Cros
     return out
 
 
-def _bars(junctions, pictures, road, photos, crossings, centre):
+def _bars(junctions, pictures, road, photos, crossings, centre, on_island):
     filters, tree = paint_junctions.bar_filters(), cKDTree(centre)
     edge = int((paint_crossings.AROUND - paint_junctions.AROUND) / 0.2)
     k = slice(edge, -edge)
@@ -164,6 +198,8 @@ def _bars(junctions, pictures, road, photos, crossings, centre):
         near = [c for c in crossings if np.hypot(*(c.middle - j.at)) < 60]
         wide, thin = paint_junctions.across_arms(found, photos, road, near)
         for bar in wide:
+            if on_island(np.linspace(bar.a, bar.b, 9)).mean() > 0.5:
+                continue
             again = _near([(o.a, o.b) for o in bars], bar.middle[None], 0.6)[0]
             if not again and paint_junctions.believed(bar, j, road, (tree, centre), near):
                 bars.append(bar)
@@ -173,6 +209,7 @@ def _bars(junctions, pictures, road, photos, crossings, centre):
             if (
                 _near([(o.a, o.b) for o in kept], ends, 1.5).any()
                 and not _near([x[:2] for x in stubs], ends, 0.7).all()
+                and on_island(np.linspace(a, b, 9)).mean() < 0.5
             ):
                 stubs.append((a, b, wear))
     return bars, stubs

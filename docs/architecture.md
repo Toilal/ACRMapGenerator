@@ -109,6 +109,7 @@ src/acr_map_generator/
     paint_road.py      the road they are looked for on: its paved surface, junctions, which roads go through
     paint_lines.py     the road unrolled: centre line, arrows, dashed edges
     paint_crossings.py pedestrian crossings, band by band
+    paint_islands.py   painted islands: outlines, bands, noses
     paint_junctions.py stop and give-way lines
   export/
     terrain_mesh.py  road-adaptive, tiled, crack-free terrain mesh

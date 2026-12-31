@@ -745,6 +745,7 @@ STEPS: list[Step] = [
                 "process/paint_road.py",
                 "process/paint_lines.py",
                 "process/paint_crossings.py",
+                "process/paint_islands.py",
                 "process/paint_junctions.py",
                 "process/road_photos.py",
                 "process/surface.py",
