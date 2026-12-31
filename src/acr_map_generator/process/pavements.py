@@ -37,9 +37,10 @@ from ..core.curve import arc_length, left_normals, resample
 from ..core.files import read_feature
 from ..core.registry import BUILT, SEALED, UNSEALED
 from ..core.stage import Stage, pointcloud_cache
-from . import pavement_surface
+from . import bridge_guards, pavement_surface
 
 GROUND, BUILDING, DECK = 2, 6, 17  # ASPRS classes
+NOT_THINGS = (7, 9, 18)  # noise, water
 SIDES = (("left", 1.0), ("right", -1.0))
 STATION = 0.5  # m along the road between the places scored
 CELL = 0.1  # m across it
@@ -493,13 +494,16 @@ def _side_roads(stage: Stage) -> list[tuple[np.ndarray, str]]:
     return out
 
 
-def _points(stage: Stage, line: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """(ground, building, bridge deck) points (n, 3) near the line."""
+def _points(stage: Stage, line: np.ndarray, spans=()) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """(ground, building, bridge deck) points (n, 3) near the line, and all of them near its bridges (from, to: m)."""
     provider = registry.select("pointcloud", stage.area)
     cache = pointcloud_cache(stage.area)
     pts = resample(line[:, :2], 2.0)[1]
     lo, hi = pts.min(axis=0) - BUILT_REACH, pts.max(axis=0) + BUILT_REACH
-    tree, ground, built, decks = cKDTree(pts), [], [], []
+    tree, ground, built, decks, bridges = cKDTree(pts), [], [], [], []
+    m = arc_length(pts)
+    on = pts[np.any([(m >= a) & (m <= b) for a, b in spans], axis=0)] if spans else pts[:0]
+    on = cKDTree(on) if len(on) else None
     for tile in provider.tiles((*lo, *hi), cache):
         p, _ = provider.read_near(tile["url"], pts, BUILT_REACH, cache)
         for cls, reach, into in (
@@ -510,14 +514,30 @@ def _points(stage: Stage, line: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.
             k = np.flatnonzero(p.classification == cls)
             q = np.column_stack([p.x[k], p.y[k], p.z[k]])
             into.append(q[np.isfinite(tree.query(q[:, :2], distance_upper_bound=reach, workers=-1)[0])])
+        if on is not None:
+            k = np.flatnonzero(~np.isin(p.classification, NOT_THINGS))
+            q = np.column_stack([p.x[k], p.y[k], p.z[k]])
+            bridges.append(q[np.isfinite(on.query(q[:, :2], distance_upper_bound=REACH, workers=-1)[0])])
     none = np.zeros((0, 3))
-    return np.vstack([none, *ground]), np.vstack([none, *built]), np.vstack([none, *decks])
+    return np.vstack([none, *ground]), np.vstack([none, *built]), np.vstack([none, *decks]), np.vstack([none, *bridges])
 
 
 def _road_deck(decks: np.ndarray, c: dict) -> np.ndarray:
     """The deck points on the road's own bridges, not those of one that passes over it."""
     d, j = cKDTree(c["cl"][:, :2]).query(decks[:, :2], workers=-1)
     return decks[(d < REACH) & (np.abs(decks[:, 2] - c["cl"][j, 2]) < 1.0)]
+
+
+def _guards(points: np.ndarray, c: dict, spans) -> dict[str, list[bridge_guards.Guard]]:
+    """What stands at the edges of the road's bridges, per side."""
+    out = {name: [] for name, _ in SIDES}
+    if not len(points):
+        return out
+    s, lat, z = _located(points, c["cl"], arc_length(c["cl"]), c["cf"], REACH)
+    for name, sign in SIDES:
+        found = (bridge_guards.measure(s, lat * sign, z, a, b) for a, b in spans)
+        out[name] = [g for g in found if g is not None]
+    return out
 
 
 def build_pavements(stage: Stage) -> Path:
@@ -528,7 +548,8 @@ def build_pavements(stage: Stage) -> Path:
     if c is None:
         raise FileNotFoundError(f"needs a centreline; run: build {stage.name}")
     cover = load(stage.area)
-    ground, built, decks = _points(stage, c["cl"])
+    spans = [(b["from_m"], b["to_m"]) for b in c["structures"]]
+    ground, built, decks, near = _points(stage, c["cl"], spans)
     photo, trees = (manifest.layer_path(stage.area, kind) for kind in ("imagery", "canopy"))
     found = measure(
         np.vstack([ground, _road_deck(decks, c)]), built, c["cl"], c["hw"], c["cf"], cover, _side_roads(stage),
@@ -544,7 +565,16 @@ def build_pavements(stage: Stage) -> Path:
         made_of[r.surface] += round(r.to_m - r.from_m)
     stats["surfaces_m"] = dict(made_of.most_common())
     sides = {k: [_as_json(r) for r in v] for k, v in found.items()}
-    out.write_text(json.dumps({"line": line_print(stage.area), "sides": sides}), encoding="utf-8")
+    guards = _guards(near, c, spans)
+    as_json = {k: [g._asdict() for g in v] for k, v in guards.items()}
+    out.write_text(json.dumps({"line": line_print(stage.area), "sides": sides, "guards": as_json}), encoding="utf-8")
+    if spans:
+        high = [g.height_m for v in guards.values() for g in v]
+        stats["bridge_guards"] = len(high)
+        print(
+            f"  bridge edges: {len(high)} of {2 * len(spans)} measured"
+            + (f", {min(high)} to {max(high)} m high" if high else "")
+        )
     print(
         f"  pavements: {stats['left_m']} m left, {stats['right_m']} m right; "
         f"{stats['left_lowered'] + stats['right_lowered']} lowered kerbs; "
@@ -577,6 +607,17 @@ def line_print(area) -> str | None:
         return None
     plan = [p[:2] for p in read_feature(path)["geometry"]["coordinates"]]
     return hashlib.sha256(json.dumps(plan).encode()).hexdigest()[:16]
+
+
+def load_guards(area) -> dict[str, list[bridge_guards.Guard]]:
+    """What was measured at the edges of the road's bridges, per side; nothing before the step ran along this line."""
+    path = manifest.layer_path(area, "pavements")
+    if path is None or not path.exists():
+        return {}
+    found = json.loads(path.read_text(encoding="utf-8"))
+    if found.get("line") != line_print(area):
+        return {}
+    return {side: [bridge_guards.Guard(**g) for g in v] for side, v in found.get("guards", {}).items()}
 
 
 def load_pavements(area) -> dict[str, list[Run]] | None:

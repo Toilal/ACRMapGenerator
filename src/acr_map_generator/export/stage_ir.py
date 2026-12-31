@@ -382,6 +382,7 @@ def _roadside_and_ground(stage: Stage, road: _Road, dtm, rock_at, surface: np.nd
     rs_plan = None
     if stage.config.roadside.built:  # turned on, or runs placed (built whatever kind is ticked)
         from ..process.junctions import side_road_lines
+        from ..process.pavements import load_guards
         from .roadside import plan_roadside, runs_in_metres
 
         placed = None  # by the rules, unless the stage file lists where they go (the app's Terrain step)
@@ -404,6 +405,7 @@ def _roadside_and_ground(stage: Stage, road: _Road, dtm, rock_at, surface: np.nd
             tarmac=np.array([SURFACES[x].category == "Tarmac" for x in surface]),
             start_m=start,
             pavements=road.pavements,
+            guards=load_guards(stage.area),
         )
         print(f"  roadside (m): {rs_plan.summary() or 'nothing placed'}")
     ground = BankGround(dtm, cl, (road.hl, road.hr))
@@ -614,10 +616,13 @@ def _objects(
             print(
                 f"  roadside objects: {objects['instances_total']} pieces ({', '.join(sorted(objects['templates']))})"
             )
-        if objects is not None and any("acr_texture" in t for t in objects["templates"].values()):
-            from .concrete_blocks import TEXTURE, write_texture
+        if objects is not None:
+            from . import concrete_blocks, railings
 
-            print(f"  concrete blocks: texture {TEXTURE} ({write_texture(out) / 1024:.0f} KB)")
+            drawn_with = {t.get("acr_texture") for t in objects["templates"].values()}
+            for name, own in (("concrete blocks", concrete_blocks), ("railings", railings)):
+                if own.TEXTURE in drawn_with:
+                    print(f"  {name}: texture {own.TEXTURE} ({own.write_texture(out) / 1024:.0f} KB)")
         write_preview(out / "roadside.geojson", stage.area.crs, rs_plan, lines, cl, hw)
     if stage.config.scenery.enabled or stage.config.planting.trees:
         say_part("scenery")

@@ -743,6 +743,7 @@ STEPS: list[Step] = [
         code=_code(
             (
                 "process/pavements.py",
+                "process/bridge_guards.py",
                 "process/pavement_surface.py",
                 "process/groundcover.py",
                 "process/landuse.py",
@@ -881,10 +882,12 @@ STEPS: list[Step] = [
                 "process/surface.py",
                 "export/roadside.py",
                 "process/pavements.py",
+                "process/bridge_guards.py",
                 "process/pavement_surface.py",
                 "process/groundcover.py",
                 "process/landuse.py",
                 "export/concrete_blocks.py",
+                "export/railings.py",
                 "core/planting.py",
                 "core/rally.py",
                 "export/rally.py",

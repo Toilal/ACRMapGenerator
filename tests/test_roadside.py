@@ -1701,9 +1701,13 @@ def test_a_bridge_has_a_railing_behind_its_pavement():
     assert plan.guardrail["right"][on].all() and not plan.railing["right"].any()
     obj, meshes, _ = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
     mine = [i["transform"] for i in obj["instances"] if i["id"].startswith("railing_left")]
-    assert len(mine) == 65 and rs.RAILING_TEMPLATE + "bars" in meshes
+    piece = rs.railings.pick("bars", 1.0)
+    assert len(mine) == round(130 / rs.game_assets.BRIDGE_GUARDS[piece].seg)  # whole pieces
+    assert all(t["scale"] is None or t["scale"][0] == pytest.approx(1, abs=0.05) for t in mine)
+    assert rs.RAILING_TEMPLATE + piece in meshes
+    at = HW + rs.VERGE - rs.AT_BACK - rs.railings.depth(piece) / 2
     for t in mine:
-        assert -t["position"][2] == pytest.approx(HW + rs.VERGE - rs.AT_BACK, abs=0.02)  # the deck's edge
+        assert -t["position"][2] == pytest.approx(at, abs=0.01)  # the deck's edge
         assert t["position"][1] == pytest.approx(Z0 + 0.12, abs=0.05)  # on the pavement
     off = cfg.model_copy(update={"railings": False})
     plan = rs.plan_roadside(Terrain(), cl, hw, cf, off, structures=BRIDGE, pavements=_paved({"left"}))
@@ -1722,7 +1726,15 @@ def test_a_placed_railing_has_its_own_style_and_height():
     """Each placed one keeps its own, also side by side; the rules put no guardrail beside it."""
     cl, hw, cf = road()
     runs = [
-        {"kind": "railing", "side": "right", "from_m": 100.0, "to_m": 160.0, "style": "rails", "height_m": 1.2},
+        {
+            "kind": "railing",
+            "side": "right",
+            "from_m": 100.0,
+            "to_m": 160.0,
+            "style": "rails",
+            "height_m": 1.2,
+            "color": "blue",
+        },
         {"kind": "railing", "side": "right", "from_m": 162.0, "to_m": 230.0},
     ]
     plan = rs.plan_roadside(
@@ -1733,7 +1745,7 @@ def test_a_placed_railing_has_its_own_style_and_height():
     assert [(r.get("style"), r.get("height_m")) for r in placed] == [("rails", 1.2), (None, None)]
     obj, _, _ = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
     high = {i["template"]: (i["transform"]["scale"] or [1, 1, 1])[1] for i in obj["instances"] if "railing" in i["id"]}
-    assert high == {rs.RAILING_TEMPLATE + "rails": 1.2, rs.RAILING_TEMPLATE + "bars": 1.0}
+    assert high == {rs.RAILING_TEMPLATE + "rails_blue": 1.2, rs.RAILING_TEMPLATE + rs.railings.pick("bars", 1.0): 1.0}
 
 
 def test_a_parapet_on_a_bridge_stands_on_the_deck():
@@ -1763,7 +1775,7 @@ def test_what_a_railing_can_say_in_a_stage_file():
     assert RoadsideRun(kind="railing", style="rails", height_m=1.1, **at).style == "rails"
     for bad in (
         {"kind": "guardrail", "style": "bars"}, {"kind": "guardrail", "height_m": 1.0}, {"kind": "railing", "height_m": 0.2},
-        {"kind": "pavement", "height_m": 0.4},
+        {"kind": "pavement", "height_m": 0.4}, {"kind": "guardrail", "color": "red"}, {"kind": "tape_line", "color": "blue"},
     ):  # fmt: skip
         with pytest.raises(ValidationError):
             RoadsideRun(**bad, **at)
@@ -1780,7 +1792,7 @@ def test_a_bridge_has_its_railing_while_its_pavement_is_not_placed_yet():
     assert not any(r["kind"] == "pavement" for r in plan.runs)
 
 
-@pytest.mark.parametrize("style", sorted(rs.RAILING_STYLES))
+@pytest.mark.parametrize("style", rs.railings.templates())
 def test_the_3d_view_draws_the_railings(style):
     from acr_map_generator.builds.scene3d import ir_roadside
 
@@ -1788,3 +1800,107 @@ def test_the_3d_view_draws_the_railings(style):
     at = {"position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": None}
     ir = {"objects": {"render": {"file": "render/objects.glb"}, "instances": [{"template": name, "transform": at}]}}
     assert list(ir_roadside(ir)["pieces"]) == [name]
+
+
+def test_the_3d_views_railing_colours_are_the_pictures():
+    from pathlib import Path
+
+    web = Path(rs.__file__).parents[1] / "gui" / "web"
+    viewer, card = ((web / name).read_text(encoding="utf-8") for name in ("viewer3d.js", "terrain.js"))
+    for name, rgb in rs.railings.COLOURS.items():
+        css = bytes(rgb).hex()
+        assert f"railing_{name}: 0x{css}" in viewer
+        assert f'"#{css}"' in card
+
+
+@pytest.mark.parametrize("name", rs.game_assets.BRIDGE_GUARDS)
+def test_a_piece_of_the_games_fills_its_template(name):
+    """Turned, moved and stretched as the builder does it: from 0 to its length, 1 m high, across the middle."""
+    m = rs.game_assets.BRIDGE_GUARDS[name]
+    tf = rs.railings.game_piece(name)["transform"]
+    along, across = np.array([m.start, m.start + m.seg]), np.array(m.depth)
+    x, z = (across, along) if m.along_y else (along, across)
+    corners = np.array([[a, b, c] for a in x for b in (0.0, m.top) for c in z]) * tf["scale"]
+    q = np.array(tf["rotation"])
+    turned = corners + 2 * np.cross(q[:3], np.cross(q[:3], corners) + q[3] * corners) + tf["position"]
+    half = rs.railings.depth(name) / 2
+    assert turned.min(axis=0) == pytest.approx([0, 0, -half], abs=2e-3)
+    assert turned.max(axis=0) == pytest.approx([m.seg, 1, half], abs=2e-3)
+
+
+def test_the_games_nearest_piece_is_picked():
+    """Of the guard's style, the nearest in height; ours for a colour, or where the game has nothing near."""
+    pick, pieces = rs.railings.pick, rs.game_assets.BRIDGE_GUARDS
+    for style in ("bars", "wall_bars", "wall"):
+        assert style in pieces[pick(style, 1.0)].styles
+    assert pick("wall", 0.85) == "smallwall" and pick("wall", 1.15) == "concretewall"
+    assert pick("bars", 1.0, "green") is None and pick("bars", 0.5) is None and pick("rails", 1.0) is None
+
+
+def test_a_bridges_railing_is_the_games_piece():
+    cl, hw, cf = road()
+    at = {"side": "right", "from_m": 100.0, "to_m": 230.0, "height_m": 1.1}
+    for run in ({"kind": "railing"}, {"kind": "railing", "style": "wall_bars"}, {"kind": "parapet"}):
+        plan = rs.plan_roadside(Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), structures=BRIDGE, runs=[run | at])
+        obj, meshes, _ = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
+        name = rs.railings.pick("wall" if run["kind"] == "parapet" else run.get("style", "bars"), 1.1)
+        mine = [i for i in obj["instances"] if i["template"] == rs.RAILING_TEMPLATE + name]
+        assert mine and {round(i["transform"]["scale"][1], 2) for i in mine} == {1.1}
+        assert obj["templates"][rs.RAILING_TEMPLATE + name]["acr_render"]["mesh"].startswith("/Game/")
+        assert rs.RAILING_TEMPLATE + name in meshes
+
+
+@pytest.mark.parametrize("style", ["guarded", "wall_bars"])
+def test_a_railing_of_two_parts(style):
+    """Ours in a colour, behind the game's guardrail or on a low wall: as high in all as the run says."""
+    cl, hw, cf = road()
+    runs = [
+        {
+            "kind": "railing",
+            "side": "right",
+            "from_m": 100.0,
+            "to_m": 230.0,
+            "style": style,
+            "height_m": 1.1,
+            "color": "green",
+        }
+    ]
+    plan = rs.plan_roadside(
+        Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), structures=BRIDGE, runs=runs, pavements=_paved({"right"})
+    )
+    obj, _, _ = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
+    at = {
+        k: [i["transform"] for i in obj["instances"] if i["id"].startswith(k)] for k in ("railing", "guard", "parapet")
+    }
+    tall = {round(t["scale"][1], 2) for t in at["railing"]}
+    foot = np.median([t["position"][1] for t in at["railing"]]) - Z0 - 0.12
+    if style == "guarded":
+        assert at["guard"] and not at["parapet"] and tall == {1.1} and foot == pytest.approx(0, abs=0.05)
+        assert max(t["position"][2] for t in at["guard"]) < min(t["position"][2] for t in at["railing"])
+    else:
+        assert at["parapet"] and not at["guard"] and tall == {0.65} and foot == pytest.approx(0.45, abs=0.05)
+        wall = np.median([t["position"][2] for t in at["parapet"]]) + rs.PARAPET_THICK / 2
+        assert np.median([t["position"][2] for t in at["railing"]]) == pytest.approx(wall, abs=0.03)
+
+
+def test_what_is_measured_at_a_bridges_edge_is_what_it_gets():
+    """An open railing without a pavement, a wall, or a guardrail where what is there is low; as high as measured."""
+    from acr_map_generator.process.bridge_guards import Guard
+
+    cl, hw, cf = road()
+    cfg = RoadsideConfig(enabled=True)
+
+    def kinds(guard, **on):
+        plan = rs.plan_roadside(
+            Terrain(), cl, hw, cf, cfg.model_copy(update=on), structures=BRIDGE, guards={"right": [guard]}
+        )
+        return {
+            r["kind"]: r.get("height_m")
+            for r in plan.runs
+            if r["side"] == "right" and r["from_m"] < 225 and r["to_m"] > 105
+        }
+
+    assert kinds(Guard(100.0, 230.0, 1.07, False)) == {"railing": 1.07}
+    assert kinds(Guard(100.0, 230.0, 0.83, True)) == {"parapet": 0.83}
+    assert kinds(Guard(100.0, 230.0, 0.75, False)) == {"guardrail": None}
+    assert kinds(Guard(100.0, 230.0, 0.83, True), parapets=False) == {"guardrail": None}
