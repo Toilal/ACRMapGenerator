@@ -564,16 +564,28 @@ parked cars, is not found; tracks that are not in
 
 ### `[road_lines]` (optional, on by default)
 
-White lines painted on the road's `TarmacSmooth` stretches (not on gravel, snow, concrete or cobbles), plausible, not
-surveyed: a continuous line along each edge, broken where a side road leaves, and, where the road is 5 m wide or
-more (evened out over 20 m), a centre line, dashed, solid through bends tighter than `solid_radius_m` and 30 m
-either side of them. Only the stage IR uses it. The app's Terrain step (2) turns it on and off (Painted lines)
-and sets `centre`, `solid_radius_m`, `centre_min_width_m` and `edges` (Advanced settings; a table left with no key
-goes); the other keys are set in the file.
+The road's painted lines. Only the stage IR uses them. Two ways:
+
+- **Read in the aerial photos** (`from_photos`, on by default), where the stage's imagery source has 25 cm per pixel or
+  finer (France's IGN BD ORTHO: 20 cm): the centre line with its kind (dashed, solid, mixed) and its arrows, dashed edge
+  lines, pedestrian crossings band by band, stop and give-way lines, on the stage's road and its side roads, each as worn
+  as the photo shows it. Fetch downloads the photos (`build/road_photos/`), the build reads them (`process/road_paint.py`,
+  a few minutes for 20 km, once) into `build/road_marks/marks.json`. Where the photo hides a line (trees, cars, shadows)
+  it is carried on from where it is sure. Continuous edge lines, roundabout rings, islands, hatched areas and lettering
+  are not read. The search was set on one French stage and tried on a second: expect some lines missed, and a few that are not there.
+- **By the rules**, elsewhere or with `from_photos = false`: plausible, not surveyed, on the `TarmacSmooth` stretches. A
+  continuous line along each edge, broken where a side road leaves, and, where the road is 5 m wide or more (evened out
+  over 20 m), a centre line, dashed, solid through bends tighter than `solid_radius_m` and 30 m either side of them.
+
+`edges = false` and `centre = "none"` leave those lines out either way; `centre` as `dashed` or `solid` is the rules'
+line. The app's Terrain step (2) turns the lines on and off (Painted lines) and sets `from_photos`, `centre`,
+`solid_radius_m`, `centre_min_width_m` and `edges` (Advanced settings; a table left with no key goes); the other keys are
+set in the file.
 
 ```toml
 [road_lines]
 enabled = true
+# from_photos = true           # read in the aerial photos where they are sharp enough; else, by the rules:
 # edges = true                 # the edge lines
 # centre = "auto"              # auto (dashed, solid through tight bends), dashed, solid or none
 # centre_min_width_m = 5.0     # a centre line only on a road this wide or wider
@@ -584,10 +596,13 @@ enabled = true
 # gap_m = 9.0                  # then not this long
 ```
 
-The lines are part of the terrain mesh: its road ribbon gets rows along both sides of every line (the road
-triangles between them have the surface code `RoadLine`, physical material `PM_SurfaceTarmacSmooth`, as the
-road's), drawn by the builder in a paint texture (`[textured] ground_look_RoadLine`, or as the road without it).
-Where the road crosses one of the mesh's 1,024 m tiles' edges, a line can have a gap about a metre long.
+The lines are road paint laid on the asphalt (`render/road_marks.glb`, [stage-ir.md](stage-ir.md)): thin meshes 8 mm
+above it, partly worn, on asphalt, concrete and cobblestones only, drawn by the builder in the game's own decal
+material. The road's mesh and how it drives do not change with them.
+
+`marks.json`: `schema` (`road_marks/1`), `crs` (the stage's), `read` (whether there were photos), `lines` (`kind`,
+`points` [[E, N], ...], `width` in m, at most 0.95, `wear` from 1 clear to 5 nearly gone) and `shapes` (arrows: `kind`,
+`triangles` [[[E, N] x 3], ...], `along` [E, N], `wear`).
 
 ### `[scenery]` (optional, off unless enabled)
 

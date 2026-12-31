@@ -308,6 +308,7 @@ def _read_scene(st, ir_dir: Path, j: dict, dj: dict | None, by_hand: list[dict])
         "origin": {"crs": o["crs"], "easting": o["easting"], "northing": o["northing"]},
         "where": j["coordinates"].get("start_geo"),
         "vista": next((r["file"] for r in j.get("render", []) if r.get("kind") == "vista"), None),
+        "road_marks": {k: m[k] for k in ("file", "picture")} if (m := j.get("road_marks")) else None,
         "centreline": road["centreline"],
         "gates": [[g["left"], g["right"], g["distance"]] for g in road["gates"]],
         "timing": [

@@ -2,7 +2,7 @@
 Stage IR that matters to the builder (builder/). Build writes it into stage.json, and a stage pack carries it, so that an
 app knows whether its builder can build a stage made with another version."""
 
-LEVEL = 1  # what this app writes, and the highest its builder knows
+LEVEL = 2  # what this app writes, and the highest its builder knows
 NEEDS = 1  # the lowest level whose builder still builds properly what this app writes
 OLDEST = 1  # the oldest Stage IR this builder still reads
 

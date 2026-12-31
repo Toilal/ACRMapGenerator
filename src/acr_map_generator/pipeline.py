@@ -418,6 +418,44 @@ def _stage_ir(st: Stage):
     return export_all(st)
 
 
+def _reads_lines(st: Stage) -> bool:
+    from .process.road_photos import wanted
+
+    return wanted(st)
+
+
+def _road_photos(st: Stage):
+    from .process.road_photos import fetch
+
+    return fetch(st)
+
+
+def _road_photos_out(st: Stage) -> list[Path | None]:
+    from .process.road_photos import complete
+
+    return [complete(st)]
+
+
+def _road_marks(st: Stage):
+    from .process.road_paint import read_paint
+
+    return read_paint(st)
+
+
+def _road_marks_params(st: Stage) -> dict:
+    """The road the lines are read on, and which photos of it are there (some may have failed)."""
+    from .core.road_edges import read_edges
+
+    photos = manifest.layer_path(st.area, "road_photos")
+    there = hashlib.sha256(photos.read_bytes()).hexdigest() if photos and photos.exists() else None
+    return {
+        "edges": read_edges(st.path),
+        "surface": st.config.route.surface,
+        "surfaces": [x.model_dump() for x in st.config.route.surfaces],
+        "photos": there,
+    }
+
+
 def _stage_ir_outputs(st: Stage) -> list[Path | None]:
     irc = st.config.export.stage_ir
     return [ir_dir(st, irc.variant_id(v)) / "stage.json" for v in irc.variants] if irc else []
@@ -659,6 +697,37 @@ STEPS: list[Step] = [
         optional=lambda st: _provider(st, "pointcloud") is not None,  # Terrain places them whatever is on
     ),
     Step(
+        "road_photos",
+        ("reach", "junctions"),
+        lambda st: {"provider": _provider(st, "imagery")},
+        _road_photos,
+        _road_photos_out,
+        source=("road_photos", "imagery"),
+        doc="aerial photos of the road at 20 cm, where the painted lines are read ([road_lines] from_photos)",
+        optional=_reads_lines,
+    ),
+    Step(
+        "road_marks",
+        ("roads", "junctions", "surface", "centreline", "road_photos"),
+        _road_marks_params,
+        _road_marks,
+        lambda st: [st.area.data_dir / "road_marks" / "marks.json"],
+        code=_code(
+            (
+                "process/road_paint.py",
+                "process/paint_road.py",
+                "process/paint_lines.py",
+                "process/paint_crossings.py",
+                "process/paint_junctions.py",
+                "process/road_photos.py",
+                "process/surface.py",
+            ),
+            CENTRELINE_CODE,
+        ),
+        doc="the painted lines read in the aerial photos: centre and edge lines, crossings, stop and give-way lines",
+        optional=_reads_lines,
+    ),
+    Step(
         "scenery",
         ("centreline", "junctions"),  # reads the point cloud itself ({pointcloud}), not the pointcloud step's output
         _scenery_params,
@@ -708,6 +777,7 @@ STEPS: list[Step] = [
             "surface",
             "junctions",
             "pavements",
+            "road_marks",
             "scenery",
         ),
         lambda st: {
@@ -749,6 +819,8 @@ STEPS: list[Step] = [
                 "export/pebbles.py",
                 "export/ir_objects.py",
                 "export/road_lines.py",
+                "export/road_marks.py",
+                "process/road_photos.py",
                 "export/scenery.py",
                 "export/facades.py",
                 "process/scenery.py",
@@ -805,6 +877,7 @@ FETCH_STEPS = (
     "ground_classes",
     "centreline",
     "pavements",
+    "road_photos",
     "scenery",
 )
 

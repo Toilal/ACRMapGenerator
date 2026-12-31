@@ -238,6 +238,9 @@
           </div>
           <div class="adv-group" data-part="terrain">
             <div class="adv-head" data-i18n="terrain.paint.lines">Painted lines</div>
+            <div class="row tight" data-i18n-title="terrain.adv.fromPhotos.title" title="The real lines, crossings, stop and give-way lines, read in the aerial photos where they are sharp enough (20 cm: France, for one). Off, or elsewhere: lines placed by the rules below">
+              <label><input type="checkbox" data-table="road_lines" data-key="from_photos"> <span data-i18n="terrain.adv.fromPhotos">Read in the aerial photos</span></label>
+            </div>
             <div class="row tight" data-i18n-title="terrain.adv.centre.title" title="The centre line where the road is wide enough: Auto is dashed, solid through tight bends">
               <span class="adv-label" data-i18n="terrain.adv.centre">Centre line</span><select data-table="road_lines" data-key="centre">
                 <option value="auto" data-i18n="terrain.adv.centre.auto">Auto (solid in bends)</option><option value="dashed" data-i18n="terrain.adv.centre.dashed">Dashed</option><option value="solid" data-i18n="terrain.adv.centre.solid">Solid</option><option value="none" data-i18n="terrain.adv.centre.none">None</option>
