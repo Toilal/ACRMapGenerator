@@ -1117,7 +1117,7 @@ def test_a_runs_own_values_stay_when_the_runs_are_edited(tmp_path, monkeypatch):
     runs = [
         {"kind": "pavement", **ends, "height_m": 0.12, "width_m": 2.0, "surface": "cobbles"},
         {"kind": "dropped_kerb", **ends, "height_m": 0.0},
-        {"kind": "railing", **ends, "height_m": 1.1, "style": "rails"},
+        {"kind": "railing", **ends, "height_m": 1.1, "style": "rails", "color": "green"},
     ]
     s.set_roadside_runs("SS1 Test", runs)
     s.set_look("SS1 Test", {"walls": True})  # writes the table again

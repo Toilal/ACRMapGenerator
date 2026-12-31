@@ -935,7 +935,14 @@ const ROADSIDE_COLOURS = {
   guardrail_metal: 0xb4b9be,
   retaining_wall_stone: 0x9e9384,
   parapet_stone: 0xcbb68f,
-  railing_metal: 0x8b9298,
+  railing_grey: 0x8b9298, // export/railings.py COLOURS
+  railing_white: 0xe2e2dc,
+  railing_green: 0x3e624e,
+  railing_blue: 0x2c5ca0,
+  railing_turquoise: 0x3496a0,
+  railing_red: 0x9e342e,
+  railing_yellow: 0xceb04e,
+  railing_dark: 0x3c3b3c, // the game's panel (export/railings.py stand_in)
   concrete_block: 0xdad8d0, // white paint, worn
   concrete_block_bare: 0x98948b,
   rockface_rock: 0x6f6658,

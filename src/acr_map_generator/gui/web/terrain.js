@@ -1553,7 +1553,8 @@ $("terrain-pavement-surface").onchange = (e) =>
 // them is being added the card is the tool's: how far the next one drawn stands (openTool) ---
 // what a bridge's side can have: a click on one of them changes it for another
 const BARRIERS = ["guardrail", "railing", "parapet"];
-const BARRIER_STYLES = [["guardrail"], ["railing", "bars"], ["railing", "rails"], ["parapet"]];
+const BARRIER_STYLES = [["guardrail"], ["railing", "bars"], ["railing", "guarded"], ["railing", "rails"], ["railing", "wall_bars"], ["parapet"]];
+const RAILING_COLOURS = { "": "#8b9298", white: "#e2e2dc", green: "#3e624e", blue: "#2c5ca0", turquoise: "#3496a0", red: "#9e342e", yellow: "#ceb04e" }; // export/railings.py COLOURS; none: the game's piece
 terrain.gap = {
   last: {}, // kind -> m, as last set: the next one put on the map has it too
   color: "", // a tape's, as last chosen ("": red and white)
@@ -1673,7 +1674,8 @@ terrain.gap = {
       b.onclick = () =>
         change((x) => {
           x.kind = kind;
-          x.style = style === "rails" ? style : undefined;
+          x.style = style === "bars" ? undefined : style;
+          if (kind !== "railing") x.color = undefined;
           if (kind === "guardrail") x.height_m = undefined;
         }, t("terrain.barrier.did", { name: b.textContent }));
       return b;
@@ -1682,13 +1684,20 @@ terrain.gap = {
     const value = el("span", { textContent: `${(+range.value).toFixed(2)} m` });
     range.oninput = () => (value.textContent = `${(+range.value).toFixed(2)} m`);
     range.onchange = () => change((x) => x.kind !== "guardrail" && (x.height_m = +range.value), t("terrain.barrier.high", { m: value.textContent }));
+    const colours = Object.entries(RAILING_COLOURS).map(([color, css]) => {
+      const name = t(`terrain.barrier.color.${color || "game"}`);
+      const b = el("button", { title: name, ariaLabel: name, disabled: color === (r.color || ""), style: `background:${css};width:24px;height:24px;padding:0;opacity:1;outline:${color === (r.color || "") ? "2px solid currentColor" : "none"};outline-offset:2px` });
+      b.onclick = () => change((x) => x.kind === "railing" && (x.color = color || undefined), t("terrain.barrier.coloured", { name }));
+      return b;
+    });
     const close = el("button", { className: "close", textContent: "×", title: t("props.card.close") });
     close.onclick = () => this.close();
     this.box.replaceChildren(
       el("div", { className: "rally-card-head" }, el("i", { style: `background:${terrain.colour(r)}` }), el("b", { textContent: ROADSIDE[r.kind].name }), close),
       el("div", { className: "muted", textContent: `${terrain.sideName(r.side)} · ${along.text(terrain.view.line, r.from_m)} · ${Math.round(r.to_m - r.from_m)} m` }),
-      el("div", { className: "row tight" }, ...styles.flatMap((b) => [b, " "])),
+      el("div", { className: "row tight", style: "flex-wrap:wrap;max-width:380px" }, ...styles.flatMap((b) => [b, " "])),
       el("div", { className: "row tight gap-row", hidden: r.kind === "guardrail" }, el("span", { textContent: t("terrain.barrier.height") }), " ", range, " ", value),
+      el("div", { className: "row tight gap-row", hidden: r.kind !== "railing" }, el("span", { textContent: t("terrain.barrier.color") }), " ", ...colours.flatMap((b) => [b, " "])),
       el("label", { hidden: other < 0 }, both, " ", t("terrain.barrier.both"))
     );
     this.box.hidden = false;

@@ -465,16 +465,18 @@ class RoadsideRun(_Strict):
     width_m: float | None = Field(default=None, ge=0.8, le=4.3)
     # what a pavement is made of (None: as told from the aerial photo there, else asphalt)
     surface: Literal["slabs", "asphalt", "beige", "cobbles", "gravel", "grass"] | None = None
-    color: Literal["red", "green"] | None = None  # the tape only: all of it this (None: red and white)
-    style: Literal["bars", "rails"] | None = (
-        None  # a railing only: upright bars (None), or a heavy barrier of three rails
-    )
+    # the tape: all of it red or green (None: red and white); a railing: any of these (None: the game's piece's own)
+    color: Literal["red", "green", "white", "blue", "turquoise", "yellow"] | None = None
+    # a railing only: upright bars (None), a heavy barrier of three rails, bars behind a guardrail or on a low wall
+    style: Literal["bars", "rails", "guarded", "wall_bars"] | None = None
     poles: Literal["branch", "post"] | None = None  # the barbed wire only: what it is strung on (None: branches)
 
     @model_validator(mode="after")
     def _how_far(self):
-        if self.color is not None and self.kind != "tape_line":
-            raise ValueError(f"{self.kind} has no color: only tape_line")
+        if self.color is not None and self.kind not in ("tape_line", "railing"):
+            raise ValueError(f"{self.kind} has no color: only tape_line and railing")
+        if self.kind == "tape_line" and self.color not in (None, "red", "green"):
+            raise ValueError("tape_line: color is red or green")
         if self.poles is not None and self.kind != "barbed_wire":
             raise ValueError(f"{self.kind} has no poles: only barbed_wire")
         if self.height_m is not None:
