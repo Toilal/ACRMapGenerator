@@ -61,7 +61,7 @@ internal static class RaceSectors
             made.Add(copy - 1);
         }
         cell.AddExportDeps(level, "CBS", made.Select(e => e + 1));
-        cell.SetExportData(level, WithActors(cell, level, [actor, .. beside], made));
+        cell.SetExportData(level, WithActors(cell, mappings, level, [actor, .. beside], made));
         return made;
     }
 
@@ -101,7 +101,7 @@ internal static class RaceSectors
         var got = Sectors();
         var indices = got.Select(e => ReadIndex(cell.GetExportData(e), mappings)).ToList();
         if (!indices.SequenceEqual(Enumerable.Range(0, Want))) return $"indices {string.Join(", ", indices)}";
-        var listed = Actors(cell, cell.ExportOuter(got[0]) - 1, [.. got]);
+        var listed = Actors(cell, mappings, cell.ExportOuter(got[0]) - 1, [.. got]);
         if (got.FirstOrDefault(e => listed.Count(a => a == e) != 1, -1) is >= 0 and var lost) return $"{cell.ExportName(lost)} is not once in the level's actors";
         foreach (int e in got)
         {
@@ -135,12 +135,13 @@ internal static class RaceSectors
     }
 
     /// The level's actor list in its data (offset of its count, count): the one array of package indices, all of them
-    /// the level's exports (a null entry allowed), that lists the given actors. original: the exports of the package as read.
-    internal static (int at, int n) ActorList(LegacyPackage cell, int level, int[] must, int original)
+    /// the level's exports (a null entry allowed), that lists the given actors. original: the exports of the package as read. Looked for behind the level's properties:
+    /// WorldSettings' index, the last of them, can read as the count of an array that runs into the list (a crowd of 40, 45, 50 ... groups).
+    internal static (int at, int n) ActorList(LegacyPackage cell, TypeMappings mappings, int level, int[] must, int original)
     {
         var d = cell.GetExportData(level);
         var found = new List<(int at, int n)>();
-        for (int p = 0; p + 4 <= d.Length; p++)
+        for (int p = UnvEdit.End(d, mappings, "Level"); p + 4 <= d.Length; p++)
         {
             int n = BinaryPrimitives.ReadInt32LittleEndian(d.AsSpan(p));
             if (n < must.Length || n > original || p + 4 + 4 * n > d.Length) continue;
@@ -161,18 +162,18 @@ internal static class RaceSectors
     }
 
     /// fork extension: the actors of the level's list that holds the given ones (export indices; no null entries).
-    internal static List<int> Actors(LegacyPackage cell, int level, int[] must)
+    internal static List<int> Actors(LegacyPackage cell, TypeMappings mappings, int level, int[] must)
     {
-        var (at, n) = ActorList(cell, level, must, cell.ExportCount);
+        var (at, n) = ActorList(cell, mappings, level, must, cell.ExportCount);
         var d = cell.GetExportData(level);
         return [.. Enumerable.Range(0, n).Select(k => BitConverter.ToInt32(d, at + 4 + 4 * k)).Where(v => v > 0).Select(v => v - 1)];
     }
 
     /// The level's data with the new actors added to its actor list.
-    internal static byte[] WithActors(LegacyPackage cell, int level, int[] must, List<int> add)
+    internal static byte[] WithActors(LegacyPackage cell, TypeMappings mappings, int level, int[] must, List<int> add)
     {
         var d = cell.GetExportData(level);
-        var (at, count) = ActorList(cell, level, must, original: add.Min());
+        var (at, count) = ActorList(cell, mappings, level, must, original: add.Min());
         int end = at + 4 + 4 * count;
         var r = new byte[d.Length + 4 * add.Count];
         d.AsSpan(0, end).CopyTo(r);
