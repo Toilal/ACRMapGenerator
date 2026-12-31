@@ -110,18 +110,56 @@ def road_files(path: Path | None = None) -> tuple[set[str], set[str]]:
     return materials, textures
 
 
+def _segment_style(ir: dict, seg: dict, main_style: str | None) -> tuple[str | None, str | None]:
+    """A surface stretch's kind and the road style it is drawn in (worn_edges' main_style)."""
+    info = SURFACES.get(seg.get("surface"))
+    kind = info.category if info else None
+    return kind, seg.get("style") or _kind_style(ir, kind, main_style)
+
+
+def _kind_style(ir: dict, kind: str | None, main_style: str | None) -> str | None:
+    surface = (ir.get("location") or {}).get("surface")
+    return (main_style if kind == surface else None) or AUTO_STYLE.get(kind)
+
+
+def roads(ir: dict, main_style: str | None, visuals: Path | None = None) -> dict | None:
+    """What the view draws the roads in the game's textures with: `codes` {surface code: kind}, `spans` [[from, to, kind,
+    style], ...] along `line` ([[x, z, width, metres along], ...]), `kinds` {kind: the style of a road beside it} and `styles`
+    {style: its material, the texture its worn edge ends in, and the soils a dirt road has in place of the material's}. None
+    without the line or the builder's styles."""
+    by_style = road_styles(visuals or _builder_config("visuals.toml"))
+    if not ir.get("road_line") or "road" not in by_style.get("", {}):
+        return None
+    codes = {s.code: s.category for s in SURFACES.values() if not s.name.startswith("Grass")}
+    spans = [[seg["from"], seg["to"], *_segment_style(ir, seg, main_style)] for seg in ir.get("surface_segments", [])]
+    kinds = {k: _kind_style(ir, k, main_style) for k in AUTO_STYLE}
+    styles = {}
+    for name in sorted({s[3] for s in spans if s[3]} | set(kinds.values())):
+        own = by_style.get(name, {})
+        look = by_style[""] | own
+        styles[name] = {
+            "material": look["road"],
+            "across_m": look["road_uv0_across_m"],
+            "edge": {
+                "texture": own["road_edge_ground"],
+                "tile_m": own["road_edge_ground_tile_m"],
+                "tint": [2 * v for v in own["road_edge_ground_tint"]],  # the builder's material draws twice as bright
+            }
+            if "road_edge_ground" in own
+            else None,
+            "soils": {k.removeprefix("soil_"): v for k, v in own.items() if k.startswith("soil_")},
+        }
+    return {"codes": codes, "spans": spans, "kinds": kinds, "styles": styles, "line": ir["road_line"]}
+
+
 def worn_edges(ir: dict, main_style: str | None, visuals: Path | None = None) -> dict:
     """Where the road's edge is worn into the ground (a Stage IR's surface_segments, each with its look's style): `worn`
     [[from, to], ...] on the line's distances (the gates' scale), and `open`, the codes drawn as the ground there.
     main_style: the stage's main look (stage_spec.road_style), for the stretches of the menu surface without one."""
     styles, codes = _edge_styles(visuals or _builder_config("visuals.toml"))
-    surface = (ir.get("location") or {}).get("surface")
     worn = []
     for seg in ir.get("surface_segments", []):
-        info = SURFACES.get(seg.get("surface"))
-        kind = info.category if info else None
-        style = seg.get("style") or (main_style if kind == surface else None) or AUTO_STYLE.get(kind)
-        if style in styles:
+        if _segment_style(ir, seg, main_style)[1] in styles:
             if worn and abs(worn[-1][1] - seg["from"]) < 1e-6:
                 worn[-1][1] = seg["to"]
             else:

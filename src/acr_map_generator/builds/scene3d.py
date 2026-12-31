@@ -230,6 +230,18 @@ def _from(folder: Path, file: Path) -> str:
         return str(file)
 
 
+def _road_line(points: list[list[float]], every_m: float = 2.0) -> list[list[float]]:
+    """The Stage IR's road_line ([x, y, z, width] every metre or so) as [x, z, width, metres along], a point every every_m."""
+    out, along, last = [], 0.0, None
+    for n, (x, _y, z, width) in enumerate(points):
+        if last:
+            along += float(np.hypot(x - last[0], z - last[1]))
+        last = x, z
+        if not out or along - out[-1][3] >= every_m or n == len(points) - 1:
+            out.append([round(x, 2), round(z, 2), round(width, 2), round(along, 2)])
+    return out
+
+
 def _read_scene(st, ir_dir: Path, j: dict, dj: dict | None, by_hand: list[dict]) -> dict:
     """The part of ir_scene that comes from the Stage IR's stage.json (j) and the variant's (dj), with `bounds` of the
     collision mesh and `head`, what _native_ground needs of it."""
@@ -240,7 +252,8 @@ def _read_scene(st, ir_dir: Path, j: dict, dj: dict | None, by_hand: list[dict])
     o = j["coordinates"]["origin"]
     return {
         "bounds": j["collision"]["bounds"],
-        "head": {k: j[k] for k in ("location", "surface_segments") if k in j} | {"style": road_style(ir_dir)},
+        "head": {k: j[k] for k in ("location", "surface_segments") if k in j}
+        | {"style": road_style(ir_dir), "road_line": _road_line(j.get("road_line") or [])},
         "origin": {"crs": o["crs"], "easting": o["easting"], "northing": o["northing"]},
         "vista": next((r["file"] for r in j.get("render", []) if r.get("kind") == "vista"), None),
         "centreline": road["centreline"],
@@ -273,6 +286,7 @@ def _native_ground(stage_id: str, st, ir: dict, ir_dir: Path) -> dict | None:
 
     cfg = read(terrain_text(stage_id))
     out = {"enabled": cfg["enabled"]} | ground_look.look(cfg) | ground_look.worn_edges(ir, ir.get("style"))
+    out["roads"] = ground_look.roads(ir, ir.get("style"))
     colours = out.pop("cover")
     out["cover"] = ground_look.cover_image(ir_dir, colours, st.area.data_dir / "viewer") if cfg["land_cover"] else None
     return out

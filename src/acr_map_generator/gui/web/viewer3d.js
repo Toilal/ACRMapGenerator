@@ -7,7 +7,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { rallyShape } from "./rally_shapes3d.js";
-import { FLAT, SORTED, classNumber, groundFar, groundMaterial, loadGroundTextures, wantedTextures } from "./ground_textures3d.js";
+import { FLAT, ROAD, SORTED, classNumber, groundFar, groundMaterial, loadGroundTextures, wantedTextures } from "./ground_textures3d.js";
+import { loadMaterials, roadLayers, roadMaterials, roadPlaces } from "./road_textures3d.js";
 import { gameModels, loadModels, loadPictures, texturesOf } from "./game_models3d.js";
 
 const SKY = 0xbfd4e6;
@@ -215,6 +216,7 @@ async function show(keys, drive = null, now = false) {
     const ng = sc.native_ground;
     const cover = ng && ng.cover ? await loadCover(ng.cover) : null;
     if (run !== v3.loading) return;
+    const roadAt = ng?.roads ? roadPlaces(ng.roads) : null;
     const ground = { ng, cover, looks: [], codes: new Set() };
     if (ng) v3.grounds.push(ground);
     status("map.v3.loadingTerrain", what);
@@ -231,7 +233,7 @@ async function show(keys, drive = null, now = false) {
         const aerial = new THREE.MeshLambertMaterial({ map: tex, color: tex ? 0xffffff : 0x8a9a70, ...STENCIL });
         o.material = aerial;
         if (ng) {
-          groundColours(g, code, ng, cover, sc.level_gates || sc.gates); // a variant's: on the level's gates (#530)
+          groundColours(g, code, ng, cover, sc.level_gates || sc.gates, roadAt); // a variant's: on the level's gates (#530)
           o.userData.looks = { aerial, native: new THREE.MeshLambertMaterial({ vertexColors: true, ...STENCIL }), own: ng.enabled };
           ground.looks.push(o.userData.looks);
           ground.codes.add(code);
@@ -520,7 +522,7 @@ function nearestGate(gates) {
 // verge, the edge strip and the unlined ditches (ng.open) are the terrain there too, as the builder draws them. The
 // builder sorts whole triangles; the colours here run between the vertices. groundClass is the same for the material with
 // the game's textures (ground_textures3d.js), which sorts each point.
-function groundColours(g, code, ng, cover, gates) {
+function groundColours(g, code, ng, cover, gates, roadAt) {
   const c = (hex) => new THREE.Color(hex);
   const cls = { grass: c(ng.classes.grass), dirt: c(ng.classes.dirt), rock: c(ng.classes.rock) };
   const p = g.attributes.position,
@@ -556,6 +558,16 @@ function groundColours(g, code, ng, cover, gates) {
     out[3 * i + 2] = col.b;
   }
   g.setAttribute("color", new THREE.BufferAttribute(out, 3));
+  const road = roadAt && ng.roads.codes[code];
+  if (road) {
+    const places = new Float32Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) {
+      const at = roadAt(p.getX(i), p.getZ(i), road);
+      places.set(at.slice(0, 4), 4 * i);
+      kinds[i] = ROAD - at[4];
+    }
+    g.setAttribute("groundRoad", new THREE.BufferAttribute(places, 4));
+  }
   g.setAttribute("groundClass", new THREE.BufferAttribute(kinds, 1));
 }
 
@@ -643,24 +655,34 @@ async function gameTextures() {
     api = window.pywebview.api;
   if (v3.mapsFor === run || !api.ground_textures) return;
   v3.mapsFor = run;
-  const wanted = [...new Set(v3.grounds.flatMap((g) => wantedTextures(g.ng, g.codes)))];
-  if (!wanted.length) return;
-  const get = (read) => gameFiles(wanted, read);
-  const lacking = () => wanted.filter((p) => !v3.maps?.layers.has(p));
+  const own = [...new Set(v3.grounds.flatMap((g) => wantedTextures(g.ng, g.codes)))],
+    roads = [...new Set(v3.grounds.flatMap((g) => roadMaterials(g.ng.roads)))];
+  if (!own.length) return;
+  let wanted = [...own, ...roads];
+  const get = async (read) => {
+    const files = roads.length ? await gameFiles(roads, read) : { urls: {} };
+    const materials = await loadMaterials(files.urls);
+    const layers = v3.grounds.map((g) => Object.values(g.ng.roads?.styles || {}).map((s) => roadLayers(s, materials.get(s.material))));
+    const paved = [...new Set(layers.flat(2).flatMap((l) => (l ? [l.texture] : [])))];
+    wanted = [...own, ...paved, ...roads.filter((p) => !materials.has(p))];
+    const r = await gameFiles([...new Set([...own, ...paved])], read);
+    return { ...r, why: r.why || files.why, detail: r.detail || files.detail, own, paved, layers };
+  };
+  const lacking = () => wanted.filter((p) => !v3.maps?.layers.has(p) && !v3.maps?.roads?.layers.has(p));
   const stopped = () => {
     if (run !== v3.loading) return true;
     if (options().ground_m) return false;
     v3.mapsFor = 0; // asked for again once the settings want them
     return true;
   };
-  const { urls } = await get(false);
+  const kept = await get(false);
   if (stopped()) return;
-  await drawTextures(urls, run);
+  await drawTextures(kept, run);
   if (stopped()) return;
   if (lacking().length) groundNote("map.v3.ground.reading");
   const r = await get(true);
   if (stopped()) return;
-  await drawTextures(r.urls, run);
+  await drawTextures(r, run);
   if (stopped()) return;
   const left = lacking();
   if (!left.length) return groundNote(null);
@@ -669,20 +691,27 @@ async function gameTextures() {
   v3.mapsFor = 0;
 }
 
-async function drawTextures(urls, run) {
-  if (run !== v3.loading || !Object.keys(urls).length || Object.keys(urls).every((p) => v3.maps?.urls[p] === urls[p] && v3.maps.layers.has(p))) return;
-  let maps = null;
+async function drawTextures({ urls, own, paved, layers }, run) {
+  const drawn = (p) => v3.maps?.urls[p] === urls[p] && (v3.maps.layers.has(p) || v3.maps.roads?.layers.has(p));
+  if (run !== v3.loading || !Object.keys(urls).length || Object.keys(urls).every(drawn)) return;
+  const of = (paths) => Object.fromEntries(paths.flatMap((p) => (urls[p] ? [[p, urls[p]]] : [])));
+  let maps = null,
+    roads = null;
   try {
-    maps = await loadGroundTextures(urls, v3.renderer);
+    maps = await loadGroundTextures(of(own), v3.renderer);
+    roads = await loadGroundTextures(of(paved), v3.renderer);
   } catch (e) {
     console.warn(e);
   }
-  if (!maps) return;
-  if (run !== v3.loading) return maps.texture.dispose();
+  if (!maps || run !== v3.loading) {
+    maps?.texture.dispose();
+    roads?.texture.dispose();
+    return;
+  }
   dropMaps();
-  v3.maps = { ...maps, urls };
-  for (const g of v3.grounds) {
-    const material = groundMaterial(g.ng, maps, g.cover, STENCIL);
+  v3.maps = { ...maps, roads, urls };
+  for (const [i, g] of v3.grounds.entries()) {
+    const material = groundMaterial(g.ng, maps, roads && { maps: roads, layers: layers[i] }, g.cover, STENCIL);
     for (const l of g.looks) {
       l.native.dispose();
       l.native = material;
@@ -693,6 +722,7 @@ async function drawTextures(urls, run) {
 }
 function dropMaps() {
   v3.maps?.texture.dispose();
+  v3.maps?.roads?.texture.dispose();
   v3.maps = null;
 }
 

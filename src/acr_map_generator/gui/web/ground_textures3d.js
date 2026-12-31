@@ -179,7 +179,8 @@ function classList(ng) {
 // for a mesh's vertices (groundColours): its surface code's class number, FLAT for one drawn in its colour, SORTED on the
 // terrain, where the material tells by the slope and the map
 export const SORTED = -1,
-  FLAT = -2;
+  FLAT = -2,
+  ROAD = -3; // and below: a road, in its style's number under it, or in its colour until the textures are there
 export function classNumber(ng, code) {
   const { classes, linings } = ng.textures;
   if (code in linings) return Object.keys(classes).length + Object.keys(linings).indexOf(code);
@@ -206,6 +207,10 @@ flat varying float vGroundClass;
 varying highp vec3 vGroundAt;
 varying vec3 vGroundUp;
 varying highp vec3 vGroundSeen;
+#ifdef ROADS
+attribute vec4 groundRoad;
+varying highp vec4 vGroundRoad;
+#endif
 `;
 
 const FRAGMENT = `
@@ -291,16 +296,45 @@ vec3 groundColour() {
   vec3 c = groundOf(cls);
   return bank > 0.0 ? mix(c, groundOf(DIRT), bank) : c;
 }
+#ifdef ROADS
+varying highp vec4 vGroundRoad;  // metres from its middle, along it, half its width; 1: another road
+uniform sampler2DArray roadMaps;
+uniform vec4 roadLook[3 * ROADS];  // the layer (-1: none), metres per repeat, saturation, power
+uniform vec3 roadTint[3 * ROADS];
+
+vec3 roadLayer(int look) {
+  vec4 l = roadLook[look];
+  vec3 c = textureGrad(roadMaps, vec3(groundUv / l.y, l.x), groundDx / l.y, groundDy / l.y).rgb;
+  c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, l.z), 0.0);
+  return pow(c, vec3(l.w)) * roadTint[look];
+}
+vec3 roadColour(vec3 plain) {
+  int look = 3 * int(-2.5 - vGroundClass);
+  if (groundFar <= 0.0 || roadLook[look].x < 0.0) return plain;
+  groundPlace(normalize(vGroundUp));
+  float own = 1.0 - clamp(vGroundRoad.w, 0.0, 1.0), off = abs(vGroundRoad.x);
+  float streaks = groundNoise(vec2(2.5 * vGroundRoad.x, 0.12 * vGroundRoad.y)), spots = groundNoise(1.7 * vGroundAt.xz);
+  float track = own * exp(-pow((off - 0.75) / 0.32, 2.0));  // where the wheels run
+  vec3 c = roadLayer(look);
+  if (roadLook[look + 1].x >= 0.0) c = mix(roadLayer(look + 1), c, clamp(track * (0.6 + 0.6 * streaks) + 0.25 * (1.0 - own) * spots, 0.0, 1.0));
+  else c *= (0.9 + 0.2 * mix(spots, streaks, own)) * (1.0 - 0.12 * track);
+  if (roadLook[look + 2].x >= 0.0) {
+    float edge = own * smoothstep(-0.4, 0.0, off - vGroundRoad.z + 0.35 * (spots - 0.5));
+    if (edge > 0.0) c = mix(c, roadLayer(look + 2), edge);
+  }
+  return c;
+}
+#endif
 `;
 
 const SOFT_DEG = 8; // the builder's blend_slope_deg
 
 // The ground's material for a stage (ng), its meshes having the vertex colours and the groundClass groundColours gives them.
-// maps: loadGroundTextures'; cover: the land cover map's pixels, or null; props: the material's own (the stencil)
+// maps: loadGroundTextures'; roads: {maps, layers: roadLayers' for each style} or null; cover: the land cover map's pixels, or null; props: the material's own (the stencil)
 // m from the camera: how far the textures go, for every stage shown (gui/view3d.py)
 export const groundFar = { value: 0 };
 
-export function groundMaterial(ng, maps, cover, props) {
+export function groundMaterial(ng, maps, roads, cover, props) {
   const list = classList(ng),
     looks = [],
     first = [];
@@ -327,12 +361,24 @@ export function groundMaterial(ng, maps, cover, props) {
     uniforms.groundCoverAt = { value: new THREE.Vector4(...cover.b) };
     defines.GROUND_COVER = "";
   }
+  if (roads?.layers.length) {
+    const all = roads.layers.flatMap((l) => [0, 1, 2].map((i) => l[i]));
+    uniforms.roadMaps = { value: roads.maps.texture };
+    uniforms.roadLook = { value: all.map((l) => new THREE.Vector4((l && roads.maps.layers.get(l.texture)) ?? -1, l?.tile_m ?? 1, l?.saturation ?? 1, l?.power ?? 1)) };
+    uniforms.roadTint = { value: all.map((l) => new THREE.Vector3(...(l?.tint ?? [1, 1, 1]))) };
+    defines.ROADS = roads.layers.length;
+  }
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...props });
   material.defines = defines;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = VERTEX + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvGroundClass = groundClass; vGroundAt = position; vGroundUp = normal; vGroundSeen = (modelViewMatrix * vec4(position, 1.0)).xyz;");
-    shader.fragmentShader = FRAGMENT + shader.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb *= vGroundClass < -1.5 ? vColor : groundColour();");
+    shader.vertexShader = VERTEX + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvGroundClass = groundClass; vGroundAt = position; vGroundUp = normal; vGroundSeen = (modelViewMatrix * vec4(position, 1.0)).xyz;\n#ifdef ROADS\nvGroundRoad = groundRoad;\n#endif");
+    shader.fragmentShader = FRAGMENT + shader.fragmentShader.replace("#include <color_fragment>", `
+#ifdef ROADS
+diffuseColor.rgb *= vGroundClass < -2.5 ? roadColour(vColor) : vGroundClass < -1.5 ? vColor : groundColour();
+#else
+diffuseColor.rgb *= vGroundClass < -1.5 ? vColor : groundColour();
+#endif`);
   };
   material.customProgramCacheKey = () => "ground";
   material.addEventListener("dispose", () => uniforms.groundCover?.value.dispose());
