@@ -23,12 +23,17 @@ RUN = """
 import fs from "node:fs";
 import * as r from "./road_textures3d.mjs";
 const roads = JSON.parse(fs.readFileSync("roads.json"));
-const at = r.roadPlaces(roads), names = Object.keys(roads.styles);
+const quad = (x0, z0, x1, z1) => [x0, 0, z0, x0, 0, z1, x1, 0, z0, x1, 0, z1];
+const part = (code, ...q) => ({ code, position: quad(...q), index: [0, 1, 2, 2, 1, 3] });
+const border = r.roadBorder([part("TSD+", 0, -3, 200, 3), part("GD0+", 40, 3, 60, 9), part("RoadLine", 80, 3, 100, 9), part("GRS+", 0, -9, 200, -3)], roads.codes);
+const at = r.roadPlaces(roads, border), names = Object.keys(roads.styles);
 const place = (x, z, kind) => { const p = at(x, z, kind); return [...p.slice(0, 4), names[p[4]]]; };
 const asphalt = { textures: { Base_TexColor: "A" }, scalars: { BaseTiling: 2 }, colours: { Base_Tint: [2, 2, 2, 1] } };
 const gravel = { textures: { Layer1_BaseColor: "1", Layer2_BaseColor: "2" }, scalars: {}, colours: { Layer1AlbedoControls: [0.5, 0.8, 2, 0], Layer1Tile: [4, 4, 0, 0], Layer1Color: [1, 0.5, 1, 1] } };
 console.log(JSON.stringify({
   places: [place(50, 2, "Tarmac"), place(150, -2, "Gravel"), place(150, 20, "Tarmac"), place(5000, 0, "Gravel")],
+  border: [[20, 2], [20, -2.5], [50, 0], [500, 0]].map(([x, z]) => border(x, z)),
+  mouth: r.roadBorder([part("TSD+", 0, -3, 20, 3), part("TSD+", 0, 3, 20, 9)], roads.codes)(10, 3),
   asphalt: r.roadLayers(roads.styles.tarmac, asphalt),
   gravel: r.roadLayers({ soils: {}, edge: null }, gravel),
   dirt: r.roadLayers(roads.styles.gravel_dirt, gravel),
@@ -93,10 +98,15 @@ def test_the_road_line_keeps_its_ends_and_its_length():
 
 def test_where_a_point_is_across_the_road(got):
     on, dirt, beside, far = got["places"]
-    assert on == [2, 50, 3, 0, "tarmac_alsace"]
-    assert dirt == [-2, 150, 3, 0, "gravel_dirt"]
+    assert on == [2, 50, 1, 0, "tarmac_alsace"]
+    assert dirt == [-2, 150, 1, 0, "gravel_dirt"]
     assert beside[3] == 1 and beside[4] == "tarmac_alsace"  # tarmac beside a gravel stretch: its kind's own
-    assert far == [0, 0, 0, 1, "gravel_hard"]
+    assert far == [0, 0, 2, 1, "gravel_hard"]
+
+
+def test_a_road_ends_where_no_other_road_goes_on(got):
+    assert got["border"] == [1, 0.5, 2, 2]
+    assert got["mouth"] == 2  # a side road's mouth: the same surface
 
 
 def test_a_road_takes_what_its_material_says(got):

@@ -8,7 +8,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { rallyShape } from "./rally_shapes3d.js";
 import { FLAT, ROAD, SORTED, classNumber, groundFar, groundMaterial, loadGroundTextures, wantedTextures } from "./ground_textures3d.js";
-import { loadMaterials, roadLayers, roadMaterials, roadPlaces } from "./road_textures3d.js";
+import { loadMaterials, roadLayers, roadBorder, roadMaterials, roadPlaces } from "./road_textures3d.js";
 import { dressed, gameModels, loadModels, loadPictures, modelKey, texturesOf } from "./game_models3d.js";
 import { groundCover } from "./ground_cover3d.js";
 import { WEATHERS, light, moonAt, sunAt } from "./light3d.js";
@@ -223,13 +223,14 @@ async function show(keys, drive = null, now = false) {
     const ng = sc.native_ground;
     const cover = ng && ng.cover ? await loadCover(ng.cover) : null;
     if (run !== v3.loading) return;
-    const roadAt = ng?.roads ? roadPlaces(ng.roads) : null;
     const ground = { ng, cover, looks: [], codes: new Set() };
     if (ng) v3.grounds.push(ground);
     status("map.v3.loadingTerrain", what);
     try {
       const gl = await loader.loadAsync(sc.collision);
       if (run !== v3.loading) return;
+      const parts = meshesOf(gl.scene).map(({ geometry: g, material: m }) => ({ code: m?.name, position: g.attributes.position.array, index: g.index.array }));
+      const roadAt = ng?.roads ? roadPlaces(ng.roads, roadBorder(parts, ng.roads.codes)) : null;
       for (const o of meshesOf(gl.scene)) {
         const g = o.geometry;
         const code = o.material && o.material.name; // the collision mesh's material: the surface code
