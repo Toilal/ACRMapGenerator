@@ -106,7 +106,7 @@ OWN_LIVERY = {
 }  # fmt: skip
 LIVERY = OWN_LIVERY | {
     "IE": "wales", "NO": "sweden", "DK": "sweden", "EE": "finland", "LV": "finland", "CY": "greece", "PT": "spain",
-    "AD": "spain", "BE": "france", "LU": "france", "CH": "france", "IT": "monte_carlo",
+    "AD": "spain", "BE": "france", "LU": "france", "CH": "france", "RE": "france", "IT": "monte_carlo",
 }  # fmt: skip
 TAPE_COLORS = ("red", "green")  # a tape's, all over
 LINES = ("tape", "crowd_barrier")  # the kinds with a line, the others have a place

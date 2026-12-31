@@ -11,10 +11,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A spec's `Location.PlateName` (fork extension): the name drawn on the location's logo and rally plates, when the menu's
   `Location.Name` has something more in it. Without it both are `Name`, as before.
-- `tools/acr-textures` (fork extension): textures of the installed game as `.dds` files, in their own compression with every
-  mip, and its static meshes, with their lighter LODs and what their materials are, for ACR Map Generator's 3D view. It
-  only reads the game.
-  A material asked for on its own is written as a `.model` without a vertex: what it is drawn with.
+- IR stages (fork extension): a stage on La Réunion (`RE`) has France's flag; the game has none for the island.
 
 ### Fixed
 

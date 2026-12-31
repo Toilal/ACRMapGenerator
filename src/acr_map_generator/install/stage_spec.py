@@ -341,11 +341,15 @@ def _zones() -> list[tuple[str, float, float, str]]:
 def sky_time_zone(lat: float, lon: float, country: str | None = None) -> float:
     """The UTC offset (hours) in force at a place on the sky's date, summer time included: the legal time of the
     nearest zone of its country (tzdata's zone.tab; any country's when it lists none), so the game's fixed 15:59 is
-    four in the afternoon by the local clock."""
+    four in the afternoon by the local clock. The country the place is in goes before the project's: a project of France
+    with a stage on La Réunion, whose country is its own (RE), is not on Paris' time there."""
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
+    from ..core import registry
+
     zones = _zones()
+    country = registry.country_at(lon, lat) or country
     mine = [z for z in zones if z[0] == (country or "").upper()] or zones
     k = math.cos(math.radians(lat))
     zone = min(mine, key=lambda z: (z[1] - lat) ** 2 + ((z[2] - lon) * k) ** 2)[3]

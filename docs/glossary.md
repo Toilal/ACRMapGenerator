@@ -109,6 +109,7 @@ Countries with several EPSG codes use ETRS89 / UTM officially; a stage uses the 
 | Greece (GR) | GGRS87 / Greek Grid | 2100 | Ktimatologio |
 | Ireland (IE) | IRENET95 / Irish Transverse Mercator | 2157 | Tailte Éireann |
 | Italy (IT) | ETRS89 / UTM 32N, 33N | 25832, 25833 | IGM |
+| La Réunion (RE) | RGR92 / UTM 40S | 2975 | IGN |
 | Latvia (LV) | LKS-92 / Latvia TM | 3059 | LĢIA |
 | Lithuania (LT) | LKS94 / Lithuania TM | 3346 | NŽT |
 | New Zealand (NZ) | NZGD2000 / NZTM2000 | 2193 | LINZ |

@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Switzerland has its own LiDAR data** (#38): terrain at 50 cm, the canopy height, and trees and buildings from
   swisstopo's classified point cloud, fetched by the app. Older point cloud files have to be downloaded whole, 140 to
   630 MB per square kilometre the road passes; the newer ones are read near the road only.
+- **La Réunion has IGN's LiDAR data** (#687), as mainland France: terrain at 50 cm, the canopy height, trees and buildings, aerial
+  imagery and land cover. A stage there is in the island's own projection, with its own time for the sky. One made there before
+  needs `crs = "EPSG:2975"` in its stage file ([docs/data-sources.md](docs/data-sources.md#la-réunion)). Thanks to Toilal, who found
+  that the data is there and how to serve it.
 - **The game on another PC** (#614): draw and build on one PC, and have 8 · Install put the stages in the game on another
   of the same network. There, the same version of the app runs in remote mode (Start menu, or `acr-map-generator
   --remote`): a console with its pairing key. In Settings, The game on another PC finds it and pairs with it. Only the
@@ -19,29 +23,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   done once, and the status bar always shows whether that PC is connected. 8 · Install says on which PC it installs, and
   takes another colour when it is not this one. The app's window is not needed on the PC with
   the game: remote mode reads the game's mappings and extracts its base files by itself, again after a game update. How: docs/remote-mode.md.
-- **3D view: the ground in the game's own textures** (#704): with a Ground look, the "game" ground shows the grass, banks, rock, verge,
-  land cover and roads (asphalt, gravel, snow, with their wheel tracks and worn edges) in the textures the game draws them
-  in, no longer in plain colours. They are read from your installed game
-  the first time, or from the PC that has it (remote mode), and kept on this PC. Until 8 · Install has got the builder ready,
-  or without the game, the plain colours stay, and a line in the legend says why.
-- **3D view: the game's own trees, houses and objects** (#704): the trees, houses, guardrails, fences, rocks and rally
-  items (vehicles, signs, bales, barriers) of the stage are drawn with the game's models and textures, read and kept as the ground's; farther away the houses are the game's lighter versions of them, at the
-  distances the game changes to them, and the trees pictures of themselves. The simple shapes stay where a model is
-  missing, and a line in the legend says why. The far trees and the shrubs, which had no shape, show up too, and around the camera the grass, flowers and
-  stones. The small map of the drive has the same models. Spectators, tapes and nets keep their simple shapes. Settings, The
-  3D view: whether the game's are used at all, how far the ground has its textures, how many triangles at most, and whether
-  the view may be less sharp while it moves on a slow graphics card.
 
-- **3D view: light, sky and shadows** (#704): the sun and the moon where they are over the stage on the day and at the hour
-  picked in the legend, a sky with clouds, stars and haze by the weather picked there; the shadows they cast around the
-  camera, and the relief of the game's walls, vehicles and roads. The last two can be turned off for a slow graphics card
-  (Settings, The 3D view).
+### Changed
+
+- After this update, every stage asks for a new Build, and one with LiDAR data for a Fetch first: the code of those steps has changed.
+
+### Fixed
+
+- **Pits hundreds of metres deep along the coast** in IGN's terrain (Corsica, the mainland's coasts): the cells at the edge of the data
+  were mixed with its "no data" value.
+- **8 · Install: Cancel pressed just as a step started did not stop it**: the step ran to its end first.
+
+## [0.14.2] - 2026-12-31
 
 ### Fixed
 
 - **Fetch failed in the northern hemisphere outside UTM zones 28 to 38** (North America, Japan, Korea, Iceland for
   instance) with `Invalid projection: EPSG:258…`, whatever the project's country (#663).
-- **8 · Install: Cancel pressed just as a step started did not stop it**: the step ran to its end first.
 
 ## [0.14.1] - 2026-12-31
 
