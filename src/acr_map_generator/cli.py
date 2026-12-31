@@ -317,7 +317,10 @@ def main() -> None:
         default="GravelHard",
         help="surface for unpaved roads when the surfaces come from OSM (default GravelHard)",
     )
-    p.add_argument("--crs", help="working CRS for a new stage, e.g. EPSG:2154 (default: from the location)")
+    p.add_argument(
+        "--crs",
+        help="working CRS, e.g. EPSG:2154, also of a stage that exists (default: its own, or its country's for a new one)",
+    )
     p.add_argument("--roads", help="OSM roads GeoJSON in the working CRS instead of fetching (offline)")
     p.add_argument("--dry-run", action="store_true", help="print the stage file instead of writing it")
     p.set_defaults(func=cmd_import_route)

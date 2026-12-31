@@ -8,7 +8,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { rallyShape } from "./rally_shapes3d.js";
 import { FLAT, ROAD, SORTED, classNumber, groundFar, groundMaterial, loadGroundTextures, wantedTextures } from "./ground_textures3d.js";
-import { loadMaterials, roadLayers, roadMaterials, roadPlaces } from "./road_textures3d.js";
+import { loadMaterials, roadLayers, roadMaterials, roadPlaces, WornEdges } from "./road_textures3d.js";
 import { dressed, gameModels, loadModels, loadPictures, modelKey, texturesOf } from "./game_models3d.js";
 import { groundCover } from "./ground_cover3d.js";
 import { WEATHERS, light, moonAt, sunAt } from "./light3d.js";
@@ -230,6 +230,7 @@ async function show(keys, drive = null, now = false) {
     try {
       const gl = await loader.loadAsync(sc.collision);
       if (run !== v3.loading) return;
+      const worn = roadAt && wornEdges(meshesOf(gl.scene), ng.roads.codes, roadAt);
       for (const o of meshesOf(gl.scene)) {
         const g = o.geometry;
         const code = o.material && o.material.name; // the collision mesh's material: the surface code
@@ -240,7 +241,7 @@ async function show(keys, drive = null, now = false) {
         const aerial = new THREE.MeshLambertMaterial({ map: tex, color: tex ? 0xffffff : 0x8a9a70, ...STENCIL });
         o.material = aerial;
         if (ng) {
-          groundColours(g, code, ng, cover, sc.level_gates || sc.gates, roadAt); // a variant's: on the level's gates (#530)
+          groundColours(g, code, ng, cover, sc.level_gates || sc.gates, roadAt, worn); // a variant's: on the level's gates (#530)
           o.userData.looks = { aerial, native: new THREE.MeshLambertMaterial({ vertexColors: true, ...STENCIL }), own: ng.enabled };
           ground.looks.push(o.userData.looks);
           ground.codes.add(code);
@@ -546,7 +547,7 @@ function nearestGate(gates) {
 // verge, the edge strip and the unlined ditches (ng.open) are the terrain there too, as the builder draws them. The
 // builder sorts whole triangles; the colours here run between the vertices. groundClass is the same for the material with
 // the game's textures (ground_textures3d.js), which sorts each point.
-function groundColours(g, code, ng, cover, gates, roadAt) {
+function groundColours(g, code, ng, cover, gates, roadAt, edges) {
   const c = (hex) => new THREE.Color(hex);
   const cls = { grass: c(ng.classes.grass), dirt: c(ng.classes.dirt), rock: c(ng.classes.rock) };
   const p = g.attributes.position,
@@ -587,12 +588,33 @@ function groundColours(g, code, ng, cover, gates, roadAt) {
     const places = new Float32Array(p.count * 4);
     for (let i = 0; i < p.count; i++) {
       const at = roadAt(p.getX(i), p.getZ(i), road);
-      places.set(at.slice(0, 4), 4 * i);
+      places.set([at[0], at[1], edges.half(at), at[3]], 4 * i);
       kinds[i] = ROAD - at[4];
     }
     g.setAttribute("groundRoad", new THREE.BufferAttribute(places, 4));
   }
   g.setAttribute("groundClass", new THREE.BufferAttribute(kinds, 1));
+}
+
+// where the road's edges are worn, from the triangles of the roads and the kerbs
+function wornEdges(meshes, roads, roadAt) {
+  const worn = new WornEdges();
+  for (const o of meshes) {
+    const code = o.material && o.material.name;
+    if (code !== "Kerb" && code !== "RoadLine" && !roads[code]) continue; // the paint is a part of the road
+    const p = o.geometry.attributes.position,
+      index = o.geometry.index,
+      known = new Map(); // a corner -> its places
+    const corner = (i) => {
+      if (!known.has(i)) known.set(i, [[p.getX(i), p.getY(i), p.getZ(i)], roadAt(p.getX(i), p.getZ(i), roads[code])]);
+      return known.get(i);
+    };
+    for (let i = 0; i + 2 < index.count; i += 3) {
+      const c = [0, 1, 2].map((k) => corner(index.getX(i + k)));
+      worn.add(c.map((q) => q[0]), c.map((q) => q[1]), code !== "Kerb");
+    }
+  }
+  return worn.done();
 }
 
 // the ground: the game's Ground look, in its textures once they are there and in plain colours until then, or the aerial

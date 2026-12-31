@@ -25,6 +25,22 @@ import * as r from "./road_textures3d.mjs";
 const roads = JSON.parse(fs.readFileSync("roads.json"));
 const at = r.roadPlaces(roads), names = Object.keys(roads.styles);
 const place = (x, z, kind) => { const p = at(x, z, kind); return [...p.slice(0, 4), names[p[4]]]; };
+// a road 3.3 m wide to the left of the line and 2.7 m to the right, half 3; along its right a kerb from 10 on
+function worn() {
+  const edges = new r.WornEdges(), half = 3;
+  const add = (x, a, b, road) => {
+    const at = (m, d) => [[m, 0, d], [d, m, half]];
+    for (const t of [[at(x, a), at(x + 1, a), at(x, b)], [at(x + 1, a), at(x + 1, b), at(x, b)]]) edges.add(t.map((c) => c[0]), t.map((c) => c[1]), road);
+  };
+  for (let x = 0; x < 20; x++) {
+    for (const [a, b] of [[-3.3, -3.15], [-3.15, -3.03], [-3.03, 0]]) add(x, a, b, true); // a painted line inside it
+    add(x, 0, 2.7, true);
+    if (x >= 10) add(x, 2.7, 2.9, false);
+  }
+  add(4, -4.4, -3.3, true); // a side road's mouth, out to 4.4
+  edges.done();
+  return [[-3, 8], [-3, 15], [3, 5], [3, 15]].map(([d, m]) => Math.round(edges.half([d, m, half]) * 100) / 100);
+}
 const asphalt = { textures: { Base_TexColor: "A" }, scalars: { BaseTiling: 2 }, colours: { Base_Tint: [2, 2, 2, 1] } };
 const gravel = { textures: { Layer1_BaseColor: "1", Layer2_BaseColor: "2" }, scalars: {}, colours: { Layer1AlbedoControls: [0.5, 0.8, 2, 0], Layer1Tile: [4, 4, 0, 0], Layer1Color: [1, 0.5, 1, 1] } };
 console.log(JSON.stringify({
@@ -32,6 +48,7 @@ console.log(JSON.stringify({
   asphalt: r.roadLayers(roads.styles.tarmac, asphalt),
   gravel: r.roadLayers({ soils: {}, edge: null }, gravel),
   dirt: r.roadLayers(roads.styles.gravel_dirt, gravel),
+  worn: worn(),
   none: [r.roadLayers(roads.styles.tarmac, undefined), r.roadMaterials(null)],
 }));
 """
@@ -89,6 +106,10 @@ def test_without_a_road_line_there_are_none():
 def test_the_road_line_keeps_its_ends_and_its_length():
     line = scene3d._road_line([[0.0, 9.0, 0.0, 6.0], [1.0, 9.0, 0.0, 6.0], [2.0, 9.0, 0.0, 6.0], [2.5, 9.0, 0.0, 5.0]])
     assert line == [[0.0, 0.0, 6.0, 0.0], [2.0, 0.0, 6.0, 2.0], [2.5, 0.0, 5.0, 2.5]]
+
+
+def test_an_edge_is_worn_but_along_a_kerb_also_where_the_line_is_not_in_the_middle(got):
+    assert got["worn"] == [3.3, 3.3, 2.7, 103]
 
 
 def test_where_a_point_is_across_the_road(got):

@@ -420,6 +420,23 @@ def set_keys(text: str, table: str, values: dict[str, str]) -> str:
     return "".join(out)
 
 
+def set_crs(text: str, crs: str) -> str:
+    """Stage-file text with [terrain] crs set: the key, or the table, is added where the file has none."""
+    if "crs" in tomllib.loads(text).get("terrain", {}):
+        return set_keys(text, "terrain", {"crs": crs})
+    key = f"crs = {_toml_str(crs)}\n"
+    out, found = [], False
+    for name, lines in _blocks(text):
+        if name == "terrain" and not found:
+            found = True
+            at = next(i for i, ln in enumerate(lines) if _HEADER.match(ln))
+            lines[at] = lines[at].rstrip("\n") + "\n"
+            lines.insert(at + 1, key)
+        out.append("".join(lines))
+    text = "".join(out)
+    return text if found else f"{text.rstrip()}\n\n[terrain]\n{key}"
+
+
 DEFAULT_LENGTH_LINE = (
     "# length_km = 0.0     # published timed length (start to finish); the route step reports the difference"
 )
@@ -1015,6 +1032,7 @@ def stage_text(
     place: str | None = None,  # the stage's place if edited (GUI), else the folder description / name after the code
     author: dict | None = None,  # the route file's author: {name, email, url}
     check: bool = True,
+    crs: str | None = None,  # the working CRS asked for (--crs): an existing stage takes it too
 ) -> str:
     """The stage file with [route], [timing] and [source] replaced (and, for a new file, names filled in). check: the
     whole file checked too (the stage file before and after), as it is written; without, only the tables written (to
@@ -1058,8 +1076,9 @@ def stage_text(
         new_text = set_stage_names(new_text, name, place if place is not None else (None if title else a.trace.place))
     if re.search(r'(?m)^\[export\.package\]\s*\nid = "TODO"', new_text):  # the template's: named after the stage
         new_text = set_keys(new_text, "export.package", {"id": package_id(a.stage_id)})
-    if created:  # the stage's working CRS (its country's, core.crs), whatever the template says
-        new_text = set_keys(new_text, "terrain", {"crs": a.crs})
+    if created or crs:  # the stage's working CRS: the one asked for, else its country's (core.crs)
+        new_text = set_crs(new_text, crs or a.crs)
+    if created:
         new_text = start_text(new_text, (read_location(project_of(path)) or location or {}).get("country"))
 
     # checks: the result parses and the written tables are valid
@@ -1187,7 +1206,7 @@ def import_route(
         from ..core.kml_edit import read_author
 
         author = read_author(read_trace(a.trace_file))
-    new_text = stage_text(a, text, created, location, path, title, place, author)
+    new_text = stage_text(a, text, created, location, path, title, place, author, crs=crs)
     report(a, log)
     views = write_views(a)
     log("check: " + "  ".join(str(v) for v in views))
