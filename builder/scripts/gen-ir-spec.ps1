@@ -126,7 +126,8 @@ $countryRows = @(
 $isoRow = @{ CZ = 'CzechRepublic'; KR = 'SouthKorea'; KP = 'NorthKorea'; CG = 'RepublicOfTheCongo'; CD = 'DemocraticRepublicOfTheCongo'
     CI = 'CoteDivoire'; TL = 'EastTimor'; VA = 'Vaticancity'; MK = 'NorthMacedonia'; SZ = 'Eswatini'; CV = 'CaboVerde'; MO = 'Macau'
     HK = 'HongKong'; MM = 'Myanmar'; TR = 'Turkey'; RU = 'Russia'; FM = 'Micronesia'; ST = 'SaotomeAndPrincipe'; BN = 'Brunei'; LA = 'Laos'
-    SY = 'Syria'; IR = 'Iran'; TZ = 'Tanzania'; MD = 'Moldova'; BO = 'Bolivia'; VE = 'Venezuela'; VN = 'Vietnam'; GB = 'UnitedKingdom'; UK = 'UnitedKingdom' }
+    SY = 'Syria'; IR = 'Iran'; TZ = 'Tanzania'; MD = 'Moldova'; BO = 'Bolivia'; VE = 'Venezuela'; VN = 'Vietnam'; GB = 'UnitedKingdom'; UK = 'UnitedKingdom'
+    RE = 'France' }
 function Find-CountryRow([string]$code) {
     if (-not $code) { return $null }
     $c = $code.Trim()
