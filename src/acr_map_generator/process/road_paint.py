@@ -124,6 +124,8 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
     lines = [
         (kind, q, width, wear) for kind, p, width, wear in cut for q in _keep(p, lambda q: ~_any(crossings, q, 0.25))
     ]
+    for bar in bars:
+        lines = paint_junctions.join(bar, lines, lambda q: _any(crossings, q, 0.25), photos)
     lines += [m for b in bars for m in paint_junctions.draw(b, photos)]
     lines += [m for c in crossings for m in c.marks()]
     n = {k: sum(x[0] == k for x in lines) for k in ("crossing", "give way", "stop")}
@@ -202,6 +204,7 @@ def _bars(junctions, pictures, road, photos, crossings, centre, on_island):
                 continue
             again = _near([(o.a, o.b) for o in bars], bar.middle[None], 0.6)[0]
             if not again and paint_junctions.believed(bar, j, road, (tree, centre), near):
+                paint_junctions.set_traffic(bar, j)
                 bars.append(bar)
         kept = [b for b in bars if np.hypot(*(b.middle - j.at)) < 40]
         for a, b, wear in thin:
