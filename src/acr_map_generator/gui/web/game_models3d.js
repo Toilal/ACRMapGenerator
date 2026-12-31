@@ -363,12 +363,12 @@ function turnToView(shader, { center, radius }) {
 }
 
 // the square turned to the sun, which casts the tree's shadow, goes across the one turned to the camera: it would shade
-// half of it. So a tree looks for what shades it from its side towards the sun
+// half of it. So the whole tree looks for what shades it from just before that square, as far as its middle
 const UNSHADED = `#include <shadowmap_vertex>
   #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
     for (int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i++) {
       mat4 m = directionalShadowMatrix[i];
-      vDirectionalShadowCoord[i].z -= length(vec3(m[0][2], m[1][2], m[2][2])) * ball.w * length(place[1].xyz);
+      vDirectionalShadowCoord[i].z = (m * place * vec4(ball.xyz, 1.0)).z - 0.2 * length(vec3(m[0][2], m[1][2], m[2][2])); // 0.2 m
     }
   #endif`;
 
