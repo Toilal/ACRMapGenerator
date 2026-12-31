@@ -63,7 +63,7 @@ needs is listed in its `build/manifest.json` ([licensing.md](licensing.md)).
 | New Zealand | NZ | LINZ / OpenTopography | CC BY 4.0 |
 
 Also: Switzerland (**implemented**, [below](#switzerland)), Slovenia, Norway hoydedata.no, Denmark, USGS 3DEP, OpenTopography (global catalogue).
-Korea is restricted: NGII LiDAR needs an application or security review, and only a 5 m DEM is generally open.
+South Korea: no source in the app; sharing what is made from the national data needs a review first ([below](#south-korea)).
 
 Trees and buildings (`[scenery]`) need classified points (vegetation 3/4/5, building 6) at 4 pts/m² or more,
 checked 2026-12: **France** IGN LiDAR HD (classes 3-6, COPC, ~10-65 pts/m²; IRC ortho and BD Forêt for kinds),
@@ -154,6 +154,32 @@ brightness of the road in each.
 
 The data ends at the border. A stage near it, and the distance around one, has the worldwide 30 m terrain beyond (the Log says
 so, and the stage credits it). A road that crosses the border is rough there.
+
+### South Korea
+
+The app has no source for Korean data: a stage there uses the worldwide data. The public DEM of the National Geographic
+Information Institute (NGII) is 90 m, coarser than Copernicus; finer elevation, point clouds and georeferenced orthophotos
+fall under the national spatial data security rules (surveyed 2026-12-19).
+
+I asked NGII, an institute of the Ministry of Land, Infrastructure and Transport (국토교통부), about using its
+elevation, orthophotos and aerial LiDAR. Its answer (December 2026):
+
+- **Use**: allowed, commercial or not, with the source named. Individuals may apply for the aerial LiDAR too.
+- **Distribution** of what is made from it, free or paid: a publication review first (Act on the Establishment and
+  Management of Spatial Data, Art. 15 (4)), by the Spatial Information Quality Management Institute
+  ([SIQMS](https://www.siqms.or.kr)), which also says whether a work needs it.
+- **A site people abroad can download from**: counts as taking the data out of the country, and needs an export permission
+  review. A 3D model made from the data counts too, LiDAR included.
+- **The program**: not an export as long as it is developed with other countries' open data only. Developed with NGII's
+  data, it would need the export review as well.
+- **Credit**: NGII (국토지리정보원) named where users see it.
+
+I am going to ask whether ACRMG's stages need the publication review, the export permission review or both. Until that is
+answered, these are not allowed:
+
+- NGII data, or anything made from it, in this repository, its tests, examples or installers.
+- A provider for it. What "developed with" covers (test data too?) has to be asked as well.
+- Sharing a stage made from it: its Stage IR and stage pack hold the terrain with its real position and heights.
 
 ## Aerial imagery
 
