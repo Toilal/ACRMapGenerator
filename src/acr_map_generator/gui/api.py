@@ -889,9 +889,9 @@ class Api(AppApi):
     def _weather_location(self) -> dict:
         """The open project's location with its [location] weather (weather.py), as its project file has it, and "lat",
         the latitude its first stage starts at (None without one)."""
-        from ..install import installer
+        from ..install import project
 
-        return {**installer.located(self._session.location), "lat": self._session.latitude()}
+        return {**project.location(self._session.location), "lat": self._session.latitude()}
 
     @_safe
     def set_weather(self, choice: str) -> dict:

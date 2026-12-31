@@ -13,8 +13,9 @@ from typing import BinaryIO
 
 from ..core import stage as stage_mod
 from ..install import folders, game_textures, jobs, needs, status
-from ..install.installer import Installer, Project, located
+from ..install.installer import Installer, Project
 from ..install.jobs import InstallJob
+from ..install.project import location as located
 from . import copies, files, identity
 
 ACR_ID = re.compile(r"[A-Za-z0-9_]{1,200}")
@@ -180,6 +181,13 @@ class Service:
         folder = copies.root(work) / app["id"]
         return {i: whose for i in ids if (whose := self._taken(i, folder))}
 
+    def recorded(self, app: dict, args: dict) -> dict:
+        """Of these ACR ids, this app's that the last install put in the game, as uninstall takes them out: their files in
+        ~mods may be gone."""
+        taken = self.taken(app, args)
+        there = status.read_state().get("ids") or []  # as written: two stages' ids can differ by case only (jobs.clash)
+        return {"ids": [i for i in args["ids"] if i in there and i not in taken]}
+
     def _own(self, project: Project, folder: Path) -> None:
         for _, sid in project.stages:
             whose = self._taken(project.acr_id(sid), folder)
@@ -322,6 +330,7 @@ CALLS = {
     "commit": Service.commit,
     "states": Service.states,
     "taken": Service.taken,
+    "recorded": Service.recorded,
     "install": Service.install,
     "uninstall": Service.uninstall,
     "uninstall_lost": Service.uninstall_lost,

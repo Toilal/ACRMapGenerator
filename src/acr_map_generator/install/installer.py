@@ -8,15 +8,15 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from .. import logo_style, weather
 from . import folders, game_textures, jobs, needs, play, stage_spec, status
+from . import project as projects
 
 Log = Callable[[str], None]
 
 
 @dataclass(frozen=True)
 class Project:
-    """What step 8 takes of a project: its location (located) and its stages, each its label and its stage id.
+    """What step 8 takes of a project: its location (project.location) and its stages, each its label and its stage id.
     description: the menu's info box when the caller made it (a copy has only some of the project's Stage IRs)."""
 
     location: dict
@@ -46,38 +46,8 @@ class Project:
             options["description"] = self.description
         return options
 
-
-def located(location: dict) -> dict:
-    """A location with what its project file says of the menu and the install: the weather, the logo's and the plates'
-    keys, the edge posts, as written."""
-    from ..core import stage as stage_mod
-
-    project = stage_mod.project_dir(location["id"])
-    return {
-        **location,
-        "weather": weather.read(project),
-        **logo_style.location_keys(project),
-        "edge_posts": stage_mod.read_edge_posts(project),
-    }
-
-
-def to_install(project: Project, labels: list[str], read: dict[str, stage_spec.Read]) -> list[tuple[str, Path, str]]:
-    """The stages to install as jobs.install_job takes them (stage id, its Stage IR, its ACR id). Raises for one that
-    cannot be: its file does not load, it is not built, or it was renamed since."""
-    todo = []
-    for label in labels:
-        sid = project.stage_id(label)
-        stage, error = read[sid]
-        if error:
-            raise RuntimeError(f"{label}: {error}")
-        ir = stage_spec.ir_folder(stage) if stage is not None else None
-        if ir is None:
-            raise RuntimeError(f"{label}: no Stage IR yet: build it first (6 · Build)")
-        head = stage_spec.ir_head(ir)
-        if head and (old := stage_spec.renamed(stage, head["name"])):
-            raise RuntimeError(f"{label}: built as {old!r}, renamed since: build it again first (6 · Build)")
-        todo.append((sid, ir, stage_spec.acr_id(project.id, sid)))
-    return todo
+    def to_install(self, labels: list[str], read: dict[str, stage_spec.Read]) -> list[tuple[str, Path, str]]:
+        return projects.to_install(self.id, [(k, self.stage_id(k)) for k in labels], read)
 
 
 class Installer:
@@ -99,7 +69,7 @@ class Installer:
 
     def install_job(self, project: Project, labels: list[str], log: Log, prepare: bool = False) -> jobs.InstallJob:
         read = project.read()
-        return jobs.install_job(to_install(project, labels, read), project.options(read), log=log, prepare=prepare)
+        return jobs.install_job(project.to_install(labels, read), project.options(read), log=log, prepare=prepare)
 
     def uninstall_job(self, project: Project, labels: list[str], log: Log) -> jobs.InstallJob:
         return jobs.uninstall_job([project.acr_id(k) for k in labels], log=log)

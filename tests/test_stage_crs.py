@@ -31,13 +31,13 @@ def projects(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _import(folder: Path, lon: float, lat: float, works_in: str, **kw):
+def _import(folder: Path, lon: float, lat: float, works_in: str, named: str = "", **kw):
     """The import of a line running east, on a road given in `works_in`, the CRS the import must work in."""
     line = [(lon + i / 1000, lat) for i in range(11)]
     gpx = folder / "line.gpx"
     points = "".join(f'<trkpt lat="{y}" lon="{x}"/>' for x, y in line)
     gpx.write_text(
-        f'<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk><trkseg>{points}</trkseg></trk></gpx>',
+        f'<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk>{named}<trkseg>{points}</trkseg></trk></gpx>',
         encoding="utf-8",
     )
     roads = folder / "roads.geojson"
@@ -66,6 +66,18 @@ def test_a_stage_made_by_new_works_in_the_crs_of_its_line(projects, country, lon
     text = path.read_text(encoding="utf-8").replace('name = "TODO"', 'name = "Somewhere"')
     path.write_text(text, encoding="utf-8")
     assert stage_mod.load_stage("rally_ss1").area.crs == crs
+
+
+def test_a_stage_made_by_new_is_named_by_the_route_file(projects):
+    stage_mod.new_project("Rally", "FR")
+    path = stage_mod.new_stage("rally_ss1")
+    crs = stage_crs(3.1, 44.9, "FR")
+    _import(projects, 3.1, 44.9, crs, named="<name>SS1 Maurines</name>")
+    st = stage_mod.load_stage("rally_ss1").config  # no TODO left: it can be built
+    assert (st.stage.name, st.stage.title, st.event.code) == ("Maurines", "SS1 Maurines", "SS1")
+    path.write_text(path.read_text(encoding="utf-8").replace('"Maurines"', '"Mine"'), encoding="utf-8")
+    _import(projects, 3.1, 44.9, crs, named="<name>SS1 Maurines</name>")
+    assert stage_mod.load_stage("rally_ss1").config.stage.name == "Mine"  # a name given by hand is kept
 
 
 def test_crs_asked_for_is_written_in_a_stage_that_exists(projects):
