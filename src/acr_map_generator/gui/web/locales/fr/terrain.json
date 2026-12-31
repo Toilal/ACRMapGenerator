@@ -27,7 +27,7 @@
   "terrain.adv.ditchHard": "Les fossés en béton se conduisent comme l'asphalte",
   "terrain.adv.centre.title": "La ligne axiale là où la route est assez large : Auto est discontinue, continue dans les virages serrés",
   "terrain.adv.fromPhotos": "Lues sur les photos aériennes",
-  "terrain.adv.fromPhotos.title": "Les vraies lignes, passages piétons, stops et cédez-le-passage, lus sur les photos aériennes là où elles sont assez précises (20 cm : la France, entre autres). Désactivé, ou ailleurs : lignes placées selon les règles ci-dessous",
+  "terrain.adv.fromPhotos.title": "Les vraies lignes, passages piétons, stops et cédez-le-passage, lus sur les photos aériennes (en France seulement). Désactivé, ou ailleurs : lignes placées selon les règles ci-dessous",
   "terrain.adv.centre": "Ligne axiale",
   "terrain.adv.centre.auto": "Auto (continue en virage)",
   "terrain.adv.centre.dashed": "Discontinue",

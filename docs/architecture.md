@@ -102,7 +102,7 @@ src/acr_map_generator/
     ground_classes.py  the ground's classes (1 m tiles) from those outlines, a field's by the aerial photo
     tree_cover.py  where trees stand close together, from the point cloud files there: for ground the map is not sure of
     centreline.py  LiDAR road centreline, width, crossfall, bridges
-    road_photos.py  the aerial photos of the road at 20 cm, where the source is that sharp
+    road_photos.py  the aerial photos of the road at 20 cm (France)
     road_paint.py  the painted lines read in them (build/road_marks/marks.json), with:
     paint_road.py      the road they are looked for on: its paved surface, junctions, which roads go through
     paint_lines.py     the road unrolled: centre line, arrows, dashed edges
@@ -306,7 +306,7 @@ breaking changes. The deprecated `acr-map-generator/stage` files are refused wit
 | ground_classes | reach, landuse, imagery, groundcover, pointcloud | a class per 1 m cell within 280 m of the route (256 m tiles); a field's is told by the aerial photo, a wood where the map is not sure (Spain) by the point cloud files there, a town's sealed and unsealed ground by the ground cover. The app's map shows it, the Stage IR holds it (`render/land_cover`) |
 | centreline | terrain, route, corridor, canopy, pointcloud | the line every 2 m with heights, width, crossfall, bridges from LiDAR; the LiDAR search as a suggestion |
 | pavements | centreline, junctions, groundcover, imagery, canopy | the pavements on each side of the road and where their kerbs are lowered, measured in the point cloud (`build/pavements/`); where they go is the stage file's (`[roadside]` runs), placed from these by Terrain |
-| road_photos | reach, junctions | the aerial photos of the road at 20 cm (within 40 m of the route, 12 m of the side roads), where the source is that sharp and `[road_lines] from_photos` is on; a server that fails leaves a warning, and the next build asks again |
+| road_photos | reach, junctions | the aerial photos of the road at 20 cm (within 40 m of the route, 12 m of the side roads), in France, with `[road_lines] from_photos` on; a server that fails leaves a warning and the tiles not there, asked for again by the next Fetch (the rules' lines are drawn there) |
 | road_marks | roads, junctions, surface, centreline, road_photos | the painted lines read in those photos: centre and edge lines, arrows, pedestrian crossings, stop and give-way lines, with their wear (`build/road_marks/marks.json`) |
 | scenery | centreline, pointcloud, junctions | trees and buildings within `[scenery] max_distance_m` of the road from a classified point cloud (only with `[scenery]` enabled and a point cloud provider): tree tops, heights, crowns and kinds (land cover), building footprints, grass, shrub and stone samples and bare-rock masks (`cover.json`, `rock_*.npz`); `build/scenery/` |
 | package | terrain, corridor, centreline | stage package |

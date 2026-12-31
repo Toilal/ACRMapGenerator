@@ -506,16 +506,44 @@ def draw(strip: Strip, line: Line) -> list[tuple]:
             p = strip.centre[k] + strip.normal[k] * (line.track[k] + aside)[:, None]
             out.append(("centre", p, width, wear))
 
-    ridge = _ridge_along(strip, line.track) if any(k.startswith("mixed") for _, _, k, _ in line.runs) else None
-    for a, b, kind, wear in line.runs:
+    mixed = [q for q in line.runs if q[2].startswith("mixed")]
+    dashed = dict(zip(mixed, _dashes_beside(strip, line.track, mixed), strict=True))
+    for run in line.runs:
+        a, b, kind, wear = run
         if not kind.startswith("mixed"):
             put(a, b, 0.0, WIDTH, wear)
             continue
-        put(a, b, -0.12, 0.1, wear)
-        period = PERIOD[kind.removeprefix("mixed ")]
-        c = (np.clip(ridge[a:b], 0, 60) * np.exp(-2j * np.pi * np.arange(b - a) * STEP / period)).sum()
-        for t in np.arange((-np.angle(c) / (2 * np.pi) * period) % period - 1.5, (b - a) * STEP, period):
-            put(a + int(max(t, 0) / STEP), a + int(min(t + 3, (b - a) * STEP) / STEP), 0.12, 0.1, wear)
+        side, first, period = dashed[run]
+        put(a, b, -0.12 * side, 0.1, wear)
+        for t in np.arange(first, (b - a) * STEP, period):
+            put(a + int(max(t, 0) / STEP), a + int(min(t + 3, (b - a) * STEP) / STEP), 0.12 * side, 0.1, wear)
+    return out
+
+
+def _dashes_beside(strip: Strip, track: np.ndarray, runs) -> list[tuple[int, float, float]]:
+    """For each mixed run, where its dashes are: (1 left of the solid line or -1 right, m to the first, their period).
+    The photo shows both lines as one; it is wider on the dashes' side where there is one. Runs that follow each other
+    (within 60 m) tell it together."""
+    if not runs:
+        return []
+    ridge, i, k = _ridge_along(strip, track), np.arange(len(strip)), np.arange(-8, 9)
+    g = strip.rgb.min(2)[i[:, None], np.clip(column(track)[:, None] + k, 0, len(OFF) - 1)].astype(np.float32)
+    g = np.clip(g - np.median(g[:, np.abs(k) > 5], axis=1)[:, None], 0, 80)[:, np.abs(k) < 4]
+    k = k[np.abs(k) < 4]
+    found = []
+    for a, b, kind, _ in runs:
+        period, t = PERIOD[kind.removeprefix("mixed ")], np.arange(b - a) * STEP
+        c = (np.clip(ridge[a:b], 0, 60) * np.exp(-2j * np.pi * t / period)).sum()
+        middle = (-np.angle(c) / (2 * np.pi) * period) % period
+        off = np.abs((t - middle + period / 2) % period - period / 2)
+        solid = g[a:b][off > 1.7].mean(0)
+        more = np.clip(g[a:b][off < 1.2].mean(0) - solid, 0, None)
+        found.append((float(more @ (k - solid @ k / max(solid.sum(), 1e-6))), middle - 1.5, period))
+    out = []
+    for (a, b, *_), (_, first, period) in zip(runs, found, strict=True):
+        near = (u < b + 60 / STEP and v > a - 60 / STEP for u, v, *_ in runs)
+        told = sum(x for (x, *_), n in zip(found, near, strict=True) if n)
+        out.append((1 if told >= 0 else -1, first, period))
     return out
 
 
@@ -670,8 +698,8 @@ def _side_runs(runs, raw) -> list[tuple]:
     for a, b, kind in out:
         if kind == "?":  # a dash when another is at a dash's beat
             for k, p in PERIOD.items():
-                gaps = [abs(abs(u + v - a - b) / 2 * STEP - p) for u, v, _ in out if (v - u) * STEP < 5.2]
-                if min(gaps) < 0.09 * p + 0.2:
+                gaps = [abs(abs(u + v - a - b) / 2 * STEP - p) for u, v, _ in out if (v - u) * STEP <= 5.2]
+                if min(gaps, default=np.inf) < 0.09 * p + 0.2:
                     kind = k
                     break
         named.append((a, b, kind))

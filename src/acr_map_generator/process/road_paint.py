@@ -30,13 +30,18 @@ NO_CENTRE = ("service", "living_street")  # OSM classes of side roads that are n
 
 def read_paint(stage: Stage) -> Path:
     photos = Photos.of(stage)
-    lines, shapes = read(Road.of(stage), photos) if photos else ([], [])
+    lines, shapes, unseen = [], [], np.zeros((0, 2))
+    if photos:
+        road = Road.of(stage)
+        lines, shapes = read(road, photos)
+        unseen = road.cl[~photos.has(road.cl)]
     out = stage.area.data_dir / "road_marks" / "marks.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     marks = {
         "schema": SCHEMA,
         "crs": stage.area.crs,
         "read": photos is not None,
+        "unseen": np.round(unseen, 1).tolist(),
         "lines": [
             {"kind": kind, "width": width, "wear": int(wear), "points": np.round(p, 3).tolist()}
             for kind, p, width, wear in lines

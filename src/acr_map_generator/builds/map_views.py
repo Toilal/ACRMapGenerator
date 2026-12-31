@@ -856,7 +856,7 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
         if not fb["answers"]:
             todo.remove("imagery")
     waiting = {r["step"] for r in steps if r.get("waiting")}
-    more = waiting & {"groundcover", "pavements"}  # the next Fetch gets them, no reason for one
+    more = waiting & {"groundcover", "pavements", "road_photos"}  # the next Fetch gets them, no reason for one
     todo = [k for k in todo if k not in more]
     down = _landuse_failed_view(st) if "landuse" in waiting else None
     if down:
