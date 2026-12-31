@@ -14,7 +14,7 @@ from acr_map_generator.core import manifest, registry
 from acr_map_generator.core.stage import RoadLinesConfig
 from acr_map_generator.export import road_marks as rm
 from acr_map_generator.job import Cancelled
-from acr_map_generator.process import paint_lines, road_paint, road_photos
+from acr_map_generator.process import paint_islands, paint_lines, road_paint, road_photos
 from acr_map_generator.process.paint_road import Road, Ways
 
 LONG = 400.0
@@ -545,6 +545,121 @@ def test_no_solid_piece_goes_over_other_paint_in_a_hole():
     painted = [(100, 160, -0.07, 0.07)]
     got = filled(painted, (100, 120, "solid"), (140, 160, "solid"), taken=[(127, 133)])
     assert not any(a < 133 and b > 127 for a, b, _ in got) and sum(b - a for a, b, _ in got) > 52
+
+
+def line_at(y, a, b, period):
+    return [(x, x + 3, y - 0.07, y + 0.07) for x in np.arange(a, b, period)]
+
+
+def test_short_dashes_in_a_short_hole_beside_a_solid_piece_stay_dashes():
+    paint = [(0, 200, -0.07, 0.07), *line_at(0, 201.3, 300, 4.33)]
+    line = filled(paint, (150, 200, "solid"), (222.95, 300, "3/1.3"))
+    assert sum(b - a for a, b, kind in line if kind == "solid" and a >= 199) < 5
+    assert sum(kind == "3/1.3" for a, _, kind in line if 199 < a < 222) >= 4
+
+
+def test_short_dashes_between_two_long_ones_are_no_long_ones():
+    paint = [*line_at(0, 100, 151, 13.0), *line_at(0, 165, 205, 4.33), *line_at(0, 217, 270, 13.0)]
+    line = filled(paint, (100, 155, "3/10"), (217, 270, "3/10"))
+    assert sum(kind == "3/1.3" for a, _, kind in line if 160 < a < 206) >= 7
+    assert not [a for a, _, kind in line if kind == "3/10" and 168 < a < 201]
+
+
+def test_a_wider_place_on_a_narrow_wooded_road_gets_no_line():
+    strip = under_leaves([SOLID, TREES])
+    line, seen = paint_lines.main_centre(strip, lambda p: np.zeros(len(p), bool))
+    at = np.arange(len(strip)) * paint_lines.STEP
+    seen.asphalt = seen.asphalt & ((at < 120) | (at > 260) | ((at > 180) & (at < 185)))
+    got, paths = paint_lines.under_trees(strip, line, seen, np.zeros(len(strip), bool))
+    inside = [q for q in got.runs if 130 < q[0] * paint_lines.STEP and q[1] * paint_lines.STEP < 250]
+    assert not inside and not [p for p, _ in paths if 130 < p[0, 0] and p[-1, 0] < 250]
+
+
+def go_on(starts, b, kind="3/1.3"):
+    light = np.zeros(b + 40)
+    for u in starts:
+        light[u : u + paint_lines.DASH] = 0.2
+    n = len(light)
+    return paint_lines._go_on(light, np.ones(n, bool), np.zeros(n, bool), 20, b, kind, 15)
+
+
+def test_a_dash_seen_takes_the_place_of_the_bare_one_it_overlaps():
+    parts = go_on([70, 92, 113, 135], 160)
+    assert all(q[1] <= r[0] for q, r in zip(parts, parts[1:], strict=False) if min(q[2], r[2]) < r[2])
+    assert sum(q[2] > 0 for q in parts) >= 3
+
+
+def test_the_last_dash_before_the_line_read_again_is_kept_after_a_bare_place():
+    parts = go_on([26, 91], 107)
+    assert parts[-1][2] > 0 and abs(parts[-1][0] - 91) <= 2
+
+
+def test_a_mixed_piece_shorter_than_its_dashes_takes_its_neighbours_side():
+    paint = [(2, 398, -0.17, -0.07)] + [(a, a + 3, 0.07, 0.17) for a in range(4, 390, 13)]
+    strip = paint_lines.unroll(the_road().cl, Drawn(paint), *road_paint._main_road(the_road()))
+    runs = [(500, 695, "mixed 3/10", 1), (700, 707, "mixed 3/10", 1)]
+    sides = [side for side, *_ in paint_lines._dashes_beside(strip, np.zeros(len(strip)), runs)]
+    assert sides == [1, 1]
+
+
+def test_a_line_before_a_stop_line_on_the_stage_is_its_centre_line(monkeypatch):
+    stubs = [(np.array([90.0, 0.2]), np.array([98.0, 0.2]), 2), (np.array([MOUTH, 8.0]), np.array([MOUTH, 14.0]), 2)]
+    monkeypatch.setattr(road_paint, "_bars", lambda *_: ([], stubs))
+    lines, *_ = road_paint.read(the_road(), Drawn([]))
+    assert {(k, round(p[0, 0])) for k, p, *_ in lines} >= {("centre", 90), ("side centre", int(MOUTH))}
+
+
+def painted_over(shape):
+    """The road's strip with white where shape(m along, m left) is."""
+    road, photo = the_road(), Drawn([])
+    x = photo.x0 + (np.arange(photo.picture.shape[1] * 4) + 0.5) * road_photos.RES / 4
+    y = photo.y1 - (np.arange(photo.picture.shape[0] * 4) + 0.5) * road_photos.RES / 4
+    white = gaussian_filter(np.where(shape(x[None], y[:, None]), 1.0, 0.0), 2)
+    share = white.reshape(len(y) // 4, 4, -1, 4).mean((1, 3))
+    photo.picture = photo.picture + share * (215 - photo.picture)
+    return paint_lines.unroll(road.cl, photo, *road_paint._main_road(road))
+
+
+def islands_on(shape):
+    strip = painted_over(shape)
+    return strip, paint_islands.along(strip, np.zeros(len(strip), bool))
+
+
+def hatched(x, y, outline=True, band=0.8):
+    """An island 40 m long that opens from a line to 3 m, its bands every 3 m, and a full end."""
+    half = np.clip((x - 200) / 40 * 1.5, 0, 1.5)
+    inside = (x > 200) & (x < 240) & (np.abs(y) < half)
+    return inside & (((x + y) % 3.0 < band) | (x > 236) | (outline & (np.abs(y) > half - 0.25)))
+
+
+def test_a_hatched_island_is_read_band_by_band():
+    strip, (island,) = islands_on(hatched)
+    assert abs(island.slant + 1) < 0.15 and 7 <= len(island.bands) <= 12
+    assert np.allclose(np.diff([t for t, _ in island.bands]), 3.0, atol=0.4)
+    lines, shapes = paint_islands.draw(strip, island)
+    points = np.concatenate([p for _, p, *_ in lines])
+    assert points[:, 0].min() > 195 and points[:, 0].max() < 243 and np.abs(points[:, 1]).max() < 1.7
+    assert any(tri.reshape(-1, 2)[:, 0].max() > 238 for _, tri, *_ in shapes)
+
+
+def test_an_island_without_outlines_gets_none():
+    strip, (island,) = islands_on(lambda x, y: hatched(x, y, outline=False, band=1.5))
+    long = [p for _, p, *_ in paint_islands.draw(strip, island)[0] if np.ptp(p[:, 0]) > 6]
+    assert len(island.bands) >= 6 and not long
+
+
+def test_a_wedge_is_an_island_and_a_line_a_car_or_a_crossing_is_none():
+    count = lambda shape: len(islands_on(shape)[1])  # noqa: E731
+    assert count(lambda x, y: (x > 200) & (x < 210) & (np.abs(y) < (x - 200) / 10)) == 1
+    assert count(lambda x, y: (x > 0) & (np.abs(y) < 0.1)) == 0
+    assert count(lambda x, y: (x > 200) & (x < 204.5) & (np.abs(y - 1.5) < 0.9)) == 0
+    assert count(lambda x, y: (x > 200) & (x < 203) & (np.abs(y) < 3.4) & (y % 1.0 < 0.5)) == 0
+
+
+def test_the_centre_line_stops_at_an_island():
+    strip, (island,) = islands_on(hatched)
+    on = np.flatnonzero(island.holds(np.zeros(len(strip)))) * paint_lines.STEP
+    assert on.min() > 195 and on.max() < 243 and not island.holds(np.full(len(strip), 3.5)).any()
 
 
 def test_an_islands_tip_at_a_crossing_is_no_arrow():
