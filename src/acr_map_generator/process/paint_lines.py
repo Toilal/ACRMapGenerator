@@ -32,6 +32,8 @@ SEEN = 3.0  # m of photo either side of the middle line a road is read with
 ROW = 7  # dashes along an edge from which they are a line
 TESTED = 25.0  # m of solid line from which dashes beside it are looked for
 BLOCK = 6000  # rows worked on at once
+BEND = 0.02  # what a track pays per 0.1 m aside, each metre
+STIFF = 0.05  # the same, for the track that tells where the first one jumps to another line
 
 
 @dataclass
@@ -208,7 +210,7 @@ def evidence(strip: Strip, edges, two_ages: bool) -> Evidence:
     return Evidence(strip, middle, width, use, (width > NARROW) & (sure > 0.1), lane, paint, clear, ground, white)
 
 
-def _track(gain: np.ndarray, middle: np.ndarray, less: float, floor: float, pull: float) -> np.ndarray:
+def _track(gain: np.ndarray, middle: np.ndarray, less: float, floor: float, pull: float, bend=BEND) -> np.ndarray:
     """The path along the road with the most gain (less `less`, `floor` at least), `pull` per m away from the middle."""
     rows = 5
     n = len(gain) // rows
@@ -216,7 +218,7 @@ def _track(gain: np.ndarray, middle: np.ndarray, less: float, floor: float, pull
     u = u - pull * np.abs(OFF[None] - middle[2 : n * rows : rows][:n, None])
     best, back, k = u[0], [], np.arange(u.shape[1])
     for i in range(1, n):
-        came = np.stack([np.roll(best, d) - 0.02 * abs(d) for d in (-2, -1, 0, 1, 2)])
+        came = np.stack([np.roll(best, d) - bend * abs(d) for d in (-2, -1, 0, 1, 2)])
         b = came.argmax(0)
         back.append(b)
         best = u[i] + came[b, k]
@@ -224,6 +226,16 @@ def _track(gain: np.ndarray, middle: np.ndarray, less: float, floor: float, pull
     for b in reversed(back):
         p.append(int(np.clip(p[-1] - (b[p[-1]] - 2), 0, len(k) - 1)))
     return gaussian_filter1d(np.interp(np.arange(len(gain)), np.arange(n) * rows + 2, OFF[p[::-1]]), 5)
+
+
+def _without_jumps(track: np.ndarray, stiff: np.ndarray) -> np.ndarray:
+    """The track, but the stiff one over each stretch where they part by a lane's share: worn dashes had been left for
+    brighter ones beside them."""
+    out, apart = track.copy(), np.abs(track - stiff)
+    for a, b in runs_of(apart > 0.1, gap=0.0, least=0.0):
+        if apart[a:b].max() > 0.8:
+            out[a:b] = stiff[a:b]
+    return out
 
 
 def beat(r: np.ndarray) -> tuple[float, float, float]:
@@ -276,7 +288,9 @@ def main_centre(strip: Strip, crossed) -> tuple[Line, Evidence]:
         rhythm = np.maximum(rhythm, np.pi * np.abs(c) / np.sin(np.pi * 3 / period))
     more = np.zeros_like(seen)
     np.put_along_axis(more, near, np.clip(rhythm - 0.09, 0, 0.2).astype(more.dtype), 1)
-    track = _track(seen + 0.8 * np.where(ev.lane, more, 0), ev.middle, 0.07, -0.004, 0.002)
+    gain = seen + 0.8 * np.where(ev.lane, more, 0)
+    track, stiff = (_track(gain, ev.middle, 0.07, -0.004, 0.002, bend) for bend in (BEND, STIFF))
+    track = _without_jumps(track, stiff)
 
     gain, weak = ev.along(seen, track, 1), ev.along(ev.paint, track, 1)
     ground = ev.along(ev.ground, track)

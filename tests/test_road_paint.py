@@ -308,6 +308,14 @@ def test_the_dashes_along_an_edge_are_found_to_their_ends(verge):
     assert np.abs(got[:, 0] - first - 1.5).max() < 0.7 and np.abs(got[:, 1] + 3.3).max() < 0.25
 
 
+def test_a_track_that_jumps_to_another_line_is_put_back():
+    straight, x = np.zeros(400), np.arange(400)
+    jump = np.interp(x, [150, 170, 230, 250], [0, 3, 3, 0])
+    aside = np.interp(x, [150, 170, 230, 250], [0, 0.5, 0.5, 0])
+    assert np.abs(paint_lines._without_jumps(jump, straight)).max() <= 0.1
+    assert (paint_lines._without_jumps(aside, straight) == aside).all()
+
+
 def test_a_pale_verge_or_a_few_marks_are_no_edge_line():
     assert not len(edges([GRAVEL]))
     assert not len(edges([(a, a + 3, -3.4, -3.2) for a in 100 + 6.5 * np.arange(5)]))
