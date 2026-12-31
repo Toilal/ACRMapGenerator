@@ -164,11 +164,21 @@ Linux에서 돌아갑니다. Linux에서는 `--extra gui`가 Qt WebEngine과, Dr
 ```
 uv run --extra gui acr-map-generator-gui [프로젝트]       # 앱
 uv run acr-map-generator import-route --all rally.kml   # 또는 명령줄: KML/KMZ/GPX/GeoJSON 경로로 스테이지 파일 만들기
-uv run acr-map-generator list                            # 전체 스테이지, id는 <로케이션>_<스테이지> (예: rally_ss1)
+uv run acr-map-generator new rally --name Rally --country FR   # 또는 새 프로젝트를 만들고
+uv run acr-map-generator import-route rally_ss1 road.gpx       # 그 안에 경로 파일로 스테이지 만들기
+uv run acr-map-generator list                            # 전체 스테이지, id는 <프로젝트>_<스테이지> (예: rally_ss1)
 uv run acr-map-generator validate rally_ss1              # 스테이지 파일 검사 (docs/stage-format.md)
 uv run acr-map-generator build rally_ss1                 # 데이터를 받고 모든 단계 실행
 uv run acr-map-generator status rally_ss1                # 무엇이 만들어졌고 무엇이 오래됐는지
+uv run acr-map-generator install rally_ss1               # 스테이지 하나를 게임에 설치
+uv run acr-map-generator install --all rally             # rally 프로젝트의 빌드된 스테이지 모두 설치
+uv run acr-map-generator uninstall rally_ss1             # 스테이지 하나를 게임에서 제거
+uv run acr-map-generator uninstall --all rally           # rally 프로젝트의 스테이지 모두 제거
 ```
+
+`install`은 8 · Install과 같은 일을 합니다. 앱의 Settings에서 고른 폴더를 쓰고, 그 단계에 나오는 준비물이 필요합니다. `list`, `status`,
+`install`, `uninstall`에 `--json`을 붙이면 스크립트에서 쓰기 좋습니다. Windows 설치판에도 앱 폴더의 `acr-map-generator.exe`로 같은
+명령이 들어 있습니다.
 
 `build`는 바뀐 부분만 다시 실행합니다. Route를 수정하면 중심선부터 그 뒤 단계가 다시 만들어지고, 데이터를 받은 자리에서
 10 m 안이면 다시 받지 않습니다. 프로젝트는 프로젝트 폴더(기본: 내 사용자 폴더의 `ACR Map Generator\Projects`)에
