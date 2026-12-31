@@ -961,8 +961,8 @@ def stage_file_for(stage_id: str, location_id: str | None = None) -> Path:
         prefixes = sorted((n for n in folders if stage_id.startswith(n + "_")), key=len, reverse=True)
         if not prefixes:
             raise StageError(
-                f"stage id {stage_id!r}: no project for it (a stage id is <location>_<stage>; "
-                "make the project, with `new`'s --name and --country or in the app, or give the location)"
+                f"stage id {stage_id!r}: no project for it (a stage id is <project>_<stage>; "
+                "make the project first, in the app or with: new <project> --name NAME --country CC)"
             )
         location_id = prefixes[0]
     rest = stage_id[len(location_id) + 1 :]
@@ -1190,12 +1190,14 @@ def project_route_file(folder: Path) -> Path:
     return location_file(folder)
 
 
-def new_project(name: str, country: str, parent: Path | None = None) -> Path:
+def new_project(name: str, country: str, parent: Path | None = None, pid: str | None = None) -> Path:
     """A new, empty project <parent>/<id>/ (parent: the projects folder by default; one elsewhere is remembered):
-    its project file. Returns the project folder."""
+    its project file. pid: its id (default: from the name). Returns the project folder."""
     from ..process.route_import import slug
 
-    pid = slug(name)
+    if pid is not None and pid != slug(pid):
+        raise StageError(f"{pid!r}: a project's id has lowercase letters, digits and _ only")
+    pid = slug(name) if pid is None else pid
     if not pid:
         raise StageError(f"{name!r}: a project name needs letters or digits")
     country = country.strip().upper()

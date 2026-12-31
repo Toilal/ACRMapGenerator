@@ -174,13 +174,16 @@ Windows and Linux; on Linux, `--extra gui` brings Qt WebEngine and Piper for the
 ```
 uv run --extra gui acr-map-generator-gui [project]       # the app
 uv run acr-map-generator import-route --all rally.kml   # or the command line: stage files from a KML/KMZ/GPX/GeoJSON route
-uv run acr-map-generator new rally_ss1 --name Rally --country FR   # or an empty stage, and its project,
-uv run acr-map-generator import-route rally_ss1 road.gpx           # then its route
+uv run acr-map-generator new rally --name Rally --country FR   # or a new project,
+uv run acr-map-generator import-route rally_ss1 road.gpx       # then a stage in it from its route file
 uv run acr-map-generator list                            # all stages, by id: <project>_<stage>, e.g. rally_ss1
 uv run acr-map-generator validate rally_ss1              # check a stage file (docs/stage-format.md)
 uv run acr-map-generator build rally_ss1                 # download data and run every step
 uv run acr-map-generator status rally_ss1                # what is built, what is out of date
-uv run acr-map-generator install rally_ss1               # put it in the game (--all rally: every stage built); uninstall takes it out
+uv run acr-map-generator install rally_ss1               # put one stage in the game
+uv run acr-map-generator install --all rally             # all the stages built in the project rally
+uv run acr-map-generator uninstall rally_ss1             # take one stage out of the game
+uv run acr-map-generator uninstall --all rally           # all the stages of the project rally
 ```
 
 `install` does what 8 · Install does, with the folders chosen in the app's Settings, and needs what that step lists. `list`,

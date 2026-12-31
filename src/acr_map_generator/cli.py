@@ -1,7 +1,7 @@
 """Command line.
 
-acr-map-generator new <id> [--name NAME --country CC]   create <project>/<stage>/<stage>.toml from the template, and its
-                                             project (a location in the game's menu) when there is none
+acr-map-generator new <project> --name NAME --country CC   an empty project: a location in the game's menu
+acr-map-generator new <id>                   create <project>/<stage>/<stage>.toml from the template
 acr-map-generator import-route <id> <file> [--pick CODE | --points] [--reverse] [--surface S] [--gravel G] [--dry-run]
 acr-map-generator import-route --all <file> [--location NAME] [--prefix ID]   every stage (folder) of a file
                                              route, timing and surfaces from a GPX / KML / KMZ / GeoJSON file
@@ -9,8 +9,10 @@ acr-map-generator validate <id>              check a stage file
 acr-map-generator build <id> [--to STEP] [--only STEP] [--force]
 acr-map-generator status <id> [--json]       per-step state
 acr-map-generator list [--json]              all stages
-acr-map-generator install <id> ... [--json]  put built stages in the game (--all <project>: all it has built)
-acr-map-generator uninstall <id> ... [--json]   take them out (--all <project>: all of its)
+acr-map-generator install <id> ... [--json]  put built stages in the game
+acr-map-generator install --all <project> [--json]     all the stages the project has built
+acr-map-generator uninstall <id> ... [--json]          take stages out of the game
+acr-map-generator uninstall --all <project> [--json]   all the project's
 acr-map-generator pack <project> [stage ...] [--out DIR]   a stage pack to share (docs/acrmgpack.md)
 acr-map-generator stage-ir <id> [--fit-host | --from-m A --to-m B] [--id ID]   one-off IR export
 acr-map-generator preview <id>               hillshade PNG with roads, route and centreline
@@ -26,7 +28,7 @@ from pathlib import Path
 
 from . import pipeline
 from .core import registry
-from .core.stage import StageError, list_stages, load_stage, new_stage
+from .core.stage import StageError, list_stages, load_stage, new_project, new_stage
 from .core.surfaces import SURFACE_NAMES
 
 
@@ -42,33 +44,22 @@ def _print_event(e: dict) -> None:
         print(f"[{e['step']}] FAILED: {e['error']}")
 
 
-def _project_for(stage_id: str, name: str, country: str | None) -> None:
-    """The stage's project made with this name, unless there is one."""
-    from .core.stage import is_project, new_project, project_dir
-    from .process.route_import import slug
-
-    pid = slug(name)
-    if not pid or not stage_id.startswith(pid + "_"):
-        raise StageError(f"stage id {stage_id!r} must start with its project's: {pid or '<project>'}_<stage>")
-    if is_project(project_dir(pid)):
-        return
-    if not country:
-        raise StageError(f"no project {pid!r} yet: give its --country too, e.g. FR")
-    print(f"created {new_project(name, country)}")
-
-
 def cmd_new(args: argparse.Namespace) -> None:
     try:
-        if args.name:
-            _project_for(args.stage, args.name, args.country)
-        elif args.country:
-            raise StageError("--country is for a new project: give its --name too")
-        p = new_stage(args.stage, args.location)
+        if args.name or args.country:  # a project, without a stage yet
+            if not (args.name and args.country):
+                raise StageError("a new project takes both --name and --country, e.g. --country FR")
+            if args.location:
+                raise StageError("--location is for a new stage, --name and --country for a new project")
+            print(f"created {new_project(args.name, args.country, pid=args.id)}")
+            print(f"next: import-route {args.id}_ss1 <file> (its first stage, from a GPX, KML, KMZ or GeoJSON file)")
+            return
+        p = new_stage(args.id, args.location)
     except (StageError, FileExistsError) as e:
         print(e if isinstance(e, StageError) else f"{e} exists")
         raise SystemExit(1) from None
     print(f"created {p}")
-    print(f"next: import-route {args.stage} <file> (or fill in the TODOs), then build {args.stage}")
+    print(f"next: import-route {args.id} <file> (or fill in the TODOs), then build {args.id}")
 
 
 def cmd_import_route(args: argparse.Namespace) -> None:
@@ -175,40 +166,32 @@ def cmd_list(args: argparse.Namespace) -> None:
         print(json.dumps(out, indent=1, ensure_ascii=False))
 
 
-def _chosen(names: list[str], every: bool) -> dict[str, list[str]]:
-    """The stages a command is given, by project: these stage ids, or with --all (every) all the stages of these
-    projects, of every project when none is named. Raises for a name that is not there."""
+def _chosen(args: argparse.Namespace) -> tuple[str, list[str], list[str]]:
+    """What install and uninstall are given: stage ids of one project, or --all and a project for all its stages. The
+    project, the stages chosen, and all the project has. Raises for a name that is not there."""
     from .core.stage import stage_files
 
-    projects: dict[str, list[str]] = {}
+    stages: dict[str, list[str]] = {}
     for sid, f in stage_files().items():
-        projects.setdefault(f.parent.parent.name, []).append(sid)
-    if every:
-        unknown = [n for n in names if n not in projects]
-        if unknown:
-            raise RuntimeError(f"no project with a stage: {', '.join(unknown)} (see: acr-map-generator list)")
-        return {p: projects[p] for p in dict.fromkeys(names or projects)}
-    out: dict[str, list[str]] = {}
-    for name in dict.fromkeys(names):
-        pid = next((p for p, ids in projects.items() if name in ids), None)
-        if pid is None and name in projects:
-            raise RuntimeError(f"{name} is a project: --all {name} takes all its stages")
-        if pid is None:
+        stages.setdefault(f.parent.parent.name, []).append(sid)
+    if args.all:
+        if len(args.names) != 1:
+            raise RuntimeError("--all takes one project: --all <project>")
+        pid = args.names[0]
+        if pid not in stages:
+            raise RuntimeError(f"no project {pid!r} with a stage (see: acr-map-generator list)")
+        return pid, stages[pid], stages[pid]
+    project_of = {sid: pid for pid, ids in stages.items() for sid in ids}
+    for name in args.names:
+        if name not in project_of:
+            if name in stages:
+                raise RuntimeError(f"{name} is a project: --all {name} is for all its stages")
             raise RuntimeError(f"no stage {name!r} (see: acr-map-generator list)")
-        out.setdefault(pid, []).append(name)
-    if not out:
-        raise RuntimeError("which stages? Give their ids, or --all")
-    return out
-
-
-def _of_one(args: argparse.Namespace) -> tuple[str, list[str]]:
-    """The project and the stages install and uninstall are given: of one project, one location in the game's menu."""
-    if args.all and len(args.stages) != 1:
-        raise RuntimeError("--all takes one project here: --all <project>")
-    chosen = _chosen(args.stages, args.all)
-    if len(chosen) > 1:
-        raise RuntimeError(f"stages of one project at a time, these are of {', '.join(chosen)}")
-    return next(iter(chosen.items()))
+    ids = list(dict.fromkeys(args.names))
+    pids = sorted({project_of[sid] for sid in ids})
+    if len(pids) > 1:
+        raise RuntimeError(f"stages of one project at a time, these are of {', '.join(pids)}")
+    return pids[0], ids, stages[pids[0]]
 
 
 def _run_job(make, as_json: bool) -> None:
@@ -244,9 +227,8 @@ def cmd_install(args: argparse.Namespace) -> None:
     from .install import project
 
     def make(log):
-        pid, ids = _of_one(args)
-        every = _chosen([pid], True)[pid]  # the menu's info box is of all the project's stages
-        read = {sid: install.read_stage(sid) for sid in every}
+        pid, ids, every = _chosen(args)
+        read = {sid: install.read_stage(sid) for sid in every}  # the menu's info box is of all the project's stages
         todo = []
         for sid in ids:
             try:
@@ -268,7 +250,7 @@ def cmd_uninstall(args: argparse.Namespace) -> None:
     from . import install
 
     def make(log):
-        pid, ids = _of_one(args)
+        pid, ids, _ = _chosen(args)
         there = {i.lower() for i in install.read_state().get("ids") or []}
         chosen = {sid: install.acr_id(pid, sid) for sid in ids}
         out = [sid for sid, acr in chosen.items() if acr.lower() not in there]
@@ -399,11 +381,11 @@ def main() -> None:
     sub = ap.add_subparsers(dest="command", required=True)
     steps = [s.name for s in pipeline.STEPS]
 
-    p = sub.add_parser("new", help="create <location>/<stage>/<stage>.toml from the template")
-    p.add_argument("stage", help="stage id: <location>_<stage>, e.g. la_fauge_ss4")
-    p.add_argument("--location", help="the project (its folder) when the id alone does not tell it")
-    p.add_argument("--name", help="the project's name, a location in the game's menu: made when there is none")
+    p = sub.add_parser("new", help="a new project (with --name and --country), or an empty stage in one")
+    p.add_argument("id", help="the project's id, e.g. la_fauge; or a stage's: <project>_<stage>, e.g. la_fauge_ss4")
+    p.add_argument("--name", help="a new project's name, as the game's menu shows it")
     p.add_argument("--country", help="a new project's country (ISO, two letters, e.g. FR)")
+    p.add_argument("--location", help="a new stage's project, when the id alone does not tell it")
     p.set_defaults(func=cmd_new)
 
     p = sub.add_parser(
@@ -469,7 +451,7 @@ def main() -> None:
         ("uninstall", cmd_uninstall, "take stages out of the game (the others stay)"),
     ):
         p = sub.add_parser(name, help=what)
-        p.add_argument("stages", nargs="+", metavar="STAGE", help="stage ids of one project (with --all: the project)")
+        p.add_argument("names", nargs="+", metavar="NAME", help="stage ids of one project (with --all: the project)")
         p.add_argument("--all", action="store_true", help="all the stages of the project")
         p.add_argument("--json", action="store_true", help="the result as JSON on stdout, the log on stderr")
         p.set_defaults(func=func)

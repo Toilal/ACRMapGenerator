@@ -33,8 +33,10 @@ def run(tmp_path, monkeypatch, capsys):
 @pytest.fixture
 def stages(run, tmp_path, monkeypatch):
     """Two projects, rally (ss1 and ss2 built, ss3 not) and other (ss1); what install_job and uninstall_job are given."""
-    for sid, name in (("rally_ss1", "Rally"), ("rally_ss2", "Rally"), ("rally_ss3", "Rally"), ("other_ss1", "Other")):
-        assert run("new", sid, "--name", name, "--country", "FR")[0] == 0
+    for pid, name in (("rally", "Rally"), ("other", "Other")):
+        assert run("new", pid, "--name", name, "--country", "FR")[0] == 0
+    for sid in ("rally_ss1", "rally_ss2", "rally_ss3", "other_ss1"):
+        assert run("new", sid)[0] == 0
 
     class Built:
         def __init__(self, sid):
@@ -65,23 +67,28 @@ def stages(run, tmp_path, monkeypatch):
     return given
 
 
-def test_new_makes_the_project_once(run, tmp_path):
-    code, out, _ = run("new", "rally_ss1")
-    assert code == 1 and "--name" in out
-    code, out, _ = run("new", "rally_ss1", "--name", "Rally")
-    assert code == 1 and "--country" in out
-    code, out, _ = run("new", "else_ss1", "--name", "Rally", "--country", "EE")
-    assert code == 1 and "rally_<stage>" in out
+def test_new_makes_a_project_then_a_stage_in_it(run, tmp_path):
+    for args in (("rally_ss1",), ("rally",)):  # no project yet
+        code, out, _ = run("new", *args)
+        assert code == 1 and "--name NAME --country CC" in out
+    assert run("new", "rally", "--name", "Rally")[0] == 1
+    assert run("new", "rally", "--country", "EE")[0] == 1
+    assert run("new", "My Rally", "--name", "Rally", "--country", "EE")[0] == 1
+    assert run("new", "", "--name", "Rally", "--country", "EE")[0] == 1
     assert not (tmp_path / "projects").exists()  # nothing half made
-    assert run("new", "rally_ss1", "--name", "Rally", "--country", "EE")[0] == 0
-    assert run("new", "rally_ss2", "--name", "Rally")[0] == 0  # the project is there
+    code, out, _ = run("new", "rally", "--name", "Rallye 2026", "--country", "ee")
     project = tmp_path / "projects" / "rally"
-    assert stage_mod.read_location(project) == {"id": "rally", "name": "Rally", "country": "EE"}
-    assert (project / "ss1/ss1.toml").is_file() and (project / "ss2/ss2.toml").is_file()
+    assert code == 0 and "import-route rally_ss1" in out
+    assert stage_mod.read_location(project) == {"id": "rally", "name": "Rallye 2026", "country": "EE"}
+    assert [p.name for p in project.iterdir()] == ["rally.acrmg"]  # no stage yet
+    code, out, _ = run("new", "rally", "--name", "Other", "--country", "FR")
+    assert code == 1 and "there already" in out
+    assert run("new", "rally_ss1")[0] == 0 and (project / "ss1/ss1.toml").is_file()
 
 
 def test_list_as_json(run):
-    run("new", "rally_ss1", "--name", "Rally", "--country", "FR")
+    run("new", "rally", "--name", "Rally", "--country", "FR")
+    run("new", "rally_ss1")
     code, out, _ = run("list", "--json")
     rows = json.loads(out)
     assert code == 0 and [r["id"] for r in rows] == ["rally_ss1"]
@@ -161,3 +168,5 @@ def test_uninstall_takes_out_what_is_installed(run, stages):
     code, out, _ = run("uninstall", "rally_ss2")
     assert code == 1 and "not installed: rally_ss2" in out and "out" not in stages
     assert run("uninstall", "--all", "other")[0] == 1
+    code, out, _ = run("uninstall", "--all", "rally_ss1")  # a stage, not a project
+    assert code == 1 and "no project 'rally_ss1'" in out and "out" not in stages
