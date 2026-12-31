@@ -894,7 +894,9 @@ def export_stage_ir(
     ir = {
         "schema": SCHEMA,
         "version": VERSION,
-        "builder": ir_level.written(),  # extension: the builder's level it is made for (docs/acrmgpack.md)
+        "builder": ir_level.written(
+            bool(road_marks)
+        ),  # extension: the builder's level it is made for (docs/acrmgpack.md)
         "id": ir_id,
         "name": name,
         "location": {

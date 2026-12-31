@@ -1,6 +1,6 @@
 ### Added
 
-- **The road's real painted lines** (France, and wherever the aerial photos are sharp enough): the build reads them in the
+- **The road's real painted lines** (France): the build reads them in the
   photos and puts them where they are: the centre line (dashed, solid, mixed) and its arrows, dashed edge lines,
   pedestrian crossings, stop and give-way lines, on the side roads too, each as worn as it is. Fetch downloads the photos
   of the road. Terrain > Advanced settings > *Read in the aerial photos* turns it off: the lines are then placed by the

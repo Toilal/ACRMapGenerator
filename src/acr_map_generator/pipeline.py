@@ -400,12 +400,6 @@ def _road_photos(st: Stage):
     return fetch(st)
 
 
-def _road_photos_out(st: Stage) -> list[Path | None]:
-    from .process.road_photos import complete
-
-    return [complete(st)]
-
-
 def _road_marks(st: Stage):
     from .process.road_paint import read_paint
 
@@ -628,7 +622,7 @@ STEPS: list[Step] = [
         ("reach", "junctions"),
         lambda st: {"provider": _provider(st, "imagery")},
         _road_photos,
-        _road_photos_out,
+        lambda st: [manifest.layer_path(st.area, "road_photos")],
         source=("road_photos", "imagery"),
         doc="aerial photos of the road at 20 cm, where the painted lines are read ([road_lines] from_photos)",
         optional=_reads_lines,
@@ -865,19 +859,18 @@ def _imagery_fallback(st: Stage) -> dict | None:
     return fallback(st.area)
 
 
-# the landuse step's while its provider's server failed: run again, the squares not there are asked for again. Nothing
+# the landuse and road_photos steps' while their server failed: run again, what is not there is asked for again. Nothing
 # waits for them, so the app does not count it as something to fetch or build (status: "waiting"), and a build runs the
 # step only where it is asked for by name (Fetch, --to landuse): each time, it could wait for the server
 SERVER_FAILED = "{failed} failed at the last Fetch"
 
 
 def _waiting(st: Stage, step: Step) -> str | None:
-    """Why a step is out of date only because its server failed (landuse), else None."""
-    if step.name != "landuse":
-        return None
-    from .process.landuse import failed
+    """Why a step is out of date only because its server failed (landuse, road_photos), else None."""
+    from .process import landuse, road_photos
 
-    down = failed(st.area)
+    failed = {"landuse": landuse.failed, "road_photos": road_photos.failed}.get(step.name)
+    down = failed(st.area) if failed else None
     return SERVER_FAILED.format(**down) if down else None
 
 
@@ -925,7 +918,7 @@ def _closure(targets: list[str] | None) -> list[str]:
 
 def status(stage: Stage | str) -> list[dict]:
     """Per step: name, state (ok / stale / missing / n/a), reason, built_at, seconds; "waiting": True where it is out of
-    date only because its server failed, and the stage goes without (landuse)."""
+    date only because its server failed, and the stage goes without (landuse, road_photos)."""
     st = _resolve(stage)
     recorded = manifest.load(st.area).get("steps", {})
     # fingerprints as they would be if every step were rebuilt in order from the recorded state

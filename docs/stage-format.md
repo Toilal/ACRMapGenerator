@@ -555,8 +555,8 @@ limits: in towns the rules can mistake a pavement edge for a wall and a street f
 
 The road's painted lines. Only the stage IR uses them. Two ways:
 
-- **Read in the aerial photos** (`from_photos`, on by default), where the stage's imagery source has 25 cm per pixel or
-  finer (France's IGN BD ORTHO: 20 cm): the centre line with its kind (dashed, solid, mixed) and its arrows, dashed edge
+- **Read in the aerial photos** (`from_photos`, on by default), in France, whose IGN BD ORTHO has 20 cm per pixel (other
+  countries' lines have other lengths and colours, which the search does not know): the centre line with its kind (dashed, solid, mixed) and its arrows, dashed edge
   lines, pedestrian crossings band by band, stop and give-way lines, on the stage's road and its side roads, each as worn
   as the photo shows it. Fetch downloads the photos (`build/road_photos/`), the build reads them (`process/road_paint.py`,
   a few minutes for 20 km, once) into `build/road_marks/marks.json`. Where the photo hides a line (trees, cars, shadows)
@@ -589,7 +589,8 @@ The lines are road paint laid on the asphalt (`render/road_marks.glb`, [stage-ir
 above it, partly worn, on asphalt, concrete and cobblestones only, drawn by the builder in the game's own decal
 material. The road's mesh and how it drives do not change with them.
 
-`marks.json`: `schema` (`road_marks/1`), `crs` (the stage's), `read` (whether there were photos), `lines` (`kind`,
+`marks.json`: `schema` (`road_marks/1`), `crs` (the stage's), `read` (whether there were photos), `unseen` (points of the road no photo
+shows: the rules' lines are drawn there), `lines` (`kind`,
 `points` [[E, N], ...], `width` in m, at most 0.95, `wear` from 1 clear to 5 nearly gone) and `shapes` (arrows: `kind`,
 `triangles` [[[E, N] x 3], ...], `along` [E, N], `wear`).
 

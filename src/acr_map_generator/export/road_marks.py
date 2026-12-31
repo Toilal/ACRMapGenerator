@@ -2,13 +2,14 @@
 
 The game draws its own road markings so: flat meshes LIFT above the asphalt, in a decal material. Here each mark (a line
 along a path, or triangles for an arrow) becomes strips of road paint whose heights are the collision mesh's, all in one
-material, MATERIAL, with one texture of our own (road_marks.dds for the builder, road_marks.png for the 3D view).
+material, MATERIAL, with one texture of our own: road_marks.dds, and beside it the same as PICTURE, for the app's 3D view
+alone (stage.json does not name it and a stage pack goes without).
 
 The texture has one column per level of wear (WEARS: from 1 clear to 5 nearly gone), COLUMN m wide, and repeats every
 REPEAT m along the line: the UVs are metres, so a line of any width up to COLUMN has the same grain.
 
 Where the marks come from: `marks_file`, the lines read in the aerial photos (process/road_paint.py), where the stage has
-photos sharp enough; else the rules of export/road_lines.py.
+photos that can be read; else, and where a photo is missing, the rules of export/road_lines.py.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from ..core.curve import arc_length
 from ..core.surfaces import SURFACES
@@ -26,12 +28,14 @@ from .gltf import write_glb
 
 MATERIAL = "road_paint"
 SCHEMA = "road_marks/1"
+PICTURE = "render/road_marks.png"
 LIFT = 0.008  # m above the road, as the game's own markings
 WEARS = (1, 2, 3, 4, 5)
 COLUMN = 0.95  # m of paint across, for each level of wear
 MARGIN = 0.025  # m clear on both sides of a column: no level shows in its neighbour from afar
 REPEAT = 4.0  # m along the line
 PX = 1024
+UNSEEN = 8.0  # m from the middle of a road no photo shows: its lines are the rules'
 STEP = 1.0  # m between two rows of a strip: the road under it is flat to a few millimetres
 GREY = 200  # sRGB, as the game's marks
 # each level's paint left (share of the area) and how opaque that is
@@ -44,6 +48,7 @@ class Marks:
 
     lines: list[tuple] = field(default_factory=list)
     shapes: list[tuple] = field(default_factory=list)
+    unseen: np.ndarray = field(default_factory=lambda: np.zeros((0, 2)))  # the stage's road where no photo shows it
 
     def summary(self) -> str:
         if not self.lines and not self.shapes:
@@ -73,19 +78,32 @@ def read_marks(file: Path, crs: str) -> Marks | None:
     wear = lambda x: x["wear"] if x.get("wear") in WEARS else 1  # noqa: E731
     lines = [(x["kind"], np.array(x["points"], float), float(x["width"]), wear(x)) for x in j["lines"]]
     shapes = [(x["kind"], np.array(x["triangles"], float), tuple(x["along"]), wear(x)) for x in j["shapes"]]
-    return Marks([x for x in lines if len(x[1]) > 1], shapes)
+    return Marks([x for x in lines if len(x[1]) > 1], shapes, np.array(j.get("unseen", []), float).reshape(-1, 2))
 
 
 def chosen(read: Marks, rules: Marks, cfg) -> Marks:
     """The marks read, as [road_lines] wants them: its `edges` and `centre` leave lines out, a `centre` other than auto is
-    the rules' line."""
+    the rules' line. Where no photo shows the road, the rules' lines."""
     gone = set() if cfg.edges else {"edge"}
     if cfg.centre != "auto":
         gone |= {"centre", "arrow"}
     lines = [x for x in read.lines if x[0] not in gone]
     if cfg.centre not in ("auto", "none"):
         lines += [x for x in rules.lines if x[0] == "centre"]
+    if len(read.unseen):
+        tree = cKDTree(read.unseen)
+        dark = lambda p: tree.query(p)[0] < UNSEEN  # noqa: E731
+        whole = {"centre"} if cfg.centre != "auto" else set()
+        lines = [q for x in lines for q in (_cut(x, ~dark(x[1])) if x[0] in {"centre", "edge"} - whole else [x])] + [
+            q for x in rules.lines if x[0] not in whole for q in _cut(x, dark(x[1]))
+        ]
     return Marks(lines, [x for x in read.shapes if x[0] not in gone])
+
+
+def _cut(line: tuple, on: np.ndarray) -> list[tuple]:
+    """The parts of a line whose points are `on`."""
+    kind, p, width, wear = line
+    return [(kind, p[a:b], width, wear) for a, b in _runs(on) if b - a > 1]
 
 
 def paved(prims: dict, surfaces: dict) -> dict:
@@ -264,12 +282,11 @@ def write(folder: Path, marks: Marks, ground, near) -> dict | None:
     write_glb(to / "road_marks.glb", pos, nrm, uv, {MATERIAL: tri}, mesh_name="road_marks")
     paint = paint_picture()
     write_bc3_dds(to / "road_marks.dds", paint)
-    Image.fromarray(paint, "RGBA").save(to / "road_marks.png", optimize=True)
+    Image.fromarray(paint, "RGBA").save(folder / PICTURE, optimize=True)
     return {
         "schema": SCHEMA,
         "file": "render/road_marks.glb",
         "texture": "render/road_marks.dds",
-        "picture": "render/road_marks.png",
         "triangles": int(len(tri)),
         "wear": {str(w): sum(1 for x in (*marks.lines, *marks.shapes) if x[3] == w) for w in WEARS},
     }

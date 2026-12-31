@@ -27,7 +27,7 @@
   "terrain.adv.ditchHard": "Las cunetas de hormigón se conducen como asfalto",
   "terrain.adv.centre.title": "La línea central donde la carretera es lo bastante ancha: Auto es discontinua y continua en las curvas cerradas",
   "terrain.adv.fromPhotos": "Leídas en las fotos aéreas",
-  "terrain.adv.fromPhotos.title": "Las líneas reales, pasos de peatones, líneas de stop y de ceda el paso, leídas en las fotos aéreas donde son lo bastante nítidas (20 cm: Francia, por ejemplo). Desactivado, o en otros lugares: líneas colocadas según las reglas de abajo",
+  "terrain.adv.fromPhotos.title": "Las líneas reales, pasos de peatones, líneas de stop y de ceda el paso, leídas en las fotos aéreas (solo en Francia). Desactivado, o en otros lugares: líneas colocadas según las reglas de abajo",
   "terrain.adv.centre": "Línea central",
   "terrain.adv.centre.auto": "Auto (continua en curvas)",
   "terrain.adv.centre.dashed": "Discontinua",

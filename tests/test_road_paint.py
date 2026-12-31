@@ -140,12 +140,14 @@ def test_road_lines_settings_leave_lines_out_of_those_read():
 
 
 class Source:
-    info = SimpleNamespace(id="drawn", res=0.2)
+    info = SimpleNamespace(id="ign_bdortho", res=0.2)
+    bad = ()
     fails_after = 99
 
     def fetch_jpeg(self, bounds, px, crs):
+        self.asked.append(bounds[:2])
         self.fails_after -= 1
-        if self.fails_after < 0:
+        if self.fails_after < 0 or len(self.asked) in self.bad:
             raise RuntimeError("server down")
         return b"jpeg"
 
@@ -153,7 +155,9 @@ class Source:
 @pytest.fixture
 def stage(tmp_path, monkeypatch):
     source = Source()
+    source.asked = []
     monkeypatch.setattr(registry, "select", lambda kind, area: source)
+    monkeypatch.setattr(manifest, "made_by", lambda area, kind: "ign_bdortho")
     monkeypatch.setattr("acr_map_generator.process.junctions._guide", lambda area: np.array([[0.0, 0.0], [600.0, 0.0]]))
     monkeypatch.setattr("acr_map_generator.process.junctions.side_road_lines", lambda stage: [])
     layers = {}
@@ -163,21 +167,81 @@ def stage(tmp_path, monkeypatch):
     return SimpleNamespace(area=area, source=source, config=SimpleNamespace(road_lines=RoadLinesConfig()))
 
 
-def test_the_photos_are_asked_for_again_after_a_server_failed(stage):
-    stage.source.fails_after = 2
+def test_what_a_failed_server_left_out_is_asked_for_again(stage):
     index = road_photos.fetch(stage)
-    assert len(json.loads(index.read_text())["tiles"]) == 2 and road_photos.complete(stage) is None
-    stage.source.fails_after = 99
-    assert road_photos.complete(stage) is None
+    whole = json.loads(index.read_text())["tiles"]
+    assert len(whole) > 6 and road_photos.failed(stage.area) is None
+    for i, j in whole:
+        (index.parent / road_photos.TIER.file(i, j)).unlink()
+    stage.source.asked.clear()
+    stage.source.fails_after = 2
     road_photos.fetch(stage)
-    assert road_photos.complete(stage) == index and len(json.loads(index.read_text())["tiles"]) > 2
+    assert len(json.loads(index.read_text())["tiles"]) == 2
+    assert len(stage.source.asked) == 2 + road_photos.GIVE_UP
+    assert len(road_photos.failed(stage.area)["missing"]) == len(whole) - 2
+    stage.source.fails_after = 99
+    road_photos.fetch(stage)
+    assert json.loads(index.read_text())["tiles"] == whole and road_photos.failed(stage.area) is None
+
+
+def test_one_tile_that_fails_does_not_stop_the_others(stage):
+    stage.source.bad = (2,)
+    index = road_photos.fetch(stage)
+    assert len(road_photos.failed(stage.area)["missing"]) == 1
+    assert len(json.loads(index.read_text())["tiles"]) == len(stage.source.asked) - 1
+
+
+def test_a_failed_server_leaves_the_step_waiting_not_missing(stage):
+    from acr_map_generator import pipeline
+
+    stage.source.bad = (1,)
+    road_photos.fetch(stage)
+    why = pipeline._waiting(stage, pipeline.BY_NAME["road_photos"])
+    assert why == pipeline.SERVER_FAILED.format(failed="ign_bdortho")
+    assert pipeline._waiting(stage, pipeline.BY_NAME["road_marks"]) is None
+
+
+def test_the_rules_lines_are_drawn_where_no_photo_is():
+    x = np.arange(0, 101, 2.0)
+    line = lambda y: np.column_stack([x, np.full(len(x), y)])  # noqa: E731
+    unseen = np.column_stack([np.arange(50, 101, 2.0), np.zeros(26)])
+    read = rm.Marks([("centre", line(0.3), 0.12, 3), ("stop", line(5)[:4], 0.5, 1)], unseen=unseen)
+    rules = rm.Marks([("centre", line(0), 0.12, 1), ("edge", line(3), 0.12, 1)])
+    got = rm.chosen(read, rules, RoadLinesConfig()).lines
+    ends = {(k, p[0, 1]): (p[0, 0], p[-1, 0]) for k, p, *_ in got}
+    assert ends[("centre", 0.3)] == (0, 42) and ends[("centre", 0)] == (44, 100)
+    assert ends[("edge", 3)] == (44, 100) and ("stop", 5) in ends
+    solid = rm.chosen(read, rules, RoadLinesConfig(centre="solid")).lines
+    assert [len(p) for k, p, *_ in solid if k == "centre"] == [len(x)]
+
+
+@pytest.mark.parametrize("side", [1, -1])
+def test_a_mixed_line_has_its_dashes_on_their_own_side(side):
+    solid, dashed = -0.12 * side, 0.12 * side
+    paint = [(2, LONG - 2, solid - 0.05, solid + 0.05)]
+    paint += [(a, a + 3, dashed - 0.05, dashed + 0.05) for a in range(4, 390, 13)]
+    road = the_road()
+    strip = paint_lines.unroll(road.cl, Drawn(paint), *road_paint._main_road(road))
+    runs = [(a, a + 195, "mixed 3/10", 1) for a in range(100, 1500, 195)]
+    drawn = paint_lines.draw(strip, paint_lines.Line(np.zeros(len(strip)), runs))
+    short, long = ([p for _, p, *_ in drawn if (np.ptp(p[:, 0]) < 4) == want] for want in (True, False))
+    assert len(short) > 20 and len(long) == len(runs)
+    assert all(p[:, 1].mean() * side > 0.1 for p in short) and all(p[:, 1].mean() * side < -0.1 for p in long)
+    starts = np.array([p[0, 0] for p in short if np.ptp(p[:, 0]) > 2.8])
+    assert np.abs((starts - 4 + 6.5) % 13 - 6.5).max() < 0.7
+
+
+def test_a_run_just_as_long_as_a_dash_may_be_alone():
+    assert paint_lines._side_runs([(100, 126)], np.zeros(300)) == [(100, 126, "?")]
 
 
 def test_lines_are_read_only_where_the_photos_are_sharp_enough(stage, monkeypatch):
     assert road_photos.wanted(stage)
     for res in (0.0, 0.4, 10.0):
-        monkeypatch.setattr(stage.source, "info", SimpleNamespace(id="drawn", res=res))
+        monkeypatch.setattr(stage.source, "info", SimpleNamespace(id="ign_bdortho", res=res))
         assert not road_photos.wanted(stage)
-    monkeypatch.setattr(stage.source, "info", SimpleNamespace(id="drawn", res=0.2))
+    monkeypatch.setattr(stage.source, "info", SimpleNamespace(id="another_country", res=0.2))
+    assert not road_photos.wanted(stage)
+    monkeypatch.setattr(stage.source, "info", SimpleNamespace(id="ign_bdortho", res=0.2))
     stage.config.road_lines = RoadLinesConfig(from_photos=False)
     assert not road_photos.wanted(stage)

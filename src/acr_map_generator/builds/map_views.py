@@ -850,7 +850,10 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
         fb["answers"] = (answers or {}).get(fb["failed"])
         if not fb["answers"]:
             todo.remove("imagery")
-    down = _landuse_failed_view(st) if any(r.get("waiting") for r in steps) else None
+    waiting = {r["step"] for r in steps if r.get("waiting")}
+    if "road_photos" in waiting:
+        todo.remove("road_photos")
+    down = _landuse_failed_view(st) if "landuse" in waiting else None
     if down:
         down["answers"] = (answers or {}).get(down["failed"])
         if not down["answers"] or down.get("again"):
