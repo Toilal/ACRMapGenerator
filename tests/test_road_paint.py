@@ -1288,6 +1288,21 @@ def test_a_stretch_mostly_too_narrow_stops_a_line_in_a_hole(monkeypatch):
     assert not [q for q in got if q[0] < 157 and q[1] > 155]
 
 
+def test_a_width_that_flickers_does_not_stop_a_line(monkeypatch):
+    was = paint_lines.main_centre
+
+    def flickering(strip, on_crossing):
+        line, seen = was(strip, on_crossing)
+        at = np.arange(len(strip)) * paint_lines.STEP
+        for a in np.arange(146, 164, 3.4):
+            seen.asphalt = seen.asphalt & ~((at > a) & (at < a + 0.8))
+        return line, seen
+
+    monkeypatch.setattr(paint_lines, "main_centre", flickering)
+    got = filled([(100, 230, -0.07, 0.07)], (100, 130, "solid"), (180, 230, "solid"))
+    assert any(q[0] < 146 and q[1] > 164 for q in got)
+
+
 def test_a_narrow_place_with_a_wide_speck_in_it_stops_a_line_in_a_hole(monkeypatch):
     was = paint_lines.main_centre
 
@@ -1398,6 +1413,12 @@ def test_a_line_near_the_right_end_of_the_stop_line_does_not_make_the_corner():
     photos = Painted((0, 9, -0.25, 0.25, 180), (-9, 0, -0.25, 0.25, 100))
     joined(bar, [(0, -20), (0, -0.35)], [(4.6, -20), (4.6, -2.5)], photos=photos)
     assert bar.a[0] == pytest.approx(-0.06, abs=0.01) and bar.b[0] == 5
+
+
+def test_from_the_junctions_side_the_corner_is_at_the_centre_lines_end_too():
+    bar = a_bar(0.0, 5.0)
+    joined(bar, [(1.3, 20), (1.3, 0.4)], [(4.6, 20), (4.6, 1.2)])
+    assert bar.b[0] == 5
 
 
 def test_a_line_in_two_pieces_in_a_bend_makes_one_corner():
@@ -1528,7 +1549,7 @@ def test_a_solid_line_under_an_arrow_is_dashes_as_far_as_they_are_seen(more):
     arrows = np.zeros(2000, bool)
     arrows[935:965] = True
     runs = [(200, 950, "solid", 3), (950, 1050, "solid", 3), (1050, 1800, "solid", 3)]
-    got = paint_lines._dashed_at(arrows, runs, ridge_of(dashes, more=more))
+    got = paint_lines._dashed_at(arrows, arrows, runs, ridge_of(dashes, more=more))
     solid, drawn = ([q for q in got if q[2] == k] for k in ("solid", "3/1.3"))
     assert solid[0][0] == 200 and solid[-1][1] == 1800 and all(q[1] < 965 or q[0] > 935 for q in solid)
     assert not any(q[0] < 965 and q[1] > 935 for q in got) and {q[3] for q in got} == {3}
@@ -1546,14 +1567,16 @@ def test_a_solid_line_beside_the_dashes_of_an_arrow_stays_whole():
     runs = [(200, 690, "solid", 3), *((a, b, "3/1.3", 3) for a, b in dashes), (1210, 1800, "solid", 3)]
     ridge = ridge_of(dashes, solid=0.0)
     ridge[200:690] = ridge[1210:1800] = 20
-    assert paint_lines._dashed_at(arrows, runs, ridge) == runs
+    assert paint_lines._dashed_at(arrows, arrows, runs, ridge) == runs
 
 
 def test_no_solid_line_is_left_under_an_arrow_near_its_end():
     dashes = [(round(u), round(u) + 15) for u in np.arange(700, 1000, 21.65)]
     arrows = np.zeros(2000, bool)
     arrows[935:965] = True
-    got = paint_lines._dashed_at(arrows, [(200, 990, "solid", 3), (990, 1800, "mixed 3/10", 3)], ridge_of(dashes))
+    got = paint_lines._dashed_at(
+        arrows, arrows, [(200, 990, "solid", 3), (990, 1800, "mixed 3/10", 3)], ridge_of(dashes)
+    )
     assert [q[:3] for q in got if q[1] > 940] == [(q[0], q[1], "3/1.3") for q in got if 964 < q[0] < 990] + [
         (990, 1800, "mixed 3/10")
     ]
@@ -1571,7 +1594,7 @@ def test_the_dashes_of_an_arrow_never_touch(period):
     dashes = [(round(u), round(u) + 15) for u in np.arange(600, 1400, period / paint_lines.STEP)]
     for seed in range(20):
         ridge = ridge_of(dashes, more=10.0) + noisy(seed)
-        got = [q for q in paint_lines._dashed_at(arrows, [(200, 1800, "solid", 3)], ridge) if q[2] == "3/1.3"]
+        got = [q for q in paint_lines._dashed_at(arrows, arrows, [(200, 1800, "solid", 3)], ridge) if q[2] == "3/1.3"]
         assert len(got) > 10 and min(b[0] - a[1] for a, b in zip(got, got[1:], strict=False)) >= 3
 
 
@@ -1580,17 +1603,41 @@ def test_a_noisy_solid_line_is_dashes_only_near_the_arrow():
     arrows[935:965] = True
     long = []
     for seed in range(40):
-        got = paint_lines._dashed_at(arrows, [(200, 1800, "solid", 3)], ridge_of([]) + noisy(seed))
+        got = paint_lines._dashed_at(arrows, arrows, [(200, 1800, "solid", 3)], ridge_of([]) + noisy(seed))
         dashes = [q for q in got if q[2] == "3/1.3"]
         long.append((dashes[-1][1] - dashes[0][0]) * paint_lines.STEP)
     assert np.median(long) < 35 and np.percentile(long, 90) < 60
+
+
+def test_no_solid_line_is_left_under_an_arrow_whatever_is_seen():
+    for seed in range(300):
+        arrows = np.zeros(2000, bool)
+        at = 205 + 5 * seed
+        arrows[at : at + 30] = True
+        got = paint_lines._dashed_at(arrows, arrows, [(200, 1800, "solid", 3)], ridge_of([]) + noisy(seed))
+        assert not any(q[0] < min(at + 30, 1800) and q[1] > at for q in got)
+
+
+@pytest.mark.parametrize("solid", [False, True])
+def test_between_two_arrows_of_a_row_there_are_only_dashes(solid):
+    def arrow(at, forward):
+        parts = [(at, at + 4, -0.1, 0.1), (at + 4, at + 6, -0.45, 0.45)]
+        return parts if forward else [(at + 2, at + 6, -0.1, 0.1), (at, at + 2, -0.45, 0.45)]
+
+    road = the_road()
+    drawn = Drawn([*arrow(200, True), *arrow(245, not solid)])
+    strip = paint_lines.unroll(road.cl, drawn, *road_paint._main_road(road))
+    line = paint_lines.Line(np.zeros(len(strip)), [(a, a + 200, "solid", 1) for a in range(700, 1900, 200)])
+    shapes, line, _ = paint_lines.arrows(strip, line, np.zeros(len(strip), bool))
+    assert len(shapes) == 2
+    assert any(q[2] == "solid" and 1035 < q[0] and q[1] < 1225 for q in line.runs) == solid
 
 
 def test_the_solid_line_after_an_arrow_keeps_its_wear():
     arrows = np.zeros(2000, bool)
     arrows[935:965] = True
     runs = [(200, 945, "solid", 1), (945, 1800, "solid", 5)]
-    got = paint_lines._dashed_at(arrows, runs, ridge_of([]))
+    got = paint_lines._dashed_at(arrows, arrows, runs, ridge_of([]))
     assert [q[3] for q in got if q[2] == "solid"] == [1, 5]
     assert all(q[3] == (1 if q[0] < 945 else 5) for q in got)
 
@@ -1598,9 +1645,9 @@ def test_the_solid_line_after_an_arrow_keeps_its_wear():
 def test_a_solid_line_without_an_arrow_and_a_mixed_one_stay():
     dashes = [(round(u), round(u) + 15) for u in np.arange(700, 1200, 21.65)]
     arrows, runs = np.zeros(2000, bool), [(200, 1800, "solid", 3)]
-    assert paint_lines._dashed_at(arrows, runs, ridge_of(dashes)) == runs
+    assert paint_lines._dashed_at(arrows, arrows, runs, ridge_of(dashes)) == runs
     arrows[935:965], runs = True, [(200, 1800, "mixed 3/1.3", 3)]
-    assert paint_lines._dashed_at(arrows, runs, ridge_of(dashes)) == runs
+    assert paint_lines._dashed_at(arrows, arrows, runs, ridge_of(dashes)) == runs
 
 
 def test_the_centre_line_at_a_stop_line_is_its_roads_wherever_it_is(monkeypatch):

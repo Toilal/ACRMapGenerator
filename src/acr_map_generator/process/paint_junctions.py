@@ -335,9 +335,8 @@ def _leading(bar: Bar, lines: list[tuple], out: float, joins: float, blocked) ->
     def mid_bar(x) -> bool:
         """Whether it is off the end where the centre line comes, the left one for the traffic: rather a line between
         two lanes."""
-        if out != bar.out:
-            return ENDS < x[1] < bar.long - ENDS
-        return (bar.long - x[1] if bar.way @ np.array([-x[2][1], x[2][0]]) > 0 else x[1]) > ENDS
+        left = np.array([-x[2][1], x[2][0]]) * (1 if out == bar.out else -1)
+        return (bar.long - x[1] if bar.way @ left > 0 else x[1]) > ENDS
 
     return sorted(found, key=lambda x: (x[0] > 0 or x[5] > DASH_LONG, mid_bar(x), abs(x[0])))
 

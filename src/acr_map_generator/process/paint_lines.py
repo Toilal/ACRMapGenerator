@@ -741,22 +741,27 @@ def arrows(strip: Strip, line: Line, crossed: np.ndarray) -> tuple[list[tuple], 
     under = lambda a, b: any(u - 2 < (a + b) / 2 < v + 2 for u, v, _ in found)  # noqa: E731
     left = [q for q in line.runs if q[2] == "solid" or q[2].startswith("mixed") or not under(q[0], q[1])]
     rows = np.zeros(len(strip), bool)
-    for a, b, _ in found:
+    between = rows.copy()
+    for a, b, forward in found:
         rows[a:b] = True
-    return shapes, Line(line.track, _dashed_at(rows, left, _ridge_along(strip, line.track))), rows
+        for c, _, other in found:
+            if other == forward and 0 < (c - a) * STEP < 70:
+                between[b:c] = True
+    return shapes, Line(line.track, _dashed_at(rows, between, left, _ridge_along(strip, line.track))), rows
 
 
-def _dashed_at(arrows: np.ndarray, runs: list[tuple], ridge: np.ndarray) -> list[tuple]:
+def _dashed_at(arrows: np.ndarray, between: np.ndarray, runs: list[tuple], ridge: np.ndarray) -> list[tuple]:
     """The runs, with a solid line that has an arrow on it cut into 3/1.3 dashes from there on, as far as these are
     seen: such an arrow is only ever between them, on paint whose gaps an older line under it may fill. arrows: their
-    rows."""
+    rows; between: those from one to the next of its row."""
     solid = np.zeros(len(ridge), bool)
     for a, b, kind, _ in runs:
         solid[a:b] |= kind == "solid"
     if not (arrows & solid).any():
         return runs
     seen, turn = _dash_beat(ridge, ~maximum_filter1d(arrows, 13))
-    near = maximum_filter1d(arrows, int(6 * PERIOD["3/1.3"] / STEP) | 1)  # three dashes on both sides, seen or not
+    # three dashes on both sides and all those between two arrows, seen or not
+    near = between | maximum_filter1d(arrows, int(6 * PERIOD["3/1.3"] / STEP) | 1)
     beside, dashes, cuts = maximum_filter1d(arrows, 5), [], []
     for a, b in runs_of(solid, gap=0.0, least=0.0):
         for u, v in runs_of(seen[a:b] | near[a:b], gap=5.0, least=0.0):
@@ -764,7 +769,9 @@ def _dashed_at(arrows: np.ndarray, runs: list[tuple], ridge: np.ndarray) -> list
                 continue
             new = [q for q in _on_beat(turn, a + u, a + v) if not beside[slice(*q)].any()]
             dashes += new
-            first, last = (new[0][0] - 7, new[-1][1] + 7) if new else (a + u, a + v)
+            under = a + u + np.flatnonzero(arrows[a + u : a + v])
+            first = min([under[0], *(q[0] - 7 for q in new)])
+            last = max([under[-1] + 1, *(q[1] + 7 for q in new)])
             cuts.append((a if u == 0 else first, b if a + v == b else last))
     out = [q for q in runs if q[2] != "solid"]
     for a, b, kind, wear in (q for q in runs if q[2] == "solid"):
@@ -845,7 +852,8 @@ def fill_holes(line: Line, ev: Evidence, taken: np.ndarray) -> Line:
         middle = (a + b) // 2
         near, far = (ev.asphalt[max(0, middle - m) : middle + m].mean() for m in (3 * reach // 2, 3 * reach))
         narrow = (~ev.asphalt[a:b]).sum() * STEP
-        if narrow + (b - a) * STEP < 2 * DIP and (near > 0.65 and far > 0.5 or far > 0.7):
+        few = narrow < DIP / 2 or narrow + (b - a) * STEP < 2 * DIP
+        if few and (near > 0.65 and far > 0.5 or far > 0.7):
             # else a narrow road with wider places
             asphalt[a:b] = True
     free = ev.strip.read & asphalt & ~taken
