@@ -1,0 +1,183 @@
+"""The painted lines read in the aerial photos (process/road_paint.py and paint_*.py), on a drawn photo of a known road,
+and where the photos come from (process/road_photos.py)."""
+
+import json
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from scipy.ndimage import gaussian_filter, map_coordinates
+
+from acr_map_generator.core import manifest, registry
+from acr_map_generator.core.stage import RoadLinesConfig
+from acr_map_generator.export import road_marks as rm
+from acr_map_generator.process import paint_lines, road_paint, road_photos
+from acr_map_generator.process.paint_road import Road, Ways
+
+LONG = 400.0
+FINE = 0.05  # m per pixel of the drawing, before the camera's blur
+CROSSING = 120.0  # m along the road
+MOUTH = 250.0
+
+
+class Drawn(road_photos.Photos):
+    """A photo at 20 cm of a road to the east along N = 0, on E 0..400, with a side road to the north."""
+
+    def __init__(self, paint, half=3.5):
+        self.x0, self.y1 = -20.0, 50.0
+        w, h = int((LONG + 40) / FINE), int(80 / FINE)
+        e = self.x0 + (np.arange(w) + 0.5) * FINE
+        n = self.y1 - (np.arange(h) + 0.5) * FINE
+        rng = np.random.default_rng(1)
+        ground = np.full((h, w), 60.0, np.float32)
+        ground[np.abs(n) < half] = 110
+        ground[np.ix_((n > 0), np.abs(e - MOUTH) < 3.0)] = 110
+        for e0, e1, n0, n1 in paint:
+            ground[np.ix_((n > n0) & (n < n1), (e > e0) & (e < e1))] = 215
+        k = int(road_photos.RES / FINE)
+        g = gaussian_filter(ground, 0.5 * k)[k // 2 :: k, k // 2 :: k]
+        self.picture = g + rng.normal(0, 1.5, g.shape)
+
+    def rgb(self, p):
+        p = np.asarray(p, float)
+        at = [(self.y1 - p[..., 1]) / road_photos.RES - 0.5, (p[..., 0] - self.x0) / road_photos.RES - 0.5]
+        v = map_coordinates(self.picture, at, np.float32, order=1, mode="nearest")
+        return np.stack([v, v, v], axis=-1)
+
+
+def dashes(period=13.0):
+    return [(a, a + 3, -0.07, 0.07) for a in np.arange(2, LONG - 3, period)]
+
+
+def the_road(paved=True):
+    x = np.arange(0, LONG + 1, 2.0)
+    cl, half = np.column_stack([x, np.zeros(len(x))]), np.full(len(x), 3.5)
+    side = np.column_stack([np.full(41, MOUTH), np.arange(0, 41.0)])
+    way = lambda name, kind, line: {  # noqa: E731
+        "properties": {"highway": kind, "name": name},
+        "geometry": {"coordinates": line.tolist()},
+    }
+    ways = Ways([way("Main", "secondary", cl), way("Side", "residential", side)])
+    return Road(cl, half, half, np.full(len(x), paved), [side], None, ways)
+
+
+def of(lines, kind):
+    return [np.asarray(p) for k, p, *_ in lines if k == kind]
+
+
+@pytest.fixture(scope="module")
+def town():
+    """Dashes, a crossing of seven bands at 120 m, a give-way line at the side road's mouth."""
+    bands = [(CROSSING, CROSSING + 3, y - 0.25, y + 0.25) for y in np.arange(-3, 3.1)]
+    clear = [q for q in dashes() if q[1] < CROSSING - 1 or q[0] > CROSSING + 4]
+    give_way = [(MOUTH - 3 + k, MOUTH - 2.5 + k, 3.45, 3.95) for k in range(6)]
+    return road_paint.read(the_road(), Drawn(clear + bands + give_way))
+
+
+def test_the_dashes_of_the_centre_line_are_found_in_their_place(town):
+    centre = of(town[0], "centre")
+    main = [p for p in centre if np.abs(p[:, 1]).max() < 0.2 and np.abs(p[:, 0] - CROSSING).min() > 5]
+    assert len(main) == pytest.approx(30, abs=1)
+    assert all(abs(np.ptp(p[:, 0]) - 3) < 0.8 for p in main)
+    starts = np.array([p[:, 0].min() for p in main])
+    off = (starts - 2 + 6.5) % 13 - 6.5
+    assert np.abs(off).max() < 0.7
+
+
+def test_a_crossing_is_read_band_by_band(town):
+    bands = of(town[0], "crossing")
+    assert 7 <= len(bands) <= 8
+    middles = np.array([p.mean(0) for p in bands])
+    assert middles[:, 0] == pytest.approx(CROSSING + 1.5, abs=0.4)
+    assert np.sort(middles[:, 1])[:7] == pytest.approx(np.arange(-3, 3.1), abs=0.15)
+    assert [np.hypot(*(p[1] - p[0])) for p in bands] == pytest.approx([3.0] * len(bands), abs=0.5)
+
+
+def test_a_give_way_line_is_told_from_a_stop_line(town):
+    blocks = of(town[0], "give way")
+    assert 5 <= len(blocks) <= 7 and not of(town[0], "stop")
+    assert np.mean(blocks, axis=(0, 1)) == pytest.approx([MOUTH - 0.25, 3.7], abs=0.6)
+    stop = [(MOUTH - 3, MOUTH + 3, 3.45, 3.95)]
+    lines, _ = road_paint.read(the_road(), Drawn(dashes() + stop))
+    assert len(of(lines, "stop")) == 1 and not of(lines, "give way")
+    assert np.ptp(of(lines, "stop")[0][:, 0]) == pytest.approx(6, abs=0.8)
+
+
+def test_a_bare_road_has_no_line():
+    lines, shapes = road_paint.read(the_road(), Drawn([]))
+    assert not lines and not shapes
+
+
+def test_nothing_is_read_on_loose_ground():
+    lines, _ = road_paint.read(the_road(paved=False), Drawn(dashes()))
+    assert not [p for p in of(lines, "centre") if np.abs(p[:, 1]).max() < 0.5]
+
+
+def test_a_solid_line_goes_on_under_what_hides_it():
+    photo = Drawn([(2, LONG - 2, -0.07, 0.07)])
+    a = int((180 - photo.x0) / road_photos.RES)
+    photo.picture[:, a : a + 60] = 40 + np.random.default_rng(2).normal(0, 12, (photo.picture.shape[0], 60))
+    lines, _ = road_paint.read(the_road(), photo)
+    along = np.concatenate([np.arange(p[:, 0].min(), p[:, 0].max(), 0.5) for p in of(lines, "centre") if len(p) > 1])
+    assert np.isin(np.arange(185, 190), np.round(along)).all()
+
+
+def test_worn_paint_is_told_from_fresh():
+    assert paint_lines.wear_of(0.6) == 1 and paint_lines.wear_of(0.05) == 5
+    assert [paint_lines.wear_of(x) for x in (0.5, 0.4, 0.3, 0.2, 0.1)] == [1, 2, 3, 4, 5]
+
+
+def test_road_lines_settings_leave_lines_out_of_those_read():
+    p = np.array([[0.0, 0.0], [5.0, 0.0]])
+    read = rm.Marks([(k, p, 0.12, 1) for k in ("centre", "edge", "stop")], [("arrow", np.zeros((1, 3, 2)), (1, 0), 1)])
+    rules = rm.Marks([("centre", p + 1, 0.12, 1), ("edge", p + 2, 0.12, 1)])
+    kinds = lambda **cfg: [x[0] for m in [rm.chosen(read, rules, RoadLinesConfig(**cfg))] for x in m.lines + m.shapes]  # noqa: E731
+    assert kinds() == ["centre", "edge", "stop", "arrow"]
+    assert kinds(edges=False) == ["centre", "stop", "arrow"]
+    assert kinds(centre="none") == ["edge", "stop"]
+    dashed = rm.chosen(read, rules, RoadLinesConfig(centre="dashed"))
+    assert [x[1][0, 0] for x in dashed.lines if x[0] == "centre"] == [1.0]
+
+
+class Source:
+    info = SimpleNamespace(id="drawn", res=0.2)
+    fails_after = 99
+
+    def fetch_jpeg(self, bounds, px, crs):
+        self.fails_after -= 1
+        if self.fails_after < 0:
+            raise RuntimeError("server down")
+        return b"jpeg"
+
+
+@pytest.fixture
+def stage(tmp_path, monkeypatch):
+    source = Source()
+    monkeypatch.setattr(registry, "select", lambda kind, area: source)
+    monkeypatch.setattr("acr_map_generator.process.junctions._guide", lambda area: np.array([[0.0, 0.0], [600.0, 0.0]]))
+    monkeypatch.setattr("acr_map_generator.process.junctions.side_road_lines", lambda stage: [])
+    layers = {}
+    monkeypatch.setattr(manifest, "record", lambda area, provider, file, kind: layers.update({kind: file}))
+    monkeypatch.setattr(manifest, "layer_path", lambda area, kind: layers.get(kind))
+    area = SimpleNamespace(crs="EPSG:2154", kind_dir=lambda kind: tmp_path / kind)
+    return SimpleNamespace(area=area, source=source, config=SimpleNamespace(road_lines=RoadLinesConfig()))
+
+
+def test_the_photos_are_asked_for_again_after_a_server_failed(stage):
+    stage.source.fails_after = 2
+    index = road_photos.fetch(stage)
+    assert len(json.loads(index.read_text())["tiles"]) == 2 and road_photos.complete(stage) is None
+    stage.source.fails_after = 99
+    assert road_photos.complete(stage) is None
+    road_photos.fetch(stage)
+    assert road_photos.complete(stage) == index and len(json.loads(index.read_text())["tiles"]) > 2
+
+
+def test_lines_are_read_only_where_the_photos_are_sharp_enough(stage, monkeypatch):
+    assert road_photos.wanted(stage)
+    for res in (0.0, 0.4, 10.0):
+        monkeypatch.setattr(stage.source, "info", SimpleNamespace(id="drawn", res=res))
+        assert not road_photos.wanted(stage)
+    monkeypatch.setattr(stage.source, "info", SimpleNamespace(id="drawn", res=0.2))
+    stage.config.road_lines = RoadLinesConfig(from_photos=False)
+    assert not road_photos.wanted(stage)

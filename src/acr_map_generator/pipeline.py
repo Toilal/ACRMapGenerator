@@ -388,12 +388,42 @@ def _stage_ir(st: Stage):
     return export_all(st)
 
 
-def _road_marks_params(st: Stage) -> dict:
-    """The stage's own road marks, by content: none, and the rules' lines are drawn."""
-    from .export.road_marks import marks_file
+def _reads_lines(st: Stage) -> bool:
+    from .process.road_photos import wanted
 
-    file = marks_file(st)
-    return {"road_marks": hashlib.sha256(file.read_bytes()).hexdigest()} if file.exists() else {}
+    return wanted(st)
+
+
+def _road_photos(st: Stage):
+    from .process.road_photos import fetch
+
+    return fetch(st)
+
+
+def _road_photos_out(st: Stage) -> list[Path | None]:
+    from .process.road_photos import complete
+
+    return [complete(st)]
+
+
+def _road_marks(st: Stage):
+    from .process.road_paint import read_paint
+
+    return read_paint(st)
+
+
+def _road_marks_params(st: Stage) -> dict:
+    """The road the lines are read on, and which photos of it are there (some may have failed)."""
+    from .core.road_edges import read_edges
+
+    photos = manifest.layer_path(st.area, "road_photos")
+    there = hashlib.sha256(photos.read_bytes()).hexdigest() if photos and photos.exists() else None
+    return {
+        "edges": read_edges(st.path),
+        "surface": st.config.route.surface,
+        "surfaces": [x.model_dump() for x in st.config.route.surfaces],
+        "photos": there,
+    }
 
 
 def _stage_ir_outputs(st: Stage) -> list[Path | None]:
@@ -594,6 +624,37 @@ STEPS: list[Step] = [
         doc="the road's centre line (the stage's line): width, profile, LiDAR suggestion",
     ),
     Step(
+        "road_photos",
+        ("reach", "junctions"),
+        lambda st: {"provider": _provider(st, "imagery")},
+        _road_photos,
+        _road_photos_out,
+        source=("road_photos", "imagery"),
+        doc="aerial photos of the road at 20 cm, where the painted lines are read ([road_lines] from_photos)",
+        optional=_reads_lines,
+    ),
+    Step(
+        "road_marks",
+        ("roads", "junctions", "surface", "centreline", "road_photos"),
+        _road_marks_params,
+        _road_marks,
+        lambda st: [st.area.data_dir / "road_marks" / "marks.json"],
+        code=_code(
+            (
+                "process/road_paint.py",
+                "process/paint_road.py",
+                "process/paint_lines.py",
+                "process/paint_crossings.py",
+                "process/paint_junctions.py",
+                "process/road_photos.py",
+                "process/surface.py",
+            ),
+            CENTRELINE_CODE,
+        ),
+        doc="the painted lines read in the aerial photos: centre and edge lines, crossings, stop and give-way lines",
+        optional=_reads_lines,
+    ),
+    Step(
         "scenery",
         ("centreline", "junctions"),  # reads the point cloud itself ({pointcloud}), not the pointcloud step's output
         _scenery_params,
@@ -633,7 +694,18 @@ STEPS: list[Step] = [
     ),
     Step(
         "stage_ir",
-        ("terrain", "corridor", "vista", "imagery", "ground_classes", "centreline", "surface", "junctions", "scenery"),
+        (
+            "terrain",
+            "corridor",
+            "vista",
+            "imagery",
+            "ground_classes",
+            "centreline",
+            "surface",
+            "junctions",
+            "road_marks",
+            "scenery",
+        ),
         lambda st: {
             **_stage_params(st),
             "links": [x.model_dump() for x in st.config.links],
@@ -641,7 +713,6 @@ STEPS: list[Step] = [
             "menu_images": _menu_fingerprint(st),
             "roadside": st.config.roadside.model_dump(),
             "road_lines": st.config.road_lines.model_dump(),
-            **_road_marks_params(st),
             "scenery": st.config.scenery.model_dump(),
             **({"planting": st.config.planting.model_dump()} if st.config.planting.trees else {}),
             "rally": st.config.rally.model_dump(exclude=set(rally_mod.INSTALL_ONLY)),  # the install's
@@ -671,6 +742,7 @@ STEPS: list[Step] = [
                 "export/ir_objects.py",
                 "export/road_lines.py",
                 "export/road_marks.py",
+                "process/road_photos.py",
                 "export/scenery.py",
                 "export/facades.py",
                 "process/scenery.py",
@@ -725,6 +797,7 @@ FETCH_STEPS = (
     "landuse",
     "ground_classes",
     "centreline",
+    "road_photos",
     "scenery",
 )
 

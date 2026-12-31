@@ -26,6 +26,8 @@
   "terrain.adv.ditchHard.title": "A concrete-lined ditch drives hard and smooth; off: as the verge's gravel",
   "terrain.adv.ditchHard": "Concrete ditches drive as tarmac",
   "terrain.adv.centre.title": "The centre line where the road is wide enough: Auto is dashed, solid through tight bends",
+  "terrain.adv.fromPhotos": "Read in the aerial photos",
+  "terrain.adv.fromPhotos.title": "The real lines, crossings, stop and give-way lines, read in the aerial photos where they are sharp enough (20 cm: France, for one). Off, or elsewhere: lines placed by the rules below",
   "terrain.adv.centre": "Centre line",
   "terrain.adv.centre.auto": "Auto (solid in bends)",
   "terrain.adv.centre.dashed": "Dashed",

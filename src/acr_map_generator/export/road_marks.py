@@ -7,8 +7,8 @@ material, MATERIAL, with one texture of our own (road_marks.dds for the builder,
 The texture has one column per level of wear (WEARS: from 1 clear to 5 nearly gone), COLUMN m wide, and repeats every
 REPEAT m along the line: the UVs are metres, so a line of any width up to COLUMN has the same grain.
 
-Where the marks come from: `marks_file` when the stage has one (the lines read in the aerial photos), which then says all
-there is; else the rules of export/road_lines.py.
+Where the marks come from: `marks_file`, the lines read in the aerial photos (process/road_paint.py), where the stage has
+photos sharp enough; else the rules of export/road_lines.py.
 """
 
 from __future__ import annotations
@@ -62,16 +62,30 @@ def marks_file(stage) -> Path:
 
 
 def read_marks(file: Path, crs: str) -> Marks | None:
-    """The marks a stage has of its own; None without a file."""
+    """The marks read in the photos; None without a file, or when there was no photo to read."""
     if not file.exists():
         return None
     j = json.loads(file.read_text(encoding="utf-8"))
+    if not j.get("read", True):
+        return None
     if j.get("schema") != SCHEMA or j.get("crs") != crs:
         raise ValueError(f"{file}: not {SCHEMA} in {crs}")
     wear = lambda x: x["wear"] if x.get("wear") in WEARS else 1  # noqa: E731
     lines = [(x["kind"], np.array(x["points"], float), float(x["width"]), wear(x)) for x in j["lines"]]
     shapes = [(x["kind"], np.array(x["triangles"], float), tuple(x["along"]), wear(x)) for x in j["shapes"]]
     return Marks([x for x in lines if len(x[1]) > 1], shapes)
+
+
+def chosen(read: Marks, rules: Marks, cfg) -> Marks:
+    """The marks read, as [road_lines] wants them: its `edges` and `centre` leave lines out, a `centre` other than auto is
+    the rules' line."""
+    gone = set() if cfg.edges else {"edge"}
+    if cfg.centre != "auto":
+        gone |= {"centre", "arrow"}
+    lines = [x for x in read.lines if x[0] not in gone]
+    if cfg.centre not in ("auto", "none"):
+        lines += [x for x in rules.lines if x[0] == "centre"]
+    return Marks(lines, [x for x in read.shapes if x[0] not in gone])
 
 
 def paved(prims: dict, surfaces: dict) -> dict:

@@ -26,6 +26,8 @@
   "terrain.adv.ditchHard.title": "콘크리트 배수로가 단단하고 매끄럽게 주행됩니다. 끄면 길섶의 자갈처럼",
   "terrain.adv.ditchHard": "콘크리트 배수로를 아스팔트처럼 주행",
   "terrain.adv.centre.title": "도로 폭이 충분한 곳의 중앙선: 자동은 점선, 급커브에서는 실선",
+  "terrain.adv.fromPhotos": "항공사진에서 읽기",
+  "terrain.adv.fromPhotos.title": "항공사진이 충분히 선명한 곳(20 cm: 프랑스 등)에서 실제 차선, 횡단보도, 정지선, 양보선을 읽습니다. 끄거나 다른 지역에서는 아래 규칙에 따라 선을 배치합니다",
   "terrain.adv.centre": "중앙선",
   "terrain.adv.centre.auto": "자동(커브에서 실선)",
   "terrain.adv.centre.dashed": "점선",

@@ -1,0 +1,738 @@
+"""The lines along a road read in the aerial photo: the centre line, its arrows, the dashes along the edges.
+
+The road is unrolled: a row of the photo's colours across it every STEP m (Strip). A painted line is a ridge there, brighter
+than the asphalt on both sides of it, alike on both, and white. Its track is the path along the road that gathers the most
+of it (dynamic programming), its painted runs are told by strength, their kind by their beat (KINDS: France's 3 m dashes).
+
+A line is kept where it is sure (long, or dashes at their beat), then carried on from there through what hides it (trees,
+cars, shadows), never over asphalt the photo shows bare. Its wear is its brightness against the asphalt beside it: a ratio,
+since a shadow darkens both.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+
+import numpy as np
+from scipy.ndimage import gaussian_filter1d, median_filter, uniform_filter1d
+
+from ..core.curve import arc_length, left_normals
+
+STEP = 0.2  # m between rows: the photo's pixel
+ACROSS = 0.1  # m between samples across
+OFF = np.linspace(-8.0, 8.0, 161)  # m left of the road's middle line
+PERIOD = {"3/1.3": 4.33, "3/3.5": 6.5, "3/10": 13.0}  # m: a 3 m dash and its gap
+DASH = 15  # rows of a dash
+FAINT = 0.07  # brighter than the asphalt by this share of it: paint, perhaps
+NARROW = 4.2  # m of asphalt under which a road has no centre line
+WIDTH = 0.12  # m of a centre line
+EDGE_WIDTH = 0.15
+BLOCK = 6000  # rows worked on at once
+
+
+@dataclass
+class Strip:
+    """A road unrolled. centre, normal (n, 2); rgb (n, 161, 3) uint8; left, right: the built half widths; read: per row,
+    whether lines are looked for there."""
+
+    centre: np.ndarray
+    normal: np.ndarray
+    rgb: np.ndarray
+    left: np.ndarray
+    right: np.ndarray
+    read: np.ndarray
+
+    def __len__(self) -> int:
+        return len(self.centre)
+
+    def at(self, rows, off) -> np.ndarray:
+        """Map points at (fractional) rows, off m to the left."""
+        i = np.arange(len(self))
+        c = np.column_stack([np.interp(rows, i, self.centre[:, k]) for k in (0, 1)])
+        n = np.column_stack([np.interp(rows, i, self.normal[:, k]) for k in (0, 1)])
+        return c + n * np.broadcast_to(np.asarray(off, float), (len(c),))[:, None]
+
+
+@dataclass
+class Line:
+    """A line's track (m left of the strip's middle, per row) and its painted runs [(first row, last row, kind, wear)]."""
+
+    track: np.ndarray
+    runs: list[tuple]
+
+
+def unroll(line: np.ndarray, photos, width, read) -> Strip | None:
+    """The road along `line`; width(points, normals, metres) -> (left, right) half widths there, read(points, metres) ->
+    bool."""
+    s = arc_length(line)
+    t = np.arange(0.0, s[-1], STEP)
+    if len(t) < 40:
+        return None
+    c = np.column_stack([gaussian_filter1d(np.interp(t, s, line[:, k]), 10, mode="nearest") for k in (0, 1)])
+    n = left_normals(c)
+    rgb = np.zeros((len(t), len(OFF), 3), np.uint8)
+    seen = np.zeros(len(t), bool)
+    for a in range(0, len(t), 1000):
+        q = photos.rgb(c[a : a + 1000, None] + OFF[None, :, None] * n[a : a + 1000, None])
+        seen[a : a + 1000] = np.isfinite(q[:, 50:111]).all(axis=(1, 2))
+        rgb[a : a + 1000] = np.nan_to_num(q).clip(0, 255).round()
+    left, right = width(c, n, t)
+    return Strip(c, n, rgb, left, right, read(c, t) & seen)
+
+
+def runs_of(on: np.ndarray, gap: float = 0.7, least: float = 1.2) -> list[tuple[int, int]]:
+    """[(a, b)] where `on`, joined over less than `gap` m, at least `least` m long."""
+    d = np.flatnonzero(np.diff(np.r_[0, np.asarray(on, np.int8), 0]))
+    out: list[list[int]] = []
+    for a, b in zip(d[::2], d[1::2], strict=True):
+        if out and (a - out[-1][1]) * STEP < gap:
+            out[-1][1] = int(b)
+        else:
+            out.append([int(a), int(b)])
+    return [(a, b) for a, b in out if (b - a) * STEP >= least]
+
+
+def asphalt(strip: Strip) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The band of asphalt in the photo, whatever the line's own error: (left edge, right edge, how alike it is) per row.
+    The path of (middle, width) along the road over what has the road's own colour."""
+    rows = 5
+    n = len(strip) // rows
+    widths, off = np.arange(2.6, 9.1, 0.4), OFF[::2]
+    u = np.stack([np.median(strip.rgb[i * rows : (i + 1) * rows, ::2], axis=0) for i in range(n)]).astype(np.float32)
+    u = uniform_filter1d(u, 3, axis=0)
+    light = u.mean(2)
+    tint = np.stack([u[..., 0] - u[..., 2], u[..., 1] - (u[..., 0] + u[..., 2]) / 2], -1)
+    mid = np.abs(off) < 1.5
+    ref = median_filter(np.median(light[:, mid], 1), 15)
+    grey = np.median(tint[:, mid].reshape(-1, 2), 0)
+    dark = (light - ref[:, None]) / np.maximum(ref[:, None], 50)
+    turned = np.hypot(*np.moveaxis(tint - grey, -1, 0))
+    like = np.clip(1 - np.maximum(np.abs(dark) / 0.11, turned / 8), -1, 1)
+    like[(dark < -0.25) & (turned < 14)] = 0  # in the shade: nothing told
+    total = np.c_[np.zeros(n), np.cumsum(like, 1) * 0.2]
+    usual_w = np.median(strip.left + strip.right)
+    usual_m = np.median((strip.left - strip.right) / 2)
+    score = np.full((n, len(off), len(widths)), -1e6, np.float32)
+    for j, w in enumerate(widths):
+        h = int(round(w / 2 / 0.2))
+        i = np.arange(h, len(off) - h)
+        score[:, i, j] = 2 * (total[:, i + h] - total[:, i - h]) - total[:, -1:]
+        score[:, i, j] -= 0.15 * np.abs(off[i] - usual_m) + 0.12 * abs(w - usual_w)
+    moves = [(0, 0)] + [(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
+    best, back = score[0], []
+    for t in range(1, n):
+        came = np.stack([np.roll(best, m, (0, 1)) - 0.5 * (abs(m[0]) + abs(m[1])) for m in moves])
+        k = came.argmax(0)
+        back.append(k.astype(np.int8))
+        best = np.take_along_axis(came, k[None], 0)[0] + score[t]
+    i, j = np.unravel_index(best.argmax(), best.shape)
+    path = [(i, j)]
+    for k in reversed(back):
+        a, b = moves[k[i, j]]
+        i, j = (i - a) % len(off), (j - b) % len(widths)
+        path.append((i, j))
+    path = np.array(path[::-1])
+    m, w = gaussian_filter1d(off[path[:, 0]], 2.0), gaussian_filter1d(widths[path[:, 1]], 2.0)
+    inside = np.abs(off[None] - m[:, None]) < w[:, None] / 2
+    sure = (like * inside).sum(1) / np.maximum(inside.sum(1), 1)
+    x, y = np.arange(len(strip)), np.arange(n) * rows + 2
+    return np.interp(x, y, m + w / 2), np.interp(x, y, m - w / 2), np.interp(x, y, sure)
+
+
+def _beside(x: np.ndarray, k: int) -> np.ndarray:
+    return np.take(x, np.clip(np.arange(x.shape[1]) + k, 0, x.shape[1] - 1), axis=1)
+
+
+@dataclass
+class Evidence:
+    """Where a strip may have a centre line, and how much each point looks like one."""
+
+    strip: Strip
+    middle: np.ndarray  # m left, of the asphalt
+    width: np.ndarray
+    use: np.ndarray  # rows wide enough, on asphalt
+    asphalt: np.ndarray  # rows on asphalt, whatever hides it
+    lane: np.ndarray  # (n, m): where across the road the line can be
+    paint: np.ndarray  # (n, m): brighter than both sides, as a share of the asphalt
+    clear: np.ndarray  # (n, m): the asphalt beside is even: what is there would show
+    ground: np.ndarray  # (n, m): the brightness beside
+    white: np.ndarray  # (n, m): the darkest band
+
+    def along(self, what: np.ndarray, track: np.ndarray, wide: int = 0) -> np.ndarray:
+        """what under the track, the most within `wide` samples of it."""
+        i, j = np.arange(len(track)), column(track)
+        return np.max([what[i, j + k] for k in range(-wide, wide + 1)], axis=0)
+
+
+def column(track: np.ndarray) -> np.ndarray:
+    return np.clip(np.round((track - OFF[0]) / ACROSS).astype(int), 2, len(OFF) - 3)
+
+
+def evidence(strip: Strip, edges, two_ages: bool) -> Evidence:
+    """edges: asphalt()'s. two_ages: a strong line also counts between two asphalts that differ (laid one lane at a time)."""
+    left, right, sure = edges
+    width, middle = left - right, (left + right) / 2
+    n, m = len(strip), len(OFF)
+    paint, ground = np.empty((n, m), np.float32), np.empty((n, m), np.float32)
+    white, clear = np.empty((n, m), np.float32), np.empty((n, m), bool)
+    for a in range(0, n, BLOCK):
+        lo, hi = max(0, a - 20), min(n, a + BLOCK + 20)
+        rgb = strip.rgb[lo:hi].astype(np.float32)
+        dim = rgb.min(2)
+        x = gaussian_filter1d(uniform_filter1d(dim, 2, axis=1), 1.2, axis=0)
+        around = {k: _beside(x, k) for k in (5, 7, 9, 11, -5, -7, -9, -11)}
+        l_side = np.median([around[k] for k in (5, 7, 9, 11)], 0)
+        r_side = np.median([around[-k] for k in (5, 7, 9, 11)], 0)
+        most = np.maximum(l_side, r_side)
+        over = np.minimum(x - l_side, x - r_side)
+        spread = np.max(list(around.values()), 0) - np.min(list(around.values()), 0)
+        apart = np.abs(l_side - r_side)
+        even = (apart < np.maximum(0.10 * most, 7)) & (spread < np.maximum(0.22 * most, 16))
+        yellow = rgb[..., 0] - rgb[..., 2]
+        grey = np.abs(yellow - np.median([_beside(yellow, k) for k in (6, 9, -6, -9)], 0)) < 16
+        share = over / np.maximum(np.minimum(l_side, r_side), 40)
+        ok = even & grey
+        if two_ages:
+            ok |= (share > 0.12) & (apart < 0.22 * most) & (spread < 0.32 * most) & grey
+        k = slice(a - lo, min(a + BLOCK, n) - lo)
+        to = slice(a, min(a + BLOCK, n))
+        paint[to] = np.where(ok, share, -0.02)[k]
+        ground[to], white[to], clear[to] = ((l_side + r_side) / 2)[k], dim[k], even[k]
+    use = strip.read & (width > NARROW) & (sure > 0.1)
+    half = np.clip(width / 2 - 1.8, 0.3, 1.6)
+    lane = np.abs(OFF[None] - middle[:, None]) <= half[:, None]
+    return Evidence(strip, middle, width, use, (width > NARROW) & (sure > 0.1), lane, paint, clear, ground, white)
+
+
+def _track(gain: np.ndarray, middle: np.ndarray, less: float, floor: float, pull: float) -> np.ndarray:
+    """The path along the road with the most gain (less `less`, `floor` at least), `pull` per m away from the middle."""
+    rows = 5
+    n = len(gain) // rows
+    u = np.clip(gain[: n * rows] - less, floor, 0.25).reshape(n, rows, -1).mean(1)
+    u = u - pull * np.abs(OFF[None] - middle[2 : n * rows : rows][:n, None])
+    best, back, k = u[0], [], np.arange(u.shape[1])
+    for i in range(1, n):
+        came = np.stack([np.roll(best, d) - 0.02 * abs(d) for d in (-2, -1, 0, 1, 2)])
+        b = came.argmax(0)
+        back.append(b)
+        best = u[i] + came[b, k]
+    p = [int(best.argmax())]
+    for b in reversed(back):
+        p.append(int(np.clip(p[-1] - (b[p[-1]] - 2), 0, len(k) - 1)))
+    return gaussian_filter1d(np.interp(np.arange(len(gain)), np.arange(n) * rows + 2, OFF[p[::-1]]), 5)
+
+
+def beat(r: np.ndarray) -> tuple[float, float, float]:
+    """(how well, period m, phase m) of the 3 m dashes that fit r best."""
+    x, q = np.arange(len(r)) * STEP, np.clip(r, 0, 0.2)
+    best = (0.0, 0.0, 0.0)
+    for period in np.r_[np.arange(4.1, 4.6, 0.05), np.arange(6.2, 6.9, 0.1), np.arange(12.5, 13.6, 0.1)]:
+        c = ((q - q.mean()) * np.exp(-2j * np.pi * x / period)).mean()
+        full = np.sin(np.pi * 3 / period) * period / np.pi / 3 * 2
+        fit = 2 * abs(c) / max(q.mean(), 0.012) / (full + 1e-9)
+        if fit > best[0]:
+            best = (float(fit), float(period), float((-np.angle(c) / (2 * np.pi) * period) % period))
+    return best
+
+
+def _cut_dashes(a: int, b: int, period: float, phase: float) -> list[tuple[int, int]]:
+    """The dashes of a run where short gaps were bridged."""
+    long = (b - a) * STEP
+    at = np.arange(phase - 1.5 - period, long, period)
+    return [
+        (a + int(max(q, 0) / STEP), a + int(min(q + 3, long) / STEP)) for q in at if min(q + 3, long) - max(q, 0) > 1
+    ]
+
+
+def wear_of(over: float) -> int:
+    """1 (clear) to 5 (nearly gone), of paint brighter than the ground by `over` of it."""
+    return 1 + int(np.searchsorted([-0.42, -0.33, -0.24, -0.15], -over, side="right"))
+
+
+# --- the stage's own road -------------------------------------------------------------------------------------------
+
+
+def main_centre(strip: Strip, crossed) -> tuple[Line, Evidence]:
+    """The stage's centre line. crossed(points) -> bool: on a pedestrian crossing."""
+    left, right, _ = asphalt(strip)
+    built = strip.left, -strip.right
+    # the wider of the road built and the asphalt seen: one lane alone is not the road
+    left = np.minimum(gaussian_filter1d(np.maximum(built[0], left), 8), built[0] + 3.5)
+    right = np.maximum(gaussian_filter1d(np.minimum(built[1], right), 8), built[1] - 3.5)
+    ev = evidence(strip, (left, right, np.ones(len(strip))), two_ages=True)
+    seen = np.where(ev.lane & ev.use[:, None], ev.paint, -0.05)
+    track = _track(seen, ev.middle, 0.07, -0.004, 0.002)
+    # regular dashes beside the path found draw it to them
+    near = np.clip(np.round((track[:, None] - OFF[0]) / ACROSS).astype(int) + np.arange(-26, 27), 0, len(OFF) - 1)
+    f = np.where(np.take_along_axis(ev.lane, near, 1), np.take_along_axis(ev.paint, near, 1), 0).clip(0, 0.3)
+    x, rhythm = np.arange(len(strip)) * STEP, np.zeros(near.shape)
+    for period in (12.8, 13.0, 13.2, 4.28, 4.33, 4.38):
+        q = np.exp(-2j * np.pi * x / period)[:, None]
+        c = uniform_filter1d((f * q).real, 300, axis=0) + 1j * uniform_filter1d((f * q).imag, 300, axis=0)
+        rhythm = np.maximum(rhythm, np.pi * np.abs(c) / np.sin(np.pi * 3 / period))
+    more = np.zeros_like(seen)
+    np.put_along_axis(more, near, np.clip(rhythm - 0.09, 0, 0.2).astype(more.dtype), 1)
+    track = _track(seen + 0.8 * np.where(ev.lane, more, 0), ev.middle, 0.07, -0.004, 0.002)
+
+    gain, weak = ev.along(seen, track, 1), ev.along(ev.paint, track, 1)
+    ground = ev.along(ev.ground, track)
+    raw = (ev.along(ev.white, track, 1) - ground) / np.maximum(ground, 40)
+    raw = np.where(ev.along(ev.lane, track) & ev.use, raw, -0.02)
+    even = gaussian_filter1d(raw, 0.7)
+    usual = np.percentile(
+        np.lib.stride_tricks.sliding_window_view(np.pad(even, 75, mode="edge"), 151)[:, ::3][: len(even)], 90, axis=1
+    )
+    on = (gain > FAINT) & (even > np.maximum(FAINT, 0.5 * usual))
+    keep = _sure(_name(_split(runs_of(on, 0.55, 1.4), raw)), track, weak, ev)
+    keep = _over_pale(keep, track, ev.middle)
+    bare = ev.along(ev.clear, track) & ev.use & (weak < 0.025)
+    stop = crossed(strip.centre + strip.normal * track[:, None])
+    found = _carry_on(keep, bare, ev.asphalt, stop)
+    found = _put_back(_mixed(found, _ridge_along(strip, track)))
+    return Line(track, _worn(found, strip, track)), ev
+
+
+def _split(runs, raw) -> list[tuple]:
+    """Long runs looked at by 40 m: solid, or short dashes run together."""
+    out: list[tuple] = []
+    for a, b in runs:
+        long = (b - a) * STEP
+        if long <= 7:
+            out.append((a, b, "solid" if long > 5.4 else "?"))
+            continue
+        cut = np.linspace(a, b, max(1, round(long / 40)) + 1).astype(int)
+        for u, v in zip(cut, cut[1:], strict=False):
+            fit, period, phase = beat(raw[u:v])
+            if long > 9 and fit > (0.22 if v - u > 90 else 0.3) and 4.1 <= period < 4.6:
+                out += [(*q, "3/1.3") for q in _cut_dashes(int(u), int(v), period, phase)]
+            elif out and out[-1][2] == "solid" and out[-1][1] == u:
+                out[-1] = (out[-1][0], int(v), "solid")
+            else:
+                out.append((int(u), int(v), "solid"))
+    return out
+
+
+def _name(runs: list[tuple]) -> list[tuple]:
+    """Each short run's kind: the beat it keeps with the others."""
+    c = np.array([(a + b) / 2 * STEP for a, b, _ in runs])
+    long = np.array([(b - a) * STEP for a, b, _ in runs])
+    short = (long > 1.6) & (long < 5.2)
+    out = []
+    for i, (a, b, kind) in enumerate(runs):
+        if kind != "solid":
+            d = np.abs(c - c[i])
+            hits = {
+                k: sum(int(((np.abs(d - m * p) < 0.35 + 0.03 * m * p) & short).sum()) for m in (1, 2, 3))
+                for k, p in PERIOD.items()
+            }
+            beside = [k for k, p in PERIOD.items() if ((np.abs(d - p) < 0.5) & short).any()]
+            kind = beside[0] if beside else max(hits, key=hits.get)
+            if not beside and hits[kind] < 2:
+                kind = "?"
+        out.append((a, b, kind))
+    return out
+
+
+def _sure(runs, track, weak, ev: Evidence) -> list[tuple]:
+    """[(a, b, kind, strength)] of the runs that are a line: long, or in a row."""
+    inside = np.abs(track - ev.middle) <= np.maximum(ev.width / 2 - 1.7, 0.35)
+    keep = []
+    for i, (a, b, kind) in enumerate(runs):
+        strength, long = float(np.median(weak[a:b])), (b - a) * STEP
+        if inside[a:b].mean() < 0.7:
+            continue
+        row = sum(q[2] == kind and abs(q[0] + q[1] - a - b) / 2 * STEP < 60 for q in runs[max(0, i - 6) : i + 7])
+        if kind == "solid" and ((long > 20 and strength > 0.075) or (long > 8 and strength > 0.125)):
+            keep.append((a, b, kind, strength))
+        elif kind in PERIOD and row >= 3 and strength > 0.075:
+            keep.append((a, b, kind, strength))
+    usual = lambda a: np.median([q[3] for q in keep if abs(q[0] - a) * STEP < 250])  # noqa: E731
+    return [q for q in keep if not (q[2] == "solid" and q[3] < 0.11 and q[3] < 0.45 * usual(q[0]))]
+
+
+def _over_pale(keep, track, middle) -> list[tuple]:
+    """Between two sure rows of long dashes a pale streak is no line: the dashes go on, at their beat."""
+    i = 0
+    while i < len(keep):
+        if keep[i][2] != "3/10":
+            i += 1
+            continue
+        e = i + 1
+        while e < len(keep) and keep[e][2] != "3/10":
+            e += 1
+        between = keep[i + 1 : e]
+        if e < len(keep) and between and not any(q[2] == "3/1.3" for q in between):
+            a, b = keep[i], keep[e]
+            gap = (b[0] - a[0]) * STEP
+            n = round(gap / 13)
+            pale = np.average([q[3] for q in between], weights=[q[1] - q[0] for q in between])
+            dashes = np.median([q[3] for q in keep if q[2] == "3/10" and abs(q[0] - a[0]) * STEP < 120])
+            if 2 <= n <= 14 and abs(gap / n - 13) < 1.2 and pale < 0.7 * dashes:
+                u, v = a[1], b[0]
+                track[u:v] = middle[u:v] + np.linspace(track[u] - middle[u], track[v] - middle[v], v - u)
+                at = [int(a[0] + k * (b[0] - a[0]) / n) for k in range(1, n)]
+                keep[i + 1 : e] = [(q, q + DASH, "3/10", dashes) for q in at]
+                i += n
+                continue
+        i = e
+    return keep
+
+
+def _dashes_between(a: int, b: int, n: int) -> list[tuple[int, int]]:
+    at = [int(a + k * (b - a) / n) for k in range(1, n)]
+    return [(q, q + DASH) for q in at]
+
+
+def _carry_on(keep, bare, on_asphalt, stop) -> list[tuple]:
+    """[(a, b, kind)]: the sure runs, and on through what hides the line between them."""
+    hidden = lambda a, b: bare[a:b].mean() if b > a else 0.0  # noqa: E731
+    more = []
+    for (a, b, kind, _), (u, _, then, _) in zip(keep, keep[1:], strict=False):
+        gap = (u - b) * STEP
+        if kind == then == "solid":
+            if gap > 0 and (gap < 4 or (gap < 130 and hidden(b, u) < 0.5)) and on_asphalt[b:u].mean() > 0.6:
+                more.append((b, u, kind))
+        elif kind == then:
+            long = (u - a) * STEP
+            n = round(long / PERIOD[kind])
+            if 2 <= n <= 8 and abs(long / n - PERIOD[kind]) < 0.1 * PERIOD[kind]:
+                new = _dashes_between(a, u, n)
+                if n == 2 or np.mean([hidden(*q) for q in new]) < 0.8:
+                    more += [(*q, kind) for q in new]
+        elif 1.5 < gap < 60 and "solid" in (kind, then):  # the solid one goes on as far as the photo is in doubt
+            start, way = (b, 1) if kind == "solid" else (u, -1)
+            e = start
+            while abs(e - start) * STEP < min(20, gap - 1.5):
+                p, q = sorted((e, e + way * 5))
+                if stop[p:q].any() or hidden(p, q) >= 0.25:
+                    break
+                e += way * 5
+            if e != start:
+                more.append((*sorted((e, start)), "solid"))
+    out: list[tuple] = []
+    for a, b, kind in sorted([q[:3] for q in keep] + more):
+        if out and kind == "solid" == out[-1][2] and a - out[-1][1] <= 1:
+            out[-1] = (out[-1][0], max(b, out[-1][1]), kind)
+        else:
+            out.append((a, b, kind))
+    return out
+
+
+def _ridge(strip: Strip) -> np.ndarray:
+    """How much brighter each point is than the road 0.4 m beside it (0-255)."""
+    out = np.empty(strip.rgb.shape[:2], np.float32)
+    for a in range(0, len(strip), BLOCK):
+        lo, hi = max(0, a - 10), min(len(strip), a + BLOCK + 10)
+        g = uniform_filter1d(strip.rgb[lo:hi].min(2).astype(np.float32), 2, axis=1)
+        r = np.full(g.shape, -20.0, np.float32)
+        r[:, 5:-5] = g[:, 5:-5] - np.maximum((g[:, :-10] + g[:, 1:-9]) / 2, (g[:, 10:] + g[:, 9:-1]) / 2)
+        out[a : a + BLOCK] = gaussian_filter1d(r, 1.5, axis=0)[a - lo : min(a + BLOCK, len(strip)) - lo]
+    return out
+
+
+def _ridge_along(strip: Strip, track: np.ndarray) -> np.ndarray:
+    r, i, j = _ridge(strip), np.arange(len(strip)), column(track)
+    return np.max([r[i, j + k] for k in (-1, 0, 1)], axis=0)
+
+
+def _comb(r: np.ndarray, period: float) -> float:
+    """How strongly r beats every `period` m, against its mean."""
+    x, mean = np.arange(len(r)) * STEP, max(float(r.mean()), 1e-6)
+    each = np.arange(period * 0.97, period * 1.031, period * 0.01)
+    return max(abs(((r - mean) * np.exp(2j * np.pi * x / p)).mean()) * 2 for p in each) / mean
+
+
+def _mixed(runs, ridge) -> list[tuple]:
+    """A solid line stronger at the beat of dashes is a solid one with dashes beside it."""
+    out = []
+    for a, b, kind in runs:
+        if kind != "solid":
+            out.append((a, b, kind))
+            continue
+        cut = np.linspace(a, b, max(1, round((b - a) / 195)) + 1).astype(int)
+        for u, v in zip(cut, cut[1:], strict=False):
+            name = "solid"
+            if (v - u) * STEP > 25:
+                q = np.clip(ridge[u:v], 0, 60)
+                least = max(0.18, 1.8 * np.median([_comb(q, p) for p in (5.3, 7.4, 9.1, 10.5)]))
+                name = next((f"mixed {k}" for k in ("3/10", "3/1.3") if _comb(q, PERIOD[k]) > least), "solid")
+            out.append((int(u), int(v), name))
+    for i in range(1, len(out) - 1):  # one odd window between two alike
+        a, b, kind = out[i]
+        if out[i - 1][2] == out[i + 1][2] != kind and b - a > 100:
+            out[i] = (a, b, out[i - 1][2])
+    return out
+
+
+def _put_back(runs) -> list[tuple]:
+    """A dash missing in a regular row is put back."""
+    more = []
+    for (a, _, kind), (u, _, then) in zip(runs, runs[1:], strict=False):
+        if kind == then and kind in ("3/10", "3/1.3"):
+            long = (u - a) * STEP
+            n = round(long / PERIOD[kind])
+            if 2 <= n <= 5 and abs(long / n - PERIOD[kind]) < 0.06 * PERIOD[kind]:
+                more += [(*q, kind) for q in _dashes_between(a, u, n)]
+    return sorted(runs + more)
+
+
+def _worn(runs, strip: Strip, track) -> list[tuple]:
+    """The runs with their wear: the paint against the asphalt beside it, over 80 m."""
+    g, i = strip.rgb.min(2), np.arange(len(strip))
+    at = lambda k: g[i, np.clip(column(track) + k, 0, len(OFF) - 1)].astype(np.float32)  # noqa: E731
+    beside = np.median([at(k) for k in (-9, -8, -7, 7, 8, 9)], 0)
+    ratio = np.max([at(k) for k in (-1, 0, 1)], 0) / np.maximum(beside, 25)
+    on = np.zeros(len(strip), bool)
+    for a, b, _ in runs:
+        on[a:b] = True
+    out = []
+    for a, b, kind in runs:
+        m = (a + b) // 2
+        k = slice(max(0, m - 200), m + 200)
+        q = ratio[k][on[k]]
+        r = float(np.median(q)) if len(q) > 10 else 1.25
+        out.append((a, b, kind, 1 if r >= 1.30 else 3 if r >= 1.21 else 5))
+    return out
+
+
+def draw(strip: Strip, line: Line) -> list[tuple]:
+    """The line's runs as marks: [(kind, points, width, wear)]."""
+    out = []
+
+    def put(a: int, b: int, aside: float, width: float, wear: int) -> None:
+        if b - a > 3:
+            k = slice(a, b + 1, 2)
+            p = strip.centre[k] + strip.normal[k] * (line.track[k] + aside)[:, None]
+            out.append(("centre", p, width, wear))
+
+    ridge = _ridge_along(strip, line.track) if any(k.startswith("mixed") for _, _, k, _ in line.runs) else None
+    for a, b, kind, wear in line.runs:
+        if not kind.startswith("mixed"):
+            put(a, b, 0.0, WIDTH, wear)
+            continue
+        put(a, b, -0.12, 0.1, wear)
+        period = PERIOD[kind.removeprefix("mixed ")]
+        c = (np.clip(ridge[a:b], 0, 60) * np.exp(-2j * np.pi * np.arange(b - a) * STEP / period)).sum()
+        for t in np.arange((-np.angle(c) / (2 * np.pi) * period) % period - 1.5, (b - a) * STEP, period):
+            put(a + int(max(t, 0) / STEP), a + int(min(t + 3, (b - a) * STEP) / STEP), 0.12, 0.1, wear)
+    return out
+
+
+# --- arrows ---------------------------------------------------------------------------------------------------------
+
+
+def arrows(strip: Strip, line: Line) -> tuple[list[tuple], Line]:
+    """The arrows that send back to the right before a solid line: 6 m, a stem as wide as the line and a wider head.
+    (shapes [(kind, triangles, along, wear)], the line without the dashes they stand for)."""
+    i, j = np.arange(len(strip)), column(line.track)
+    g = uniform_filter1d(strip.rgb.min(2).astype(np.float32), 2, axis=1)
+    road = np.median(g[:, np.abs(OFF) < 2.5], axis=1)
+    wide = sum((g[i, np.clip(j + k, 0, len(OFF) - 1)] - road > 30) * ACROSS for k in range(-14, 15))
+    found = []
+    d = np.flatnonzero(np.diff(np.r_[0, (wide > 0.15).astype(np.int8), 0]))
+    for a, b in zip(d[::2], d[1::2], strict=True):
+        long = (b - a) * STEP
+        if not 5.3 <= long <= 6.6:
+            continue
+        w = gaussian_filter1d(wide[a:b], 1.0)
+        n = len(w) // 3
+        forward = w[-n:].max() > w[:n].max()
+        head = max(w[:n].max(), w[-n:].max())
+        stem = np.median(w[: 2 * n] if forward else w[-2 * n :])
+        beside = [k for u, v, k, _ in line.runs if abs(u + v - a - b) / 2 * STEP < 60]
+        if 0.5 < head < 1.25 and head > 1.45 * stem and stem < 0.55 and {"solid", "3/1.3"} & set(beside):
+            found.append((int(a), int(b), bool(forward)))
+    shapes = [_arrow(strip, line, *q) for q in found]
+    under = lambda a, b: any(u - 2 < (a + b) / 2 < v + 2 for u, v, _ in found)  # noqa: E731
+    left = [q for q in line.runs if q[2] == "solid" or q[2].startswith("mixed") or not under(q[0], q[1])]
+    return shapes, Line(line.track, left)
+
+
+def _arrow(strip: Strip, line: Line, a: int, b: int, forward: bool) -> tuple:
+    way = 1 if forward else -1
+    start, scale = (a if forward else b), (b - a) * STEP / 6
+
+    def at(x: float, right: float) -> np.ndarray:
+        k = int(np.clip(start + way * x * scale / STEP, 0, len(strip) - 1))
+        return strip.centre[k] + strip.normal[k] * (line.track[k] - way * right)
+
+    bend = lambda x: 0.17 * (x / 3.95) ** 2  # noqa: E731
+    tri = []
+    stem = (0, 1, 2, 3, 3.95)
+    for u, v in zip(stem, stem[1:], strict=False):
+        p, q, r, s = at(u, bend(u) - 0.09), at(v, bend(v) - 0.09), at(v, bend(v) + 0.09), at(u, bend(u) + 0.09)
+        tri += [[p, q, r], [p, r, s]]
+    tri += [
+        [at(4.35, -0.08), at(5.95, 0.62), at(3.95, 0.26)],
+        [at(3.95, 0.26), at(5.95, 0.62), at(3.75, 0.52)],
+        [at(4.35, -0.08), at(3.95, 0.26), at(3.95, 0.08)],
+    ]
+    near = min(line.runs, key=lambda q: abs(q[0] + q[1] - a - b), default=(0, 0, "", 3))
+    return "arrow", np.array(tri), at(6, 0) - at(0, 0), near[3]
+
+
+# --- the edges ------------------------------------------------------------------------------------------------------
+
+
+def edge_dashes(strip: Strip, centre: Line) -> list[tuple]:
+    """The dashed lines along both edges (3 m every 6.5 m), found by their beat, wherever they are near the edge."""
+    ridge = np.where(strip.read[:, None], _ridge(strip), 0)
+    out = []
+    for ref in (strip.left - 0.45, 0.45 - strip.right):
+        for m, off in sorted(_edge_row(ridge, ref, centre.track)):
+            a = int(m - DASH / 2)
+            if 0 <= a and a + DASH < len(strip):
+                out.append(("edge", strip.at(np.arange(a, a + DASH + 1, 5), off), EDGE_WIDTH, 3))
+    return out
+
+
+def _edge_row(ridge, ref, centre) -> list[tuple[float, float]]:
+    """[(row of a dash's middle, m left)]"""
+    n, window, period = len(ridge), 195, PERIOD["3/3.5"]
+    i, hits = np.arange(n), []
+    for a in range(0, n - window, 65):
+        best = (0.0, 0.0)
+        for d in np.arange(-1.2, 1.21, 0.1):
+            k = i[a : a + window]
+            q = np.clip(ridge[k, column(ref[k] + d)], 0, 40)
+            if q.mean() < 3:
+                continue
+            fit = _comb(q, period)
+            score = fit * q.mean()
+            if fit > 0.9 and score > max(4, best[0]) and fit > max(_comb(q, p) for p in (5.0, 5.7, 7.6, 8.7)):
+                best = (score, d)
+        if best[0]:
+            hits.append((a, best[1]))
+    done, seen = np.zeros(n, bool), []
+    for a, d in hits:
+        if not any(b != a and abs(b - a) <= 130 for b, _ in hits):
+            continue
+        track = ref + d
+        on = ridge[i, column(track)] > 8
+        on[:a] = on[a + window :] = False
+        for u, v in runs_of(on, gap=0.0, least=1.7):
+            if (v - u) * STEP < 4.6 and not done[max(0, u - 3) : v + 3].any():
+                off = float(track[u : v + 1].mean())
+                done[u:v] = True
+                if abs(off - centre[(u + v) // 2]) > 1.8:
+                    seen.append(((u + v) / 2, off))
+    seen.sort()
+    m = np.array([q[0] for q in seen]) * STEP
+
+    def in_beat(gap: float) -> bool:
+        k = round(gap / period)
+        return k > 0 and abs(gap / period - k) * period < 0.9
+
+    row = [q for q, at in zip(seen, m, strict=True) if sum(in_beat(abs(at - o)) for o in m[np.abs(m - at) < 40]) >= 3]
+    out = list(row)
+    for (m0, y0), (m1, y1) in zip(row, row[1:], strict=False):
+        long = (m1 - m0) * STEP
+        k = round(long / period)
+        if 2 <= k <= 8 and abs(long / k - period) < 0.35:
+            out += [(m0 + (m1 - m0) * f / k, y0 + (y1 - y0) * f / k) for f in range(1, k)]
+    return out
+
+
+# --- the side roads -------------------------------------------------------------------------------------------------
+
+
+def side_centre(strip: Strip, blocked) -> Line | None:
+    """A side road's centre line. blocked(points) -> bool: on a crossing or a stop line."""
+    ev = evidence(strip, asphalt(strip), two_ages=False)
+    if ev.use.sum() * STEP < 12:
+        return None
+    seen = np.where(ev.lane & ev.use[:, None], ev.paint, -0.05)
+    track = _track(seen, ev.middle, 0.02, -0.02, 0.004)
+    gain, weak = ev.along(seen, track, 1), ev.along(ev.paint, track, 1)
+    ground = ev.along(ev.ground, track)
+    raw = (ev.along(ev.white, track, 1) - ground) / np.maximum(ground, 40)
+    keep = _side_sure(_side_runs(runs_of(gain > FAINT), raw), track, weak, ev)
+    if not keep:
+        return None
+    bare = ev.along(ev.clear, track) & ev.use & (weak < 0.035)
+    stop = blocked(strip.centre + strip.normal * track[:, None])
+    runs = _side_carry_on(keep, bare, ev, stop)
+    wear = lambda x: 1 + int(np.searchsorted([-0.30, -0.25, -0.21, -0.15], -x, side="right"))  # noqa: E731
+    return Line(track, [(a, b, kind, wear(x)) for a, b, kind, x in runs])
+
+
+def _side_runs(runs, raw) -> list[tuple]:
+    out = []
+    for a, b in runs:
+        long = (b - a) * STEP
+        fit, period, phase = beat(raw[a:b]) if long > 11 else (0, 0, 0)
+        if fit > 0.3 and 4.1 <= period < 4.6:
+            out += [(*q, "3/1.3") for q in _cut_dashes(a, b, period, phase)]
+        else:
+            out.append((a, b, "solid" if long > 5.2 else "?"))
+    named = []
+    for a, b, kind in out:
+        if kind == "?":  # a dash when another is at a dash's beat
+            for k, p in PERIOD.items():
+                gaps = [abs(abs(u + v - a - b) / 2 * STEP - p) for u, v, _ in out if (v - u) * STEP < 5.2]
+                if min(gaps) < 0.09 * p + 0.2:
+                    kind = k
+                    break
+        named.append((a, b, kind))
+    return named
+
+
+def _side_sure(runs, track, weak, ev: Evidence) -> list[tuple]:
+    first = int(np.argmax(ev.use))
+    inside = np.abs(track - ev.middle) <= np.maximum(ev.width / 2 - 1.7, 0.35)
+    kinds = Counter(k for *_, k in runs)
+    keep = []
+    for a, b, kind in runs:
+        long, strength = (b - a) * STEP, float(np.median(weak[a:b]))
+        at_end = (a - first) * STEP < 30 or (len(track) - b) * STEP < 30
+        if kind == "solid":
+            ok = strength > 0.125 and long > (5.5 if at_end else 9) and inside[a:b].mean() > 0.7
+        else:
+            ok = kind in PERIOD and kinds[kind] >= 2 and strength > 0.11
+        if ok:
+            keep.append((a, b, kind, strength))
+    return keep
+
+
+def _side_carry_on(keep, bare, ev: Evidence, stop) -> list[tuple]:
+    """[(a, b, kind, strength)]: the sure runs, on between them, and on at both ends to where bare asphalt shows."""
+    hidden = lambda a, b: bare[a:b].mean() if b > a else 0.0  # noqa: E731
+    there = np.flatnonzero(ev.strip.read)
+    lo, hi = int(there[0]), int(there[-1]) + 1
+    out = list(keep)
+    for (a, b, kind, x), (u, _, then, y) in zip(keep, keep[1:], strict=False):
+        gap, pale = (u - b) * STEP, min(x, y, 0.16)
+        if gap <= 0.3 or kind != then:
+            continue
+        if kind == "solid":
+            if gap < 45 and (gap < 4 or hidden(b, u) < 0.5):
+                out.append((b, u, kind, pale))
+            continue
+        long = (u - a) * STEP
+        n = round(long / PERIOD[kind])
+        if 2 <= n <= 10 and abs(long / n - PERIOD[kind]) < 0.12 * PERIOD[kind] and (n == 2 or hidden(b, u) < 0.8):
+            out += [(*q, kind, pale) for q in _dashes_between(a, u, n)]
+    for (a, b, kind, x), way in ((keep[0], -1), (keep[-1], 1)):
+        pale = min(x, 0.16)
+        if kind == "solid":
+            start = e = a if way < 0 else b
+            while lo <= e + way * 5 <= hi and abs(e - start) * STEP < min(20, (b - a) * STEP * 1.5):
+                p, q = sorted((e, e + way * 5))
+                if hidden(p, q) > 0.25 or stop[p:q].any() or ev.asphalt[p:q].mean() < 0.6:
+                    break
+                e += way * 5
+            if e != start:
+                out.append((*sorted((e, start)), kind, pale))
+            continue
+        u, step = (a if way < 0 else b - DASH), int(round(PERIOD[kind] / STEP))
+        for _ in range(9):
+            v = u + way * step
+            p, q = sorted((u, v))
+            if v < lo or v + DASH > hi or stop[p:q].any() or hidden(v, v + DASH) >= 0.5:
+                break
+            if ev.asphalt[v : v + DASH].mean() <= 0.6:
+                break
+            u = v
+            out.append((u, u + DASH, kind, pale))
+    return sorted(out)

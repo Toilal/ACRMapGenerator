@@ -468,22 +468,22 @@ def _terrain_tiles(
 def _road_marks(
     stage: Stage, road: _Road, surface, out: Path, frame: Frame, pos: np.ndarray, prims: dict, surfaces: dict
 ):
-    """The painted lines on the road ([road_lines]), those of the stage's own file or the rules' (export/road_marks.py), as
+    """The painted lines on the road ([road_lines]), read in the aerial photos or by the rules (export/road_marks.py), as
     decals on the road's paved triangles: stage.json's `road_marks`, None without any."""
     from . import road_marks
     from .mesh_ground import MeshGround
 
     if not stage.config.road_lines.enabled:
         return None
-    marks = road_marks.read_marks(road_marks.marks_file(stage), stage.area.crs)
-    whose = "read in the aerial photos"
-    if marks is None:
-        from ..process.junctions import side_road_lines
-        from .road_lines import plan_lines
+    from ..process.junctions import side_road_lines
+    from ..process.road_photos import wanted
+    from .road_lines import plan_lines
 
-        whose = "by the rules"
-        plan = plan_lines(road.cl, (road.hl, road.hr), surface, stage.config.road_lines, side_road_lines(stage))
-        marks = road_marks.planned(plan, road.cl, (road.hl, road.hr))
+    cfg = stage.config.road_lines
+    plan = plan_lines(road.cl, (road.hl, road.hr), surface, cfg, side_road_lines(stage))
+    marks, whose = road_marks.planned(plan, road.cl, (road.hl, road.hr)), "by the rules"
+    if wanted(stage) and (read := road_marks.read_marks(road_marks.marks_file(stage), stage.area.crs)) is not None:
+        marks, whose = road_marks.chosen(read, marks, cfg), "read in the aerial photos"
     under = road_marks.paved(prims, surfaces)
     if not under:
         return None
