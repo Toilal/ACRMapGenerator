@@ -35,6 +35,7 @@ COLUMN = 0.95  # m of paint across, for each level of wear
 MARGIN = 0.025  # m clear on both sides of a column: no level shows in its neighbour from afar
 REPEAT = 4.0  # m along the line
 PX = 1024
+RULED = 10.0  # m from the rules' centre line, over the gaps of its dashes: there it takes the place of the one read
 ASIDE = 5.0  # m a line read can be from the middle of the road built
 UNSEEN = 8.0  # m from the middle of a road no photo shows: its lines are the rules'
 STEP = 1.0  # m between two rows of a strip: the road under it is flat to a few millimetres
@@ -87,14 +88,19 @@ def read_marks(file: Path, crs: str) -> Marks | None:
 
 def chosen(read: Marks, rules: Marks, cfg) -> Marks:
     """The marks read, as [road_lines] wants them: its `edges` and `centre` leave lines out, a `centre` other than auto is
-    the rules' line. Where no photo shows the road, the rules' lines; under trees, their centre line on the path of the
-    one read."""
+    the rules' line on the stage's road, where they have one. Where no photo shows the road, the rules' lines; under
+    trees, their centre line on the path of the one read."""
     gone = set() if cfg.edges else {"edge"}
-    if cfg.centre != "auto":
-        gone |= {"centre", "arrow"}
+    if cfg.centre == "none":
+        gone |= {"centre", "side centre", "arrow"}
     lines = [x for x in read.lines if x[0] not in gone]
-    if cfg.centre not in ("auto", "none"):
-        lines += [x for x in rules.lines if x[0] == "centre"]
+    shapes = [x for x in read.shapes if x[0] not in gone]
+    ruled = [x for x in rules.lines if x[0] == "centre"]
+    if cfg.centre not in ("auto", "none") and ruled:
+        near = cKDTree(np.concatenate([x[1] for x in ruled]))
+        off = lambda p: near.query(p)[0] > RULED  # noqa: E731
+        lines = [q for x in lines for q in (_cut(x, off(x[1])) if x[0] == "centre" else [x])] + ruled
+        shapes = [x for x in shapes if x[0] != "arrow" or off(x[1].reshape(-1, 2)).all()]
     elif cfg.centre == "auto":
         lines += [
             q for path, wear in read.hidden for x in rules.lines if x[0] == "centre" for q in _onto(x, path, wear)
@@ -106,7 +112,7 @@ def chosen(read: Marks, rules: Marks, cfg) -> Marks:
         lines = [q for x in lines for q in (_cut(x, ~dark(x[1])) if x[0] in {"centre", "edge"} - whole else [x])] + [
             q for x in rules.lines if x[0] not in whole for q in _cut(x, dark(x[1]))
         ]
-    return Marks(lines, [x for x in read.shapes if x[0] not in gone])
+    return Marks(lines, shapes)
 
 
 def _onto(line: tuple, path: np.ndarray, wear: int) -> list[tuple]:

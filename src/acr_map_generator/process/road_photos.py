@@ -22,6 +22,7 @@ from PIL import Image
 from scipy.ndimage import map_coordinates
 
 from ..core import manifest, registry
+from ..core.files import write_atomic
 from ..core.stage import Stage
 from ..job import check_cancelled
 from ..sources.ign import TERRITORIES
@@ -82,7 +83,7 @@ def fetch(stage: Stage) -> Path:
         m = manifest.load(area)
         if m.get("steps", {}).pop("road_photos", None):
             manifest.save(area, m)
-    index.write_text(json.dumps({"crs": area.crs, "wanted": sorted(squares)}), encoding="utf-8")
+    write_atomic(index, json.dumps({"crs": area.crs, "wanted": sorted(squares)}))
     manifest.record(area, provider, index, kind="road_photos")
     todo = sorted(squares - set(tiles(area)))
     # neighbours together, so that a server that gives out leaves one hole and not many; from another place each time, so
@@ -97,7 +98,9 @@ def fetch(stage: Stage) -> Path:
         check_cancelled()
         t0 = time.monotonic()
         try:
-            part.write_bytes(provider.fetch_jpeg(TIER.bounds(i, j), TIER.px, area.crs))
+            got = provider.fetch_jpeg(TIER.bounds(i, j), TIER.px, area.crs)
+            Image.open(io.BytesIO(got)).load()  # one cut short is a failure too
+            part.write_bytes(got)
         except Exception as e:  # noqa: BLE001 - whatever the server's failure, the build goes on
             print(f"  road photos: WARNING: {provider.info.id} failed ({e}): the lines there are placed by the rules")
             in_a_row, lost = in_a_row + 1, lost + time.monotonic() - t0
@@ -116,7 +119,11 @@ def _wanted_tiles(area) -> tuple[Path | None, list[tuple[int, int]]]:
     index = manifest.layer_path(area, "road_photos")
     if index is None or not index.exists():
         return None, []
-    return index.parent, [tuple(k) for k in json.loads(index.read_text(encoding="utf-8")).get("wanted", [])]
+    try:
+        wanted = json.loads(index.read_text(encoding="utf-8")).get("wanted", [])
+    except ValueError:  # the next Fetch writes it again
+        wanted = []
+    return index.parent, [tuple(k) for k in wanted]
 
 
 def tiles(area) -> list[tuple[int, int]]:

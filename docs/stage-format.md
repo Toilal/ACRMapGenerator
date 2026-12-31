@@ -560,9 +560,11 @@ The road's painted lines. Only the stage IR uses them. Two ways:
   lines, pedestrian crossings band by band, stop and give-way lines, on the stage's road and its side roads, each as worn
   as the photo shows it. Fetch downloads the photos (`build/road_photos/`), the build reads them (`process/road_paint.py`,
   a few minutes for 20 km, once) into `build/road_marks/marks.json`. Where the photo hides a line (trees, cars, shadows)
-  it is carried on from where it is sure: as it is when it is solid at both ends; else its kind is not known, and the
-  rules' centre line is laid on its path. 12 m of asphalt seen bare end it, and no edge line is added under trees. Edge lines are looked for as dashes only, as France's rules have them on
-  roads: a continuous pale streak along the edge is most often gravel. Roundabout rings, islands, hatched areas and
+  it is carried on from where it is sure. A hole of up to 150 m between two pieces of the centre line is filled from both
+  ends, each as its own kind, up to where the photo shows the other begin; it is left out on crossings and arrows, and
+  asphalt seen bare (some 12 m) ends it. Longer, under trees, a line is carried on as it is when it is solid at both ends; else its kind is
+  not known, and the rules' centre line is laid on its path. No edge line is added under trees. Edge lines are looked for
+  as dashes only, as France's rules have them on roads: a continuous pale streak along the edge is most often gravel. Roundabout rings, islands, hatched areas and
   lettering are not read. What a country needs for it: [data-sources.md](data-sources.md#painted-lines). The search was set on one French stage and tried on a second: expect some lines missed, and a few that are not there.
 - **By the rules**, elsewhere or with `from_photos = false`: plausible, not surveyed, on the `TarmacSmooth` stretches. A
   continuous line along each edge, broken where a side road leaves, and, where the road is 5 m wide or more (evened out

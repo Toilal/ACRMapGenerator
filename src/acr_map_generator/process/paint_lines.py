@@ -34,6 +34,8 @@ TESTED = 25.0  # m of solid line from which dashes beside it are looked for
 BLOCK = 6000  # rows worked on at once
 FLOOR = 8.0  # brighter than the road beside it (0-255): a dash along an edge
 EDGE_REACH = 1.2  # m from where an edge line is due
+BEATS = 90  # rows over which dashes are told by their beat
+HOLE = 150.0  # m between two pieces of a line, up to which it is the same one
 HIDDEN_LONG = 16.0  # m: more than a dash and its gap, whose shade is no proof of anything
 BARE_LONG = 12.0  # m of bare asphalt from which there is no line: more than the gap between two dashes
 SHADE = 90.0  # (0-255) IGN's sunlit asphalt is over 110, trees and their shade under 80
@@ -532,7 +534,7 @@ def draw(strip: Strip, line: Line) -> list[tuple]:
 
     def put(a: int, b: int, aside: float, width: float, wear: int) -> None:
         if b - a > 3:
-            k = slice(a, b + 1, 2)
+            k = np.unique(np.r_[a:b:2, min(b, len(strip) - 1)])  # to its very end, where another run may start
             p = strip.centre[k] + strip.normal[k] * (line.track[k] + aside)[:, None]
             out.append(("centre", p, width, wear))
 
@@ -545,7 +547,7 @@ def draw(strip: Strip, line: Line) -> list[tuple]:
             continue
         side, first, period = dashed[run]
         put(a, b, -0.12 * side, 0.1, wear)
-        for t in np.arange(first, (b - a) * STEP, period):
+        for t in np.arange(first - period, (b - a) * STEP, period):
             put(a + int(max(t, 0) / STEP), a + int(min(t + 3, (b - a) * STEP) / STEP), 0.12 * side, 0.1, wear)
     return out
 
@@ -594,9 +596,10 @@ def _dashes_beside(strip: Strip, track: np.ndarray, runs) -> list[tuple[int, flo
 # --- arrows ---------------------------------------------------------------------------------------------------------
 
 
-def arrows(strip: Strip, line: Line) -> tuple[list[tuple], Line]:
+def arrows(strip: Strip, line: Line, crossed: np.ndarray) -> tuple[list[tuple], Line, np.ndarray]:
     """The arrows that send back to the right before a solid line: 6 m, a stem as wide as the line and a wider head.
-    (shapes [(kind, triangles, along, wear)], the line without the dashes they stand for)."""
+    None touches a crossing (crossed: its rows), as an island's tip does. (shapes [(kind, triangles, along, wear)], the
+    line without the dashes they stand for, the rows they are on)."""
     i, j = np.arange(len(strip)), column(line.track)
     g = uniform_filter1d(strip.rgb.min(2).astype(np.float32), 2, axis=1)
     road = np.median(g[:, np.abs(OFF) < 2.5], axis=1)
@@ -605,7 +608,7 @@ def arrows(strip: Strip, line: Line) -> tuple[list[tuple], Line]:
     d = np.flatnonzero(np.diff(np.r_[0, (wide > 0.15).astype(np.int8), 0]))
     for a, b in zip(d[::2], d[1::2], strict=True):
         long = (b - a) * STEP
-        if not 5.3 <= long <= 6.6:
+        if not 5.3 <= long <= 6.6 or crossed[max(0, a - 5) : b + 5].any():
             continue
         w = gaussian_filter1d(wide[a:b], 1.0)
         n = len(w) // 3
@@ -613,12 +616,15 @@ def arrows(strip: Strip, line: Line) -> tuple[list[tuple], Line]:
         head = max(w[:n].max(), w[-n:].max())
         stem = np.median(w[: 2 * n] if forward else w[-2 * n :])
         beside = [k for u, v, k, _ in line.runs if abs(u + v - a - b) / 2 * STEP < 60]
-        if 0.5 < head < 1.25 and head > 1.45 * stem and stem < 0.55 and {"solid", "3/1.3"} & set(beside):
+        if 0.5 < head < 1.25 and head > 1.38 * stem and stem < 0.62 and {"solid", "3/1.3"} & set(beside):
             found.append((int(a), int(b), bool(forward)))
     shapes = [_arrow(strip, line, *q) for q in found]
     under = lambda a, b: any(u - 2 < (a + b) / 2 < v + 2 for u, v, _ in found)  # noqa: E731
     left = [q for q in line.runs if q[2] == "solid" or q[2].startswith("mixed") or not under(q[0], q[1])]
-    return shapes, Line(line.track, left)
+    rows = np.zeros(len(strip), bool)
+    for a, b, _ in found:
+        rows[a:b] = True
+    return shapes, Line(line.track, left), rows
 
 
 def _arrow(strip: Strip, line: Line, a: int, b: int, forward: bool) -> tuple:
@@ -644,6 +650,114 @@ def _arrow(strip: Strip, line: Line, a: int, b: int, forward: bool) -> tuple:
     return "arrow", np.array(tri), at(6, 0) - at(0, 0), near[3]
 
 
+# --- the holes between two pieces of a line -------------------------------------------------------------------------
+
+
+def fill_holes(line: Line, ev: Evidence, taken: np.ndarray) -> Line:
+    """The line without the holes left between two pieces of it at most HOLE m apart. Each goes on into the hole as its
+    kind does, dash by dash, up to where the other fits better, then as dashes of another kind where these are seen; only
+    asphalt seen bare stops them. taken: rows with other paint."""
+    n = len(line.track)
+    weak, clear = ev.along(ev.paint, line.track, 2), ev.along(ev.clear, line.track)
+    ways = (weak, clear, taken), (weak[::-1], clear[::-1], taken[::-1])
+    runs, more = sorted(line.runs), []
+    for before, after in zip(runs, runs[1:], strict=False):
+        a, b = before[1], after[0]
+        if not 1.5 < (b - a) * STEP < HOLE or not ev.asphalt[a:b].mean() > 0.6:
+            continue
+        on = _go_on(*ways[0], a, b, before[2], before[1] - before[0])
+        back = _go_on(*ways[1], n - b, n - a, after[2], after[1] - after[0])
+        value = lambda x: sum(q[2] for q in on if q[1] <= x) + sum(q[2] for q in back if n - q[1] >= x)  # noqa: B023, E731
+        x = max([a, *(q[1] for q in on), *(n - q[1] for q in back)], key=value)
+        on = _until_bare([q for q in on if q[1] <= x], before[2])
+        back = _until_bare([q for q in back if n - q[1] >= x], after[2])
+        more += [(u, v, before[2], before[3]) for u, v, _ in on] + [
+            (n - v, n - u, after[2], after[3]) for u, v, _ in back
+        ]
+        a, b = max([a, *(q[1] for q in on)]), min([b, *(n - q[1] for q in back)])
+        for way, (u, v), (_, _, kind, wear) in ((0, (a, b), before), (1, (n - b, n - a), after)):
+            tried = [(k, _until_bare(_go_on(*ways[way], u, v, k, 0), k)) for k in ("3/1.3", "3/10") if k != kind]
+            kind, got = max(tried, key=lambda q: sum(x[2] for x in q[1]))
+            if sum(q[2] > 0 for q in got) >= 3 and sum(q[2] for q in got) >= 0.5 * len(got):
+                more += [(*((c, d) if way == 0 else (n - d, n - c)), kind, wear) for c, d, _ in got]
+                break
+    out: list[tuple] = []
+    for q in sorted(runs + more):
+        if out and out[-1][2] == q[2] and q[2] not in PERIOD and q[0] <= out[-1][1] + 1:
+            out[-1] = (out[-1][0], max(q[1], out[-1][1]), q[2], out[-1][3])
+        elif not out or q[0] >= out[-1][1]:
+            out.append(q)
+    return Line(line.track, out)
+
+
+def _go_on(weak, clear, taken, a: int, b: int, kind: str, long: int) -> list[tuple[int, int, float]]:
+    """[(first row, last row, how much it is seen: 1 painted, 0 hidden, -1 bare)] of a line that goes on as this kind from
+    row a to row b, after a piece of it `long` rows long: a whole dash tells where the next one is due."""
+    out = []
+    if kind not in PERIOD:
+        for u in range(a, b, 10):
+            v = min(u + 10, b)
+            out.append((u, v, _seen(float(np.median(weak[u:v])), clear[u:v].mean(), taken[u:v].any())))
+        for i, (u, *_) in enumerate(out):
+            if u + 1.5 * BEATS <= b and all(_beats(weak, clear, taken, v) for v in (u, u + BEATS // 2)):
+                return out[:i]
+        return out
+    period, u = PERIOD[kind] / STEP, a - DASH
+    loose, lost = int(period / 2) if long < DASH - 2 else 4, False
+    while (u := u + period) + DASH <= b + 2 + loose:
+        due = [v for d in range(-loose, loose + 1) if a + 2 <= (v := int(u + d)) and v + DASH <= b + 2]
+        if not due:
+            continue
+        v = max(due, key=lambda v: weak[v : v + DASH].mean() - 0.001 * abs(v - u))  # noqa: B023
+        gap = np.r_[weak[max(a, v - 5) : max(a, v - 1)], weak[v + DASH + 1 : v + DASH + 5]]
+        light, beside = float(weak[v : v + DASH].mean()), float(np.median(gap)) if len(gap) else 0.0
+        over = light - beside if 0.012 < light and beside < 0 else light - 0.5 * beside
+        seen = _seen(over, clear[v : v + DASH].mean(), taken[v : v + DASH].any())
+        if seen > 0 and lost and not _next_too(weak, v + period, b):
+            seen = -1.0
+        if seen > 0:
+            u, loose, lost = v, 4, False
+        elif seen < 0:
+            loose, lost = int(period / 2), True
+        if not taken[v : v + DASH].any():
+            out.append((v, v + DASH, seen))
+    return out
+
+
+def _beats(weak: np.ndarray, clear: np.ndarray, taken: np.ndarray, a: int) -> bool:
+    """Whether the paint from row a on is seen to come and go as short dashes do."""
+    k = slice(a, a + BEATS)
+    if clear[k].mean() <= 0.6 or taken[k].any():
+        return False
+    fit, period, _ = beat(np.where(clear[k], weak[k], np.median(weak[k][clear[k]])))
+    return fit > 0.45 and 4.1 <= period < 4.6
+
+
+def _next_too(weak: np.ndarray, due: float, end: int) -> bool:
+    """Whether a dash is painted where the next one is due, before row end."""
+    return any(weak[v : v + DASH].mean() > 0.035 for v in range(int(due) - 4, int(due) + 5) if v + DASH <= end + 2)
+
+
+def _seen(over: float, clear: float, taken: bool) -> float:
+    if taken:
+        return 0.0
+    return 1.0 if over > 0.035 else -1.0 if clear > 0.6 else 0.0
+
+
+def _until_bare(parts: list[tuple], kind: str) -> list[tuple]:
+    """The parts from a line's end on, to the last one before too many in a row on bare asphalt."""
+    most = 2 if kind == "3/10" else 3
+    kept, bare = [], 0
+    for q in parts:
+        bare = bare + 1 if q[2] < 0 else 0
+        if bare == most:
+            break
+        kept.append(q)
+    while kept and kept[-1][2] < 0:
+        kept.pop()
+    return kept
+
+
 # --- what trees and shade hide ---------------------------------------------------------------------------------------
 
 
@@ -664,7 +778,7 @@ def under_trees(strip: Strip, line: Line, ev: Evidence, taken: np.ndarray) -> tu
     usual = np.interp(np.arange(n), paved[::10], percentile_filter(light[paved[::10]], 70, 101, mode="nearest"))
     dark = (light < np.maximum(0.72 * usual, SHADE)) | (green > LEAVES)
     bare = ev.along(ev.clear, track) & strip.read & (ev.along(ev.paint, track, 1) < 0.025)
-    open_road = strip.read & ev.asphalt & ~taken
+    open_road, free = strip.read.copy(), ev.asphalt & ~taken
     for a, b, *_ in line.runs:
         open_road[a:b] = False
     for a, b in runs_of(bare, gap=0.5, least=BARE_LONG):
@@ -685,10 +799,13 @@ def under_trees(strip: Strip, line: Line, ev: Evidence, taken: np.ndarray) -> tu
         aside = np.interp(k, at, off[np.clip(at, 0, n - 1)]) if at else np.zeros(b - a)
         track = track.copy()
         track[a:b] = (strip.left - strip.right)[a:b] / 2 + aside
-        if before and after and before[2] == after[2] == "solid":
-            more.append((a, b, "solid", max(before[3], after[3])))
-        else:
-            paths.append((a, b, max((q[3] for q in (before, after) if q), default=1)))
+        solid = before and after and before[2] == after[2] == "solid"
+        wear = max((q[3] for q in (before, after) if q), default=1)
+        for u, v in runs_of(free[a:b], gap=0.0, least=3.0):
+            if solid:
+                more.append((a + u, a + v, "solid", wear))
+            else:
+                paths.append((a + u, a + v, wear))
     return Line(track, sorted(line.runs + more)), [(strip.at(np.arange(a, b, 5), track[a:b:5]), w) for a, b, w in paths]
 
 

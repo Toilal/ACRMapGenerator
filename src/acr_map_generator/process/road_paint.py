@@ -73,11 +73,11 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
     on_crossing = lambda p: _any(crossings, p)  # noqa: E731
 
     line, evidence = paint_lines.main_centre(main, on_crossing)
-    shapes, line = paint_lines.arrows(main, line)
-    taken = np.zeros(len(main), bool)
-    for _, triangles, *_ in shapes:
-        d, i = cKDTree(main.centre).query(triangles.reshape(-1, 2))
-        taken[i.min() : i.max() + 1] = True
+    crossed = on_crossing(main.centre + main.normal * line.track[:, None])
+    shapes, line, taken = paint_lines.arrows(main, line, crossed)
+    line.runs = [q for q in line.runs if crossed[q[0] : q[1]].mean() < 0.5]
+    taken |= crossed
+    line = paint_lines.fill_holes(line, evidence, taken)
     line, hidden = paint_lines.under_trees(main, line, evidence, taken)
     centre = main.centre + main.normal * line.track[:, None]
     bars, stubs = _bars(junctions, pictures, road, photos, crossings, centre[::5])
@@ -88,9 +88,9 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
         if way.get("highway") in NO_CENTRE:
             continue
         if (found := paint_lines.side_centre(strip, blocked)) is not None:
-            for kind, p, width, wear in paint_lines.draw(strip, found):
+            for _, p, width, wear in paint_lines.draw(strip, found):
                 clear = lambda q: ~(road.on_stage(q) | _near(stubs, q, 0.7))  # noqa: E731
-                cut += [(kind, q, width, wear) for q in _keep(p, clear)]
+                cut += [("side centre", q, width, wear) for q in _keep(p, clear)]
     cut += paint_junctions.draw_thin(stubs)
     lines = [
         (kind, q, width, wear) for kind, p, width, wear in cut for q in _keep(p, lambda q: ~_any(crossings, q, 0.25))

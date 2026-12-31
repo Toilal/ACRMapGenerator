@@ -282,4 +282,4 @@ def draw(bar: Bar, photos) -> list[tuple]:
 
 
 def draw_thin(stubs: list[tuple]) -> list[tuple]:
-    return [("centre", np.array([a, b]), WIDTH, wear) for a, b, wear in stubs]
+    return [("side centre", np.array([a, b]), WIDTH, wear) for a, b, wear in stubs]
