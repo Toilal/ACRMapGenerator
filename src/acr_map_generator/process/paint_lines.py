@@ -37,7 +37,9 @@ FLOOR = 8.0  # brighter than the road beside it (0-255): a dash along an edge
 EDGE_REACH = 1.2  # m from where an edge line is due
 BEATS = 90  # rows over which dashes are told by their beat, at best
 BEATS_LEAST = 65
+ALONE = 8.0  # m of solid line that are one without others near
 HOLE = 150.0  # m between two pieces of a line, up to which it is the same one
+DIP = 10.0  # m of a road too narrow for a line, up to which the line goes on
 HIDDEN_LONG = 16.0  # m: more than a dash and its gap, whose shade is no proof of anything
 BARE_LONG = 12.0  # m of bare asphalt from which there is no line: more than the gap between two dashes
 SHADE = 90.0  # (0-255) IGN's sunlit asphalt is over 110, trees and their shade under 80
@@ -406,7 +408,7 @@ def _sure(runs, track, weak, ev: Evidence) -> list[tuple]:
         if inside[a:b].mean() < 0.7:
             continue
         row = sum(q[2] == kind and abs(q[0] + q[1] - a - b) / 2 * STEP < 60 for q in runs[max(0, i - 6) : i + 7])
-        if kind == "solid" and ((long > 20 and strength > 0.075) or (long > 8 and strength > 0.125)):
+        if kind == "solid" and ((long > 20 and strength > 0.075) or (long > ALONE and strength > 0.125)):
             keep.append((a, b, kind, strength))
         elif kind in PERIOD and row >= 3 and strength > 0.075:
             keep.append((a, b, kind, strength))
@@ -774,18 +776,23 @@ def fill_holes(line: Line, ev: Evidence, taken: np.ndarray) -> Line:
     n = len(line.track)
     weak, clear = ev.along(ev.paint, line.track, 2), ev.along(ev.clear, line.track)
     ways = (weak, clear, taken), (weak[::-1], clear[::-1], taken[::-1])
-    free = ev.strip.read & ev.asphalt & ~taken
+    asphalt = np.zeros(n, bool)
+    for a, b in runs_of(ev.asphalt, gap=DIP, least=0.0):
+        asphalt[a:b] = True
+    free = ev.strip.read & asphalt & ~taken
     runs, more = sorted(line.runs), []
     for before, after in zip(runs, runs[1:], strict=False):
         a, b = before[1], after[0]
         if not _is_hole(b - a, before[2], after[2]):
             continue
         room = np.zeros(n, bool)
-        for u, v in runs_of(ev.asphalt[a:b], gap=0.0, least=0.0):
+        for u, v in runs_of(asphalt[a:b], gap=0.0, least=0.0):
             # not a wider place on a road too narrow for a line
             room[a + u : a + v] = u == 0 or v == b - a or (v - u) * STEP >= HIDDEN_LONG
-        on = _go_on(*ways[0], a, b, before[2], before[1] - before[0])
-        back = _go_on(*ways[1], n - b, n - a, after[2], after[1] - after[0])
+        whole = lambda q: q[1] - q[0] >= DASH - 2  # noqa: E731
+        alike = before[2] == after[2]
+        on = _go_on(*ways[0], a, b, before[2], before[1] - before[0], alike and whole(after))
+        back = _go_on(*ways[1], n - b, n - a, after[2], after[1] - after[0], alike and whole(before))
         worth = lambda q, kind: q[2] * (PERIOD[kind] if kind in PERIOD else (q[1] - q[0]) * STEP)  # noqa: E731 - in m
         value = lambda x: (  # noqa: E731
             sum(worth(q, before[2]) for q in on if q[1] <= x)  # noqa: B023
@@ -808,16 +815,28 @@ def fill_holes(line: Line, ev: Evidence, taken: np.ndarray) -> Line:
 
 
 def off_rows(runs: list[tuple], on: np.ndarray) -> list[tuple]:
-    """The runs without the rows that are `on`; what is left of one is a piece of line only if 1.5 m long,
-    and a mixed one only over three of its dashes: the beat may be that of an island's bands."""
+    """The runs without the rows that are `on`. What is left of a line, its touching runs of one kind together, is a piece
+    of it only if 1.5 m long, or ALONE where most of a solid one goes; and it is mixed only over three of its dashes: the
+    beat may be that of an island's bands."""
+    whole, left = {}, {}
+    for kind in {q[2] for q in runs}:
+        rows = np.zeros(len(on), bool)
+        for a, b, *_ in (q for q in runs if q[2] == kind):
+            rows[a:b] = True
+        whole[kind], left[kind] = runs_of(rows, 0.0, 0.0), runs_of(rows & ~on, 0.0, 0.0)
+    around = lambda parts, k: next((u, v) for u, v in parts if u <= k < v)  # noqa: E731
     out = []
     for a, b, kind, wear in runs:
         if not on[a:b].any():
             out.append((a, b, kind, wear))
         else:
-            for u, v in runs_of(~on[a:b], gap=0.0, least=1.5):
+            for u, v in runs_of(~on[a:b], gap=0.0, least=0.0):
                 period = PERIOD.get(kind.removeprefix("mixed "), 0.0) if kind.startswith("mixed") else 0.0
-                out.append((a + u, a + v, "solid" if (v - u) * STEP < 3 * period else kind, wear))
+                p, q = around(left[kind], a + u)
+                first, last = around(whole[kind], a + u)
+                least = ALONE if kind == "solid" and on[first:last].mean() > 0.5 else 1.5
+                if (q - p) * STEP >= least:
+                    out.append((a + u, a + v, "solid" if (q - p) * STEP < 3 * period else kind, wear))
     return out
 
 
@@ -848,9 +867,10 @@ def _within(pieces: list[tuple], a: int, b: int, free: np.ndarray) -> list[tuple
     return [q for q in out if q[2] in PERIOD or not alone(q)]
 
 
-def _go_on(weak, clear, taken, a: int, b: int, kind: str, long: int) -> list[tuple[int, int, float]]:
+def _go_on(weak, clear, taken, a: int, b: int, kind: str, long: int, meets=False) -> list[tuple[int, int, float]]:
     """[(first row, last row, how much it is seen: 1 painted, 0 hidden, -1 bare)] of a line that goes on as this kind from
-    row a to row b, after a piece of it `long` rows long: a whole dash tells where the next one is due."""
+    row a to row b, after a piece of it `long` rows long: a whole dash tells where the next one is due.
+    meets: whether a whole piece of the same kind starts at row b."""
     out = []
     if kind not in PERIOD:
         for u in range(a, b, 10):
@@ -881,7 +901,7 @@ def _go_on(weak, clear, taken, a: int, b: int, kind: str, long: int) -> list[tup
             seen = -1.0  # another kind of line: paint where this one has its gap
         if seen > 0 and kind != "3/10" and beside > 0.9 * light:
             seen = 0.0  # as much paint in its gap: it may as well be a solid line
-        if seen > 0 and lost and not _next_too(weak, v + period, b, light):
+        if seen > 0 and lost and not _next_too(weak, v + period, b, light, meets):
             seen = -1.0
         if seen > 0:
             u, loose, lost = v, 4, False
@@ -904,11 +924,11 @@ def _beats(weak: np.ndarray, clear: np.ndarray, taken: np.ndarray, a: int, b: in
     return fit > least and 4.1 <= period < 4.6
 
 
-def _next_too(weak: np.ndarray, due: float, end: int, light: float) -> bool:
+def _next_too(weak: np.ndarray, due: float, end: int, light: float, meets: bool) -> bool:
     """Whether a dash is painted where the next one is due. Where the line read begins again (row end) before that, the
-    dash is believed on its beat, or as clearly painted (light)."""
+    dash is believed on its beat, or as clearly painted (light); as it is seen where that piece has not its beat (meets)."""
     if due + DASH > end + 2:
-        return abs(due - end) <= 4 or light > 0.07
+        return not meets or abs(due - end) <= 4 or light > 0.07
     return any(weak[v : v + DASH].mean() > 0.035 for v in range(int(due) - 4, int(due) + 5))
 
 

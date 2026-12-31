@@ -35,7 +35,7 @@ COLUMN = 0.95  # m of paint across, for each level of wear
 MARGIN = 0.025  # m clear on both sides of a column: no level shows in its neighbour from afar
 REPEAT = 4.0  # m along the line
 PX = 1024
-ISLAND = 2.0  # m from an island's paint within which the rules' centre line would go through it
+ISLAND = (2.0, 5.0)  # m along and to each side of the rules' centre line, where an island it goes through has paint
 RULED = 10.0  # m from the rules' centre line, over the gaps of its dashes: there it takes the place of the one read
 ASIDE = 5.0  # m a line read can be from the middle of the road built
 UNSEEN = 8.0  # m from the middle of a road no photo shows: its lines are the rules'
@@ -123,8 +123,29 @@ def _off_islands(ruled: list[tuple], read: Marks) -> list[tuple]:
     paint = [x[1].reshape(-1, 2) for x in read.lines + read.shapes if x[0] == "island"]
     if not paint:
         return ruled
-    tree = cKDTree(np.concatenate(paint))
-    return [q for x in ruled for q in _cut(x, tree.query(x[1])[0] > ISLAND)]
+    fine = np.concatenate([_every(p, 0.25) for p in paint])
+    tree = cKDTree(fine)
+
+    def clear(p: np.ndarray) -> np.ndarray:
+        """The points of a line with no island on both of its sides."""
+        d = np.gradient(p, axis=0)
+        d /= np.maximum(np.hypot(*d.T), 1e-9)[:, None]
+        out = np.ones(len(p), bool)
+        for i, near in enumerate(tree.query_ball_point(p, np.hypot(*ISLAND))):
+            v = fine[near] - p[i]
+            off = (v @ [-d[i, 1], d[i, 0]])[np.abs(v @ d[i]) < ISLAND[0]]
+            off = off[np.abs(off) < ISLAND[1]]
+            out[i] = not len(off) or off.max() < -0.3 or off.min() > 0.3
+        return out
+
+    return [q for x in ruled for q in _cut(x, clear(x[1]))]
+
+
+def _every(p: np.ndarray, step: float) -> np.ndarray:
+    """The points along a path, at most `step` m apart."""
+    s = arc_length(p)
+    at = np.linspace(0, s[-1], int(s[-1] / step) + 2)
+    return np.column_stack([np.interp(at, s, p[:, k]) for k in (0, 1)])
 
 
 def _onto(line: tuple, path: np.ndarray, wear: int) -> list[tuple]:
