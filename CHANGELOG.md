@@ -68,7 +68,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **8 · Install stopped with "distance calls became a row"** on a stage with many crests, jumps or other calls without a
   corner (#729). The pacenotes were right; the check after the build counted their distances wrongly.
 - **Pits hundreds of metres deep along the coast** in IGN's terrain (Corsica, the mainland's coasts): the cells at the edge of the data
-  were mixed with its "no data" value.
+  were mixed with its "no data" value. A stage fetched before keeps them: delete `terrain`, `terrain_fine` and `terrain_vista` in
+  its `build` folder, then Fetch again.
 
 ## [0.14.2] - 2026-12-31
 
