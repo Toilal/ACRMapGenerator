@@ -74,7 +74,7 @@ STYLES: dict[str, dict[str, str]] = {
 }
 # the region nearest in looks to a country (ISO 3166-1 alpha-2); any other: wales, the defaults
 COUNTRY_STYLE = {
-    **dict.fromkeys(("FR", "DE", "BE", "LU", "NL", "CH", "AT", "CZ", "PL", "SI"), "alsace"),
+    **dict.fromkeys(("FR", "DE", "BE", "LU", "NL", "CH", "AT", "CZ", "PL", "SI", "RE"), "alsace"),
     **dict.fromkeys(("MC", "IT"), "monte_carlo"),
     **dict.fromkeys(("GR", "CY", "ES", "AD", "PT", "HR"), "greece"),
 }

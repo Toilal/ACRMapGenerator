@@ -192,7 +192,7 @@
   "build.surface.trees": "under trees (few ground points): a band along the line · yellow: the centre line (hold Space to hide the lines)",
   "build.canopy.drawing": "drawing the vegetation",
   "build.canopy.head": "Canopy",
-  "build.canopy.none": "Not fetched yet: Fetch gets it (the canopy step), where the country has its own LiDAR (France, Wales, Estonia).",
+  "build.canopy.none": "Not fetched yet: Fetch gets it (the canopy step), where the country has its own LiDAR (France, Wales, Estonia, Switzerland).",
   "build.canopy.under": "under trees: {{from}} to {{to}}",
   "build.canopy.legend": "Canopy (LiDAR vegetation height)",
   "build.canopy.res": "{{res}} m · {{buffer}} m either side · nothing drawn under {{show}} m (grass, crops)",

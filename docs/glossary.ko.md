@@ -101,6 +101,7 @@ EPSG가 여러 개인 나라는 ETRS89 / UTM을 공식으로 쓰는 나라로, �
 | 그리스 (GR) | GGRS87 / Greek Grid | 2100 | Ktimatologio |
 | 아일랜드 (IE) | IRENET95 / Irish Transverse Mercator | 2157 | Tailte Éireann |
 | 이탈리아 (IT) | ETRS89 / UTM 32N, 33N | 25832, 25833 | IGM |
+| 라레위니옹 (RE) | RGR92 / UTM 40S | 2975 | IGN |
 | 라트비아 (LV) | LKS-92 / Latvia TM | 3059 | LĢIA |
 | 리투아니아 (LT) | LKS94 / Lithuania TM | 3346 | NŽT |
 | 뉴질랜드 (NZ) | NZGD2000 / NZTM2000 | 2193 | LINZ |

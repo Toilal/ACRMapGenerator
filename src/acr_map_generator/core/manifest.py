@@ -94,6 +94,13 @@ def record(area: Area, provider: Provider, file: Path, kind: str | None = None, 
     _write(_path(area), m)
 
 
+def drop(area: Area, kind: str) -> None:
+    """Forget a layer, if there is one (its file stays)."""
+    m = load(area)
+    if m["layers"].pop(kind, None) is not None:
+        _write(_path(area), m)
+
+
 def record_derived(
     area: Area,
     kind: str,

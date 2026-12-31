@@ -10,7 +10,9 @@ open data (LiDAR, OSM, ...) ──► generator (src/) ──► Stage IR ──
 ```
 
 - **Generator (`src/`, Python):** fetching open geodata, extracting the road and its profile, building physics
-  ground and scenery, writing Stage IR (and the stage package for previews). It never touches game files.
+  ground and scenery, writing Stage IR (and the stage package for previews). It makes stages from open data only, never
+  from game files. The app around it is in `src/` too: it runs the builder to install stages, and reads the co-driver's
+  voices from the user's own game.
 - **Builder (`builder/`, .NET / PowerShell):** everything that touches game files (cooking, baked physics, menu
   tables, paks, install). It is ACR Extra Stages (cherrymcgerry) from my fork, included as a git subtree, and
   reads only the Stage IR from the generator. Keeping the IR as the only interface means the generator only ever
@@ -48,12 +50,16 @@ src/acr_map_generator/
     reach.py       whether a country's servers answer from here, for the providers that name theirs (SourceInfo.hosts)
     borders.py     the borders of the countries and states providers serve (borders.geojson, from Natural Earth)
   sources/<kind>/<provider>.py   one module per data provider, self-registering
+    ign.py                       the parts of France IGN's providers serve (mainland, La Réunion): envelope, projection, layer names
     terrain/ign_lidarhd.py       IGN LiDAR HD MNT via Géoplateforme WMS-R
     terrain/wales_lidar.py       Welsh Government LiDAR DTM (1 m, one COG for Wales); canopy/wales_lidar.py: DSM - DTM
     terrain/estonia_maaruum.py   Maa- ja Ruumiamet DTM (1 m, 5 km sheets by download link); canopy/estonia_maaruum.py: nDSM;
                                  pointcloud/estonia_maaruum.py: LAZ per 1 km sheet, downloaded whole (core/laz.py)
     terrain/poland_gugik.py      GUGiK NMT (1 m, WCS), where its servers answer (#550); canopy/poland_gugik.py: NMPT - NMT;
                                  pointcloud/poland_gugik.py: LAZ per map sheet, found in a WFS index
+    swisstopo.py                 Switzerland's files from swisstopo's STAC: the newest year of each 1 km tile;
+                                 terrain/switzerland_swisstopo.py: swissALTI3D (0.5 m COG); canopy/: surface - terrain;
+                                 pointcloud/: swissSURFACE3D, COPC read near the road, else a zipped LAS downloaded whole
     terrain/icgc_met.py          ICGC LiDAR terrain model of Catalonia (50 cm, 1 m, 5 m: one COG each)
     terrain/spain_mdt.py         IGN MDT05, the rest of Spain (5 m, a WCS asked for ArcGrid: its GeoTIFF has whole metres)
     cnig.py                      Spain's files the user downloads: what a stage lacks, links to the site's search, their folders
@@ -308,7 +314,8 @@ hold the stage-file values it reads: a value read but not hashed leaves its outp
 - **Licences.** Code is MIT OR Apache-2.0, stage files CC BY-SA 4.0 ([licensing.md](licensing.md)).
   Every provider must allow commercial use of derived content and states its terms in `SourceInfo`.
   IGN: Etalab 2.0 (attribute IGN). OSM: ODbL (attribute OpenStreetMap contributors).
-- **Privacy.** HTTP clients send a generic `User-Agent: acr-map-generator/0.1`. No personal data in requests.
+- **Privacy.** HTTP clients send a generic `User-Agent: acr-map-generator/0.1`. No personal data in requests, except to
+  ACRMG Hub when the user has an account there (`core/account.py`).
 - **Units and frames.** Metres throughout. Working CRS for France/Corsica: EPSG:2154 (Lambert-93).
   Stage frame: X east, Y south, Z up (UE's left-handed frame). Stage IR / glTF: x east, y up, z south.
 - **Python** via `uv` (3.12). On Windows the system `python` is the Store stub, so don't use it.

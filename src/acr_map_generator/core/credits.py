@@ -18,6 +18,7 @@ USES = {
     "terrain": "terrain",
     "terrain_fine": "terrain",
     "terrain_vista": "distant terrain",
+    "terrain_beyond": "terrain beyond the border",
     "canopy": "trees",
     "pointcloud": "road surface and side roads",
     "imagery": "ground colour",

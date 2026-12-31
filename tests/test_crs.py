@@ -29,6 +29,7 @@ SAMPLES = {
     "NZ": (175.5, -39.0),
     "PL": (19.5, 52.0),
     "PT": (-8.0, 40.0),
+    "RE": (55.5, -21.1),
     "SE": (15.0, 60.0),
     "SI": (14.8, 46.1),
 }
@@ -77,7 +78,8 @@ def test_a_country_far_from_the_point_leaves_the_utm_zone():
 
 
 def test_outside_the_national_crs_area():
-    assert crs.stage_crs(55.5, -21.1, "FR") == "EPSG:32740"  # La Réunion: not Lambert-93, UTM 40S
+    assert crs.stage_crs(-61.0, 14.6, "FR") == "EPSG:32620"  # Martinique: not Lambert-93, UTM 20N
+    assert crs.stage_crs(55.5, -21.1, "FR") == "EPSG:2975"  # La Réunion: that of IGN's data there
     assert crs.stage_crs(-15.6, 28.0, "ES") not in ("EPSG:25829", "EPSG:25830", "EPSG:25831")  # Canaries
 
 

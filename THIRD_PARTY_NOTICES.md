@@ -116,6 +116,7 @@ look at the map.
 | Data | Provider | Licence | Attribution |
 |---|---|---|---|
 | Terrain (LiDAR HD MNT) | IGN, via the Géoplateforme WMS-R | Etalab Licence Ouverte 2.0 | © IGN – LiDAR HD (Etalab 2.0) |
+| Terrain, surface model and point cloud in Switzerland (swissALTI3D, swissSURFACE3D Raster, swissSURFACE3D) | swisstopo, via data.geo.admin.ch | swisstopo free geodata (commercial use allowed, with the source named) | © swisstopo |
 | Roads | OpenStreetMap, via the Overpass API (overpass-api.de, else overpass.openstreetmap.fr and other public instances) | ODbL 1.0 | © OpenStreetMap contributors |
 | Aerial imagery (BD ORTHO) | IGN, via the Géoplateforme WMS-R | Etalab Licence Ouverte 2.0 | © IGN – BD ORTHO (Etalab 2.0) |
 | Aerial imagery of other countries | swisstopo, basemap.at, IGN Spain, ČÚZK, Estonian Land Board, USGS, GSI Japan, MRNF Québec | each its own: [docs/data-sources.md](docs/data-sources.md#aerial-imagery) | as listed there |
