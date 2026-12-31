@@ -120,7 +120,10 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
         if own:
             on_line = _near_line(centre, parts[0])
             parts = paint_lines.unpainted(main, line, a, b) if on_line else [with_line(parts[0])]
-        kind = next((x.centre for x in bars if _near([(x.a, x.b)], np.array([a, b]), 1.5).any()), None)
+        ends = np.array([a, b])
+        to = [x for x in bars if _near([(x.a, x.b)], ends, 1.5).any()]
+        to = min(to, key=lambda x: _away(x, ends), default=None)
+        kind = to and to.centre
         cut += [(kind or ("centre" if own else "side centre"), p, paint_lines.WIDTH, wear) for p in parts]
     lines = [
         (kind, q, width, wear) for kind, p, width, wear in cut for q in _keep(p, lambda q: ~_any(crossings, q, 0.25))
@@ -136,6 +139,12 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
     )
     off_crossings = lambda q: ~_any(crossings, q, 0.25)  # noqa: E731
     return lines, shapes, [(q, wear) for p, wear in hidden for q in _keep(p, off_crossings)]
+
+
+def _away(bar, p: np.ndarray) -> float:
+    """m from the bar to the nearest of the points p."""
+    t = np.clip((p - bar.a) @ bar.way, 0, bar.long)[:, None]
+    return float(np.hypot(*(p - bar.a - t * bar.way).T).min())
 
 
 def _near_line(line: np.ndarray, p: np.ndarray) -> bool:
@@ -208,18 +217,15 @@ def _bars(junctions, pictures, road, photos, crossings, centre, on_island):
             if again and not other:
                 continue
             away = float(np.hypot(*(bar.middle - j.arms[bar.arm[1]].line[0])))
-            if other and away >= far[other[0]]:
+            if other and away >= min(far[i] for i in other):
                 continue
             if paint_junctions.believed(bar, j, road, (tree, centre), near):
-                if other:  # the nearest junction is the one it is for
-                    i = other[0]
+                if not other:
+                    other = [len(bars)]
+                    bars, far, whose = [*bars, bar], [*far, away], [*whose, j]
+                for i in other:  # the nearest junction is the one it is for
                     bars[i].arm, far[i], whose[i] = bar.arm, away, j
-                    bar = bars[i]
-                else:
-                    bars.append(bar)
-                    far.append(away)
-                    whose.append(j)
-                paint_junctions.set_traffic(bar, j)
+                    paint_junctions.set_traffic(bars[i], j)
         kept = [b for b in bars if np.hypot(*(b.middle - j.at)) < 40]
         for a, b, wear in thin:
             ends = np.array([a, b])

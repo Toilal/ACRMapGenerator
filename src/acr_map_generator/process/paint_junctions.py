@@ -25,7 +25,7 @@ SURE_BEAT = 0.22  # a beat nothing but a give-way line has
 JOINS = 3.0  # m from a stop line up to which the centre line that leads there is carried on to it
 PAST = 2.0  # the same, for a dash, and for a line that goes over it
 ONE_LANE = 3.0  # m: on a one-way road, a line that leaves more of the bar on its left parts two lanes
-TWIN = (0.2, 0.5)  # m between the two strokes of a mixed line
+TWIN = 0.5  # m between the two strokes of a mixed line, at most
 DASH_LONG = 4.0
 ENDS = 1.0  # m from an end of the bar where the centre line is to be: the end is moved there
 LEAST = 9.0  # brightness over both sides (0-255) worth a look
@@ -302,8 +302,9 @@ def _towards(line: np.ndarray, bar: Bar, out: float) -> tuple[float, float, np.n
 
 
 def _leading(bar: Bar, lines: list[tuple], out: float, joins: float, blocked) -> list[tuple]:
-    """The centre lines that lead to the bar's face on the side `out`, up to `joins` m from it, nearest first: [(m to it,
-    m along the bar, which way, the line's number, whether it starts there)]."""
+    """The centre lines that lead to the bar's face on the side `out`, up to `joins` m from it, those that reach it
+    first, then the nearest: [(m to it, m along the bar, which way, the line's number, whether it starts there, its
+    length)]."""
     found = []
     for i, (kind, p, *_) in enumerate(lines):
         if kind != bar.centre or np.hypot(*(p - bar.middle).T).min() > bar.long / 2 + JOINS:
@@ -314,11 +315,12 @@ def _leading(bar: Bar, lines: list[tuple], out: float, joins: float, blocked) ->
             if (to := _towards(q, bar, out)) is None:
                 continue
             gap, along, d = to
-            near = -PAST < gap < (joins if long > DASH_LONG else min(joins, PAST)) and long > 0.3 - gap
+            past, short = (PAST, joins) if long > DASH_LONG else (long, min(joins, PAST))
+            near = -past < gap < short
             if near and -ENDS < along < bar.long + ENDS:
                 if gap <= 0 or not blocked(q[-1] + np.linspace(0, gap, 9)[:, None] * d).any():
-                    found.append((gap, along, d, i, turned))
-    return sorted(found, key=lambda x: abs(x[0]))
+                    found.append((gap, along, d, i, turned, long))
+    return sorted(found, key=lambda x: (x[0] > 0, abs(x[0])))
 
 
 def _too_long(bar: Bar, along: float, d: np.ndarray, photos) -> str:
@@ -349,27 +351,11 @@ def _up_to(q: np.ndarray, bar: Bar, out: float, d: np.ndarray, gap: float, width
     return np.vstack([q[:tail], q[-1] + d * (gap + notch)])
 
 
-def _cut_over(p: np.ndarray, bar: Bar) -> np.ndarray:
-    """A dash p, without what lies on the bar or past it when it goes over it; nothing (0, 2) when little is left."""
-    over = (p - bar.a) @ (bar.out * bar.across) - WIDE / 2
-    d = (p[-1] - p[0]) / max(np.hypot(*(p[-1] - p[0])), 1e-9)
-    if over.max() <= 0 or over.min() >= 0 or abs(d @ bar.across) < 0.6 or np.hypot(*(p[-1] - p[0])) > DASH_LONG:
-        return p
-    fine = p[0] + np.linspace(0, 1, 61)[:, None] * (p[-1] - p[0])
-    kept = fine[(fine - bar.a) @ (bar.out * bar.across) >= WIDE / 2]
-    along = (kept[[0, -1]] - bar.a) @ bar.way
-    if along.min() < -ENDS or along.max() > bar.long + ENDS:
-        return p
-    return kept[[0, -1]] if np.hypot(*(kept[-1] - kept[0])) > 0.3 else p[:0]
-
-
 def join(bar: Bar, lines: list[tuple], blocked, photos) -> list[tuple]:
     """The lines [(kind, points, width, wear)], with the centre line that leads to the bar, both strokes of a mixed one,
     drawn up to its face, and none past it. Where it comes to about an end of the bar, or the bar was read too long, that
     end is moved to the line's outer edge: both make a clean corner, at a slant too. blocked(points): where no line is to
     be drawn."""
-    lines = [(kind, _cut_over(p, bar) if kind == bar.centre else p, *x) for kind, p, *x in lines]
-    lines = [x for x in lines if len(x[1])]
     out = bar.out
     found = _leading(bar, lines, out, JOINS, blocked)
     if not found:
@@ -377,14 +363,15 @@ def join(bar: Bar, lines: list[tuple], blocked, photos) -> list[tuple]:
         found = _leading(bar, lines, out, PAST, blocked)
     if not found:
         return lines
-    _, first, way, *_ = found[0]
+    nearest, first, way, _, _, reach = found[0]
     ends = []  # m along the bar of both edges of each stroke
-    for k, (gap, along, d, i, turned) in enumerate(found):
-        twin = not k or TWIN[0] < abs(along - first) < TWIN[1] and d @ way > 0.97 and len(ends) < 4
+    for k, (gap, along, d, i, turned, long) in enumerate(found):
+        abreast = min(nearest + reach, gap + long) - max(nearest, gap) > 0.2  # not one after the other
+        twin = not k or abreast and abs(along - first) < TWIN and d @ way > 0.97 and len(ends) < 4
         if not twin and gap > 0:
             continue
         kind, p, width, wear = lines[i]
-        q = _up_to(p[::-1] if turned else p, bar, out, d, gap, width)
+        q = _up_to(p[::-1] if turned else p, bar, out, d, gap, width) if long + gap > 0.3 else p[:0]
         lines[i] = (kind, q[::-1] if turned else q, width, wear)
         if twin:
             half = width / 2 / abs(d @ bar.across)

@@ -1244,13 +1244,15 @@ def test_a_short_end_of_line_left_beyond_an_island_goes():
     assert paint_lines.off_rows([(110, 345, "solid", 1)], on) == [(300, 345, "solid", 1)]
 
 
-def test_a_short_narrow_place_does_not_stop_a_line_in_a_hole(monkeypatch):
+@pytest.mark.parametrize("dips", [((144, 150), (160, 165)), ((144, 153), (158, 166))])
+def test_a_short_narrow_place_does_not_stop_a_line_in_a_hole(monkeypatch, dips):
     was = paint_lines.main_centre
 
     def narrow(strip, on_crossing):
         line, seen = was(strip, on_crossing)
         at = np.arange(len(strip)) * paint_lines.STEP
-        seen.asphalt = seen.asphalt & ~(((at > 144) & (at < 150)) | ((at > 160) & (at < 165)))
+        for a, b in dips:
+            seen.asphalt = seen.asphalt & ~((at > a) & (at < b))
         return line, seen
 
     monkeypatch.setattr(paint_lines, "main_centre", narrow)
@@ -1299,8 +1301,36 @@ def test_only_the_end_of_a_winding_line_is_cut_at_the_stop_line():
 
 def test_a_dash_over_the_stop_line_ends_there():
     dash, last = [(0, -5), (0, -2)], [(0, -0.65), (0, 2.35)]
-    got = joined(a_bar(0.0, 5.0), dash, last)
+    bar = a_bar(0.0, 5.0)
+    got = joined(bar, dash, last)
+    assert bar.a[0] == pytest.approx(-0.06, abs=0.01)
     assert np.allclose(got[0], dash) and np.allclose(got[1], [(0, -0.65), (0, -0.25)], atol=0.05)
+
+
+def test_a_dash_that_only_starts_before_the_stop_line_still_makes_the_corner():
+    bar = a_bar(0.0, 5.0)
+    assert not joined(bar, [(0.3, -0.45), (0.3, 2.55)]) and bar.a[0] == pytest.approx(0.24, abs=0.01)
+
+
+def test_a_dash_on_the_junctions_side_ends_at_the_far_face():
+    (p,) = joined(a_bar(0.0, 5.0), [(0.3, 0.1), (0.3, 3.1)])
+    assert np.allclose(p, [(0.3, 0.25), (0.3, 3.1)], atol=0.01)
+
+
+def test_a_line_that_loops_back_to_the_stop_line_is_read():
+    assert joined(a_bar(0.0, 5.0), [(0, 0.1), (0, -10), (3, -10), (1, 1.5)])
+
+
+@pytest.mark.parametrize("radius", [25.0, -25.0, 60.0, -60.0])
+def test_both_strokes_of_a_mixed_line_end_at_the_stop_line_in_a_bend(radius):
+    def stroke(off, end):
+        t = np.arange(-end, 15, 0.2)[::-1] / abs(radius)
+        r = abs(radius) + off * np.sign(radius)
+        return np.column_stack([np.sign(radius) * (abs(radius) - r * np.cos(t)), -r * np.sin(t)])
+
+    bar = a_bar(0.0, 5.0)
+    paths = joined(bar, stroke(-0.12, -0.6), stroke(0.12, -2.1))
+    assert all(p[-1][1] == pytest.approx(-0.25, abs=0.02) for p in paths)
 
 
 def test_only_the_nearest_piece_of_a_line_is_carried_on_to_the_stop_line():
