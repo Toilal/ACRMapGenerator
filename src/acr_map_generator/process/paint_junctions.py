@@ -22,6 +22,13 @@ AROUND = 26.0  # m around the junction
 WIDE = 0.5  # m across a stop or give-way line
 BROKEN = 0.17  # share of its paint that beats every metre: over it, a give-way line
 SURE_BEAT = 0.22  # a beat nothing but a give-way line has
+JOINS = 3.0  # m from a stop line up to which the centre line that leads there is carried on to it
+PAST = 2.0  # the same, for a dash, and for a line that goes over it
+ONE_LANE = 3.0  # m: on a one-way road, a line that leaves more of the bar on its left parts two lanes
+TWIN = 0.5  # m between the two strokes of a mixed line, at most
+LEFT = 0.3  # m of a dash before the bar, under which it goes
+DASH_LONG = 4.0
+ENDS = 1.0  # m from an end of the bar where the centre line is to be: the end is moved there
 LEAST = 9.0  # brightness over both sides (0-255) worth a look
 
 
@@ -39,8 +46,13 @@ class Bar:
     arms: list[tuple]  # [(m from its end to the arm, how much it runs along it, 0-1; the arm's number)], nearest first
     arm: tuple | None = None  # the one it lies across: the last two
     stub: bool = False  # a centre line starts from it
+    starts: list[np.ndarray] = field(default_factory=list)  # the middles of those
     edge: bool = False  # it lies along the edge of the stage's road
     wide: float = 0.0
+    one_way: bool = False  # so is its arm: it goes over the whole width
+    centre: str = "centre"  # the kind of its road's centre line
+    corner: str = ""  # its end, "a" or "b", where the centre line meets it
+    out: float = 0.0  # the side its traffic comes from: 1 that of `across`, -1 the other, 0 not known
     way: np.ndarray = field(init=False)
 
     def __post_init__(self) -> None:
@@ -217,13 +229,17 @@ def across_arms(found: list[Bar], photos, road, crossings) -> tuple[list[Bar], l
     for bar in sorted(clean, key=lambda q: -q.long * q.over):
         if not 0.04 <= bar.wide <= 0.2 or bar.over < 16 or bar.long < 2.4 or bar.beat >= 0.3:
             continue
+        touched = []
         for o in wide:
             end = min((bar.a, bar.b), key=lambda p: abs((p - o.a) @ o.across)) - o.a  # noqa: B023
-            touches = abs(end @ o.across) < 1.3 and -1.2 < end @ o.way < o.long + 1.2
-            if touches and abs(bar.way @ o.way) <= 0.72 and not any(bar.like(t) or t.like(bar) for t in thin):
-                o.stub = True
-                thin.append(bar)
-                break
+            beyond = max(-(end @ o.way), end @ o.way - o.long, 0)
+            if abs(end @ o.across) < 1.3 and beyond < 1.2 and abs(bar.way @ o.way) <= 0.72:
+                touched.append((np.hypot(end @ o.across, beyond), o))
+        if touched and not any(bar.like(t) or t.like(bar) for t in thin):
+            o = min(touched, key=lambda q: q[0])[1]
+            o.stub = True
+            o.starts.append(bar.middle)
+            thin.append(bar)
     return wide, [(bar.a, bar.b, bar.wear) for bar in thin]
 
 
@@ -267,6 +283,139 @@ def believed(bar: Bar, j: Junction, road, centre, crossings) -> bool:
     return bar.long >= (2.6 if bar.stub or bar.over >= 60 else 3.3) and (bar.long >= 3.3 or bar.beat <= 0.14)
 
 
+def set_traffic(bar: Bar, j: Junction) -> None:
+    """Tells the bar where its traffic comes from: away from the junction, along the arm it lies across."""
+    arm = j.arms[bar.arm[1]]
+    bar.centre = "centre" if arm.route else "side centre"
+    bar.one_way = arm.way.get("oneway") in ("yes", "true", "1", "-1")
+    p = resample(arm.line, 0.5)[1]
+    i = int(np.hypot(*(p - bar.middle).T).argmin())
+    bar.out = float(np.sign((p[min(i + 4, len(p) - 1)] - p[max(i - 4, 0)]) @ bar.across))
+
+
+def _towards(line: np.ndarray, bar: Bar, out: float) -> tuple[float, float, np.ndarray] | None:
+    """Where the end of `line` (its last point), carried straight on, comes to the bar's face on the side `out`: (m still
+    to go, m along the bar, which way), None when it does not lead there."""
+    s = np.r_[0, np.hypot(*np.diff(line[::-1], axis=0).T).cumsum()]
+    d = line[-1] - line[::-1][min(np.searchsorted(s, 2.0), len(line) - 1)]
+    d = d / max(np.hypot(*d), 1e-9)
+    side = out * bar.across
+    towards, away = -float(d @ side), float((line[-1] - bar.a) @ side) - WIDE / 2
+    if towards < 0.6:
+        return None
+    along = float((line[-1] - bar.a) @ bar.way + d @ bar.way * away / towards)
+    return away / towards, along, d
+
+
+def _leading(bar: Bar, lines: list[tuple], out: float, joins: float, blocked) -> list[tuple]:
+    """The centre lines that lead to the bar's face on the side `out`, up to `joins` m from it, the dashes that reach it
+    first, then those at its left end, then the nearest: [(m to it, m along the bar, which way, the line's number,
+    whether it starts there, its length)]."""
+    found = []
+    for i, (kind, p, *_) in enumerate(lines):
+        if kind != bar.centre or np.hypot(*(p - bar.middle).T).min() > bar.long / 2 + JOINS:
+            continue
+        long = np.hypot(*np.diff(p, axis=0).T).sum()
+        for turned in (False, True):
+            q = p[::-1] if turned else p
+            if (to := _towards(q, bar, out)) is None:
+                continue
+            gap, along, d = to
+            past, short = (PAST, joins) if long > DASH_LONG else (long, min(joins, PAST))
+            near = -past < gap < short
+            if near and -ENDS < along < bar.long + ENDS:
+                if gap <= 0 or not blocked(q[-1] + np.linspace(0, gap, 9)[:, None] * d).any():
+                    found.append((gap, along, d, i, turned, long))
+    end = lambda x: lines[x[3]][1][0 if x[4] else -1]  # noqa: E731
+    start = lambda x: lines[x[3]][1][-1 if x[4] else 0]  # noqa: E731
+    onwards = [x for x in found if x[0] + x[5] > LEFT]
+    goes_on = lambda x: any(x[3] != y[3] and np.hypot(*(end(x) - start(y))) < 0.2 for y in onwards)  # noqa: E731
+    found = [x for x in found if not goes_on(x)]
+
+    def mid_bar(x) -> bool:
+        """Whether it is off the end where the centre line comes, the left one for the traffic: rather a line between
+        two lanes."""
+        left = np.array([-x[2][1], x[2][0]]) * (1 if out == bar.out else -1)
+        return (bar.long - x[1] if bar.way @ left > 0 else x[1]) > ENDS
+
+    return sorted(found, key=lambda x: (x[0] > 0 or x[5] > DASH_LONG, mid_bar(x), abs(x[0])))
+
+
+def _too_long(bar: Bar, along: float, d: np.ndarray, photos) -> str:
+    """The end, "a" or "b", on the left of the centre line that comes along d to `along` on the bar, where the bar was
+    read on over the edge of the road: less paint there, a metre of it with hardly any; "" else. A line between two lanes
+    that wait, or one across a one-way road, is painted alike on both sides."""
+    left = "b" if bar.way @ np.array([-d[1], d[0]]) > 0 else "a"
+    t = np.arange(0, bar.long, 0.1)
+    ridge, one, other = _profile(photos, bar.a, bar.way, t)
+    over = ridge - np.maximum(one, other)
+    before, past = t < along - 0.3, t > along + 0.3
+    past, kept = (past, before) if left == "b" else (before, past)
+    if bar.one_way and past.sum() * 0.1 > ONE_LANE:
+        return ""
+    if past.sum() < 10 or kept.sum() * 0.1 < 2.6:
+        return ""
+    usual, weakest = over[kept].mean(), np.convolve(over[past], np.ones(10) / 10, "valid").min(initial=np.inf)
+    return left if over[past].mean() < 0.9 * usual and weakest < 0.6 * usual else ""
+
+
+def _up_to(q: np.ndarray, bar: Bar, out: float, d: np.ndarray, gap: float, width: float) -> np.ndarray:
+    """The line q ended on the bar's face, `gap` m further along d (less than 0: before its end), with no notch at a slant."""
+    kept = np.flatnonzero((q - bar.a) @ (out * bar.across) <= WIDE / 2 + 0.05)
+    tail = len(q)
+    while len(kept) and kept[-1] == tail - 1:
+        kept, tail = kept[:-1], tail - 1
+    notch = width / 2 * abs(d @ bar.way) / abs(d @ bar.across)
+    return np.vstack([q[:tail], q[-1] + d * (gap + notch)])
+
+
+def join(bar: Bar, lines: list[tuple], blocked, photos) -> list[tuple]:
+    """The lines [(kind, points, width, wear)], with the centre line that leads to the bar, both strokes of a mixed one,
+    drawn up to its face, and none past it. Where it comes to about an end of the bar, or the bar was read too long, that
+    end is moved to the line's outer edge: both make a clean corner, at a slant too. blocked(points): where no line is to
+    be drawn."""
+    out = bar.out
+    found = _leading(bar, lines, out, JOINS, blocked)
+    if not found:
+        out = -out
+        found = _leading(bar, lines, out, PAST, blocked)
+    if not found:
+        return lines
+    beyond = [x for x in found if x[0] + x[5] <= LEFT]  # dashes that hardly start before the bar
+    before = [x for x in found if x[0] + x[5] > LEFT]
+    if any(abs(x[1] - y[1]) < TWIN for x in before for y in beyond):
+        gone = {y[3] for y in beyond}
+        return join(bar, [x for i, x in enumerate(lines) if i not in gone], blocked, photos)
+    lines = list(lines)
+    nearest, first, way, _, _, reach = found[0]
+    ends = []  # m along the bar of both edges of each stroke
+    for k, (gap, along, d, i, turned, long) in enumerate(found):
+        over = min(nearest + reach, gap + long) - max(nearest, gap)  # m they go side by side, not one after the other
+        abreast = over > (-0.5 if abs(along - first) > 0.2 else 0.2)
+        twin = not k or abreast and abs(along - first) < TWIN and d @ way > 0.97 and len(ends) < 4
+        if not twin and gap > 0:
+            continue
+        kind, p, width, wear = lines[i]
+        q = _up_to(p[::-1] if turned else p, bar, out, d, gap, width) if long + gap > LEFT else p[:0]
+        lines[i] = (kind, q[::-1] if turned else q, width, wear)
+        if twin:
+            half = width / 2 / abs(d @ bar.across)
+            ends += [along - half, along + half]
+    if first < ENDS:
+        bar.corner = "a"
+    elif first > bar.long - ENDS:
+        bar.corner = "b"
+    elif out == bar.out:
+        bar.corner = _too_long(bar, first, way, photos)
+    start = bar.a
+    if bar.corner == "a":
+        bar.a = start + bar.way * min(ends)
+    elif bar.corner == "b":
+        bar.b = start + bar.way * max(ends)
+    bar.__post_init__()
+    return [x for x in lines if len(x[1]) > 1]
+
+
 def draw(bar: Bar, photos) -> list[tuple]:
     """The line as marks: one bar, or the give-way line's blocks where the photo has them."""
     if bar.beat < BROKEN:
@@ -276,6 +425,9 @@ def draw(bar: Bar, photos) -> list[tuple]:
     y = np.nan_to_num(y)
     y = y - gaussian_filter1d(y, 12)
     lit = lambda h: ((t - h) % 1) < WIDE  # noqa: E731
-    phase = max(np.arange(0, 1, 0.05), key=lambda h: y[lit(h)].mean() - y[~lit(h)].mean())
+    if bar.corner:
+        phase = 0.0 if bar.corner == "a" else (bar.long - WIDE) % 1
+    else:
+        phase = max(np.arange(0, 1, 0.05), key=lambda h: y[lit(h)].mean() - y[~lit(h)].mean())
     at = [w for w in np.arange(phase - 1, bar.long, 1.0) if w > -0.2 and w + WIDE < bar.long + 0.25]
     return [("give way", bar.a + np.array([[w], [w + WIDE]]) * bar.way, WIDE, bar.wear) for w in at]

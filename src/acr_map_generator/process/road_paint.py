@@ -120,10 +120,16 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
         if own:
             on_line = _near_line(centre, parts[0])
             parts = paint_lines.unpainted(main, line, a, b) if on_line else [with_line(parts[0])]
-        cut += [("centre" if own else "side centre", p, paint_lines.WIDTH, wear) for p in parts]
+        ends = np.array([a, b])
+        to = [x for x in bars if any(np.hypot(*(s - (a + b) / 2)) < 0.1 for s in x.starts)]
+        to = to or [x for x in bars if _near([(x.a, x.b)], ends, 1.5).any()]
+        kind = min(to, key=lambda x: _away(x, ends)).centre if to else None
+        cut += [(kind or ("centre" if own else "side centre"), p, paint_lines.WIDTH, wear) for p in parts]
     lines = [
         (kind, q, width, wear) for kind, p, width, wear in cut for q in _keep(p, lambda q: ~_any(crossings, q, 0.25))
     ]
+    for bar in bars:
+        lines = paint_junctions.join(bar, lines, lambda q: _any(crossings, q, 0.25), photos)
     lines += [m for b in bars for m in paint_junctions.draw(b, photos)]
     lines += [m for c in crossings for m in c.marks()]
     n = {k: sum(x[0] == k for x in lines) for k in ("crossing", "give way", "stop")}
@@ -133,6 +139,12 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
     )
     off_crossings = lambda q: ~_any(crossings, q, 0.25)  # noqa: E731
     return lines, shapes, [(q, wear) for p, wear in hidden for q in _keep(p, off_crossings)]
+
+
+def _away(bar, p: np.ndarray) -> float:
+    """m from the bar to the nearest of the points p."""
+    t = np.clip((p - bar.a) @ bar.way, 0, bar.long)[:, None]
+    return float(np.hypot(*(p - bar.a - t * bar.way).T).min())
 
 
 def _near_line(line: np.ndarray, p: np.ndarray) -> bool:
@@ -192,7 +204,7 @@ def _bars(junctions, pictures, road, photos, crossings, centre, on_island):
     filters, tree = paint_junctions.bar_filters(), cKDTree(centre)
     edge = int((paint_crossings.AROUND - paint_junctions.AROUND) / 0.2)
     k = slice(edge, -edge)
-    bars, stubs = [], []
+    bars, far, whose, stubs = [], [], [], []
     for j, (points, white, on) in zip(junctions, pictures, strict=True):
         found = paint_junctions.candidates(j, points[k, k], white[k, k], on[k, k], photos, filters)
         near = [c for c in crossings if np.hypot(*(c.middle - j.at)) < 60]
@@ -200,9 +212,21 @@ def _bars(junctions, pictures, road, photos, crossings, centre, on_island):
         for bar in wide:
             if on_island(np.linspace(bar.a, bar.b, 9)).mean() > 0.5:
                 continue
-            again = _near([(o.a, o.b) for o in bars], bar.middle[None], 0.6)[0]
-            if not again and paint_junctions.believed(bar, j, road, (tree, centre), near):
-                bars.append(bar)
+            again = [i for i, o in enumerate(bars) if _near([(o.a, o.b)], bar.middle[None], 0.6)[0]]
+            other = [i for i in again if whose[i] is not j and (bar.like(bars[i]) or bars[i].like(bar))]
+            away = float(np.hypot(*(bar.middle - j.arms[bar.arm[1]].line[0])))
+            for i in other:
+                bars[i].starts += bar.starts
+            other = [i for i in other if away < far[i]]
+            if again and not other:
+                continue
+            if paint_junctions.believed(bar, j, road, (tree, centre), near):
+                if not other:
+                    other = [len(bars)]
+                    bars, far, whose = [*bars, bar], [*far, away], [*whose, j]
+                for i in other:  # the nearest junction is the one it is for
+                    bars[i].arm, far[i], whose[i] = bar.arm, away, j
+                    paint_junctions.set_traffic(bars[i], j)
         kept = [b for b in bars if np.hypot(*(b.middle - j.at)) < 40]
         for a, b, wear in thin:
             ends = np.array([a, b])
