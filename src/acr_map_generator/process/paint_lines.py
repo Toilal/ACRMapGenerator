@@ -757,7 +757,8 @@ def _dashed_at(arrows: np.ndarray, between: np.ndarray, runs: list[tuple], ridge
     solid = np.zeros(len(ridge), bool)
     for a, b, kind, _ in runs:
         solid[a:b] |= kind == "solid"
-    if not (arrows & solid).any():
+    dashed = arrows | between
+    if not (dashed & solid).any():
         return runs
     seen, turn = _dash_beat(ridge, ~maximum_filter1d(arrows, 13))
     # three dashes on both sides and all those between two arrows, seen or not
@@ -765,11 +766,11 @@ def _dashed_at(arrows: np.ndarray, between: np.ndarray, runs: list[tuple], ridge
     beside, dashes, cuts = maximum_filter1d(arrows, 5), [], []
     for a, b in runs_of(solid, gap=0.0, least=0.0):
         for u, v in runs_of(seen[a:b] | near[a:b], gap=5.0, least=0.0):
-            if not arrows[a + u : a + v].any():
+            if not dashed[a + u : a + v].any():
                 continue
             new = [q for q in _on_beat(turn, a + u, a + v) if not beside[slice(*q)].any()]
             dashes += new
-            under = a + u + np.flatnonzero(arrows[a + u : a + v])
+            under = a + u + np.flatnonzero(dashed[a + u : a + v])
             first = min([under[0], *(q[0] - 7 for q in new)])
             last = max([under[-1] + 1, *(q[1] + 7 for q in new)])
             cuts.append((a if u == 0 else first, b if a + v == b else last))

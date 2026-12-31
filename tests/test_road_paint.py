@@ -1633,6 +1633,16 @@ def test_between_two_arrows_of_a_row_there_are_only_dashes(solid):
     assert any(q[2] == "solid" and 1035 < q[0] and q[1] < 1225 for q in line.runs) == solid
 
 
+def test_a_solid_piece_apart_between_two_arrows_of_a_row_is_dashes():
+    arrows, between = np.zeros(2000, bool), np.zeros(2000, bool)
+    arrows[1000:1030] = arrows[1225:1255] = True
+    between[1030:1225] = True
+    runs = [(700, 990, "solid", 3), (1050, 1200, "solid", 3), (1270, 1900, "solid", 3)]
+    got = paint_lines._dashed_at(arrows, between, runs, ridge_of([]))
+    assert len([q for q in got if 1050 <= q[0] and q[1] <= 1200 and q[2] == "3/1.3"]) >= 5
+    assert not any(q[2] == "solid" and 990 < q[0] < 1225 for q in got)
+
+
 def test_the_solid_line_after_an_arrow_keeps_its_wear():
     arrows = np.zeros(2000, bool)
     arrows[935:965] = True
