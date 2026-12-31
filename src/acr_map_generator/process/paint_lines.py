@@ -714,7 +714,8 @@ def _dashes_beside(strip: Strip, track: np.ndarray, runs) -> list[tuple[int, flo
 
 def arrows(strip: Strip, line: Line, crossed: np.ndarray) -> tuple[list[tuple], Line, np.ndarray]:
     """The arrows that send back to the right before a solid line: 6 m, a stem as wide as the line and a wider head.
-    None touches a crossing (crossed: its rows), as an island's tip does. (shapes [(kind, triangles, along, wear)], the
+    None touches a crossing (crossed: its rows), as an island's tip does. They come in rows: one whose stem is blurred by
+    older paint is told by another, 30 to 70 m from it. (shapes [(kind, triangles, along, wear)], the
     line without the dashes they stand for, the rows they are on)."""
     i, j = np.arange(len(strip)), column(line.track)
     g = uniform_filter1d(strip.rgb.min(2).astype(np.float32), 2, axis=1)
@@ -732,8 +733,10 @@ def arrows(strip: Strip, line: Line, crossed: np.ndarray) -> tuple[list[tuple], 
         head = max(w[:n].max(), w[-n:].max())
         stem = np.median(w[: 2 * n] if forward else w[-2 * n :])
         beside = [k for u, v, k, _ in line.runs if abs(u + v - a - b) / 2 * STEP < 60]
-        if 0.5 < head < 1.25 and head > 1.38 * stem and stem < 0.62 and {"solid", "3/1.3"} & set(beside):
-            found.append((int(a), int(b), bool(forward)))
+        if 0.5 < head < 1.25 and head > 1.38 * stem and stem < 0.72 and {"solid", "3/1.3"} & set(beside):
+            found.append((int(a), int(b), bool(forward), stem < 0.62))
+    in_row = lambda q: any(o[3] and o[2] == q[2] and 30 < abs(o[0] - q[0]) * STEP < 70 for o in found)  # noqa: E731
+    found = [q[:3] for q in found if q[3] or in_row(q)]
     shapes = [_arrow(strip, line, *q) for q in found]
     under = lambda a, b: any(u - 2 < (a + b) / 2 < v + 2 for u, v, _ in found)  # noqa: E731
     left = [q for q in line.runs if q[2] == "solid" or q[2].startswith("mixed") or not under(q[0], q[1])]
@@ -744,53 +747,64 @@ def arrows(strip: Strip, line: Line, crossed: np.ndarray) -> tuple[list[tuple], 
 
 
 def _dashed_at(arrows: np.ndarray, runs: list[tuple], ridge: np.ndarray) -> list[tuple]:
-    """The runs, with a solid line that has an arrow on it cut into 3/1.3 dashes from there on, as far as these are seen: such an arrow
-    is only ever between them, on paint whose gaps an older line under it may fill. arrows: their rows."""
-    if not arrows.any():
+    """The runs, with a solid line that has an arrow on it cut into 3/1.3 dashes from there on, as far as these are
+    seen: such an arrow is only ever between them, on paint whose gaps an older line under it may fill. arrows: their
+    rows."""
+    solid = np.zeros(len(ridge), bool)
+    for a, b, kind, _ in runs:
+        solid[a:b] |= kind == "solid"
+    if not (arrows & solid).any():
         return runs
+    seen, turn = _dash_beat(ridge, ~maximum_filter1d(arrows, 13))
+    near = maximum_filter1d(arrows, int(6 * PERIOD["3/1.3"] / STEP) | 1)  # three dashes on both sides, seen or not
+    beside, dashes, cuts = maximum_filter1d(arrows, 5), [], []
+    for a, b in runs_of(solid, gap=0.0, least=0.0):
+        for u, v in runs_of(seen[a:b] | near[a:b], gap=5.0, least=0.0):
+            if not arrows[a + u : a + v].any():
+                continue
+            new = [q for q in _on_beat(turn, a + u, a + v) if not beside[slice(*q)].any()]
+            dashes += new
+            first, last = (new[0][0] - 7, new[-1][1] + 7) if new else (a + u, a + v)
+            cuts.append((a if u == 0 else first, b if a + v == b else last))
+    out = [q for q in runs if q[2] != "solid"]
+    for a, b, kind, wear in (q for q in runs if q[2] == "solid"):
+        out += [(*q, "3/1.3", wear) for q in dashes if a <= (q[0] + q[1]) // 2 < b]
+        for u, v in cuts:
+            if a < v and u < b:
+                if u - a > 5:
+                    out.append((a, u, kind, wear))
+                a = max(a, v)
+        if b - a > 5:
+            out.append((a, b, kind, wear))
+    return sorted(out)
+
+
+def _dash_beat(ridge: np.ndarray, on: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(whether the paint, on the rows `on`, beats as 3/1.3 dashes do, even faintly; how many of them there are up to
+    each row, whole at the middle of one)."""
     x, period = np.arange(len(ridge)) * STEP, PERIOD["3/1.3"]
-    on = ~maximum_filter1d(arrows, 13)
-    rows = int(6 * period / STEP)
-    even = lambda v: uniform_filter1d(v.astype(float), rows)  # noqa: E731
+    even = lambda v: uniform_filter1d(v.astype(float), int(6 * period / STEP))  # noqa: E731
     share = np.maximum(even(on), 0.2)
     r = np.clip(ridge, 0, 60)
     mean = np.maximum(even(r * on) / share, 1.0)
 
-    def beats(p: float) -> np.ndarray:
+    def beat(p: float) -> np.ndarray:
         v = (r - mean) * on * np.exp(-2j * np.pi * x / p)
         return 2 * (even(v.real) + 1j * even(v.imag)) / share / mean
 
-    wave = beats(period)
-    fit = np.max([np.abs(beats(p)) for p in (0.98 * period, period, 1.02 * period)], axis=0)
-    seen = (fit > 0.07) & (fit > 1.5 * np.median([np.abs(beats(p)) for p in (2.9, 3.4, 5.3, 6.1, 7.4)], axis=0))
-    dashed = seen | maximum_filter1d(arrows, int(6 * period / STEP) | 1)  # three on both sides, seen or not
-    dashed = [(a, b) for a, b in runs_of(dashed, gap=15.0) if arrows[a:b].any()]
-    turn = (2 * np.pi * x / period + np.angle(wave)) / (2 * np.pi)
-    middles = np.flatnonzero(np.diff(np.floor(turn)) > 0)
-    beside = maximum_filter1d(arrows, 5)
-    whole: list[tuple] = []
-    for q in sorted(runs):
-        if whole and q[2] == whole[-1][2] == "solid" and q[0] <= whole[-1][1] and any(u < q[0] < v for u, v in dashed):
-            whole[-1] = (whole[-1][0], q[1], *whole[-1][2:])
-        else:
-            whole.append(q)
-    out = []
-    for a, b, kind, wear in whole:
-        at = [(max(a, u), min(b, v)) for u, v in dashed if u < b and v > a and arrows[max(a, u) : min(b, v)].any()]
-        if kind != "solid" or not at:
-            out.append((a, b, kind, wear))
-            continue
-        last = a
-        for u, v in at:
-            new = [(m - DASH // 2, m - DASH // 2 + DASH) for m in middles if u <= m - DASH // 2 and m + DASH // 2 < v]
-            new = [q for q in new if not beside[slice(*q)].any()]
-            if u > last:
-                out.append((last, min(u, new[0][0] - 7) if new else u, kind, wear))
-            out += [(*q, "3/1.3", wear) for q in new]
-            last = b if v == b else new[-1][1] + 7 if new else v
-        if last < b:
-            out.append((last, b, kind, wear))
-    return sorted(q for q in out if q[1] - q[0] > 5)
+    fit = np.max([np.abs(beat(p)) for p in (0.98 * period, period, 1.02 * period)], axis=0)
+    others = np.median([np.abs(beat(p)) for p in (2.9, 3.4, 5.3, 6.1, 7.4)], axis=0)
+    return (fit > 0.08) & (fit > 2 * others), x / period + np.unwrap(np.angle(beat(period))) / (2 * np.pi)
+
+
+def _on_beat(turn: np.ndarray, a: int, b: int) -> list[tuple[int, int]]:
+    """The dashes [(first row, end)] between the rows a and b, one a turn, never nearer than their gap allows."""
+    out: list[tuple[int, int]] = []
+    for m in a + np.flatnonzero(np.diff(np.floor(turn[a:b])) > 0):
+        u = int(m) - DASH // 2
+        if u >= a and u + DASH <= b and (not out or u - out[-1][0] >= 0.85 * PERIOD["3/1.3"] / STEP):
+            out.append((u, u + DASH))
+    return out
 
 
 def _arrow(strip: Strip, line: Line, a: int, b: int, forward: bool) -> tuple:
@@ -831,9 +845,8 @@ def fill_holes(line: Line, ev: Evidence, taken: np.ndarray) -> Line:
         middle = (a + b) // 2
         near, far = (ev.asphalt[max(0, middle - m) : middle + m].mean() for m in (3 * reach // 2, 3 * reach))
         narrow = (~ev.asphalt[a:b]).sum() * STEP
-        if min(narrow / 0.5, (b - a) * STEP) < DIP and (
-            near > 0.65 and far > 0.5 or far > 0.7
-        ):  # else a narrow road with wider places
+        if narrow + (b - a) * STEP < 2 * DIP and (near > 0.65 and far > 0.5 or far > 0.7):
+            # else a narrow road with wider places
             asphalt[a:b] = True
     free = ev.strip.read & asphalt & ~taken
     runs, more = sorted(line.runs), []

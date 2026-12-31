@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from PIL import Image
-from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates
 
 from acr_map_generator.core import manifest, registry
 from acr_map_generator.core.stage import RoadLinesConfig
@@ -976,6 +976,17 @@ def test_an_islands_tip_at_a_crossing_is_no_arrow():
     assert not paint_lines.arrows(strip, line, crossed)[0]
 
 
+@pytest.mark.parametrize(("second", "expected"), [(None, 0), (245, 2), (300, 1)])
+def test_an_arrow_with_a_blurred_stem_is_told_by_another_in_its_row(second, expected):
+    blurred = [(200, 204, -0.25, 0.25), (204, 206, -0.55, 0.55)]
+    sure = [(second, second + 4, -0.1, 0.1), (second + 4, second + 6, -0.45, 0.45)] if second else []
+    road = the_road()
+    strip = paint_lines.unroll(road.cl, Drawn(blurred + sure), *road_paint._main_road(road))
+    line = paint_lines.Line(np.zeros(len(strip)), [(a, a + 200, "solid", 1) for a in range(700, 1900, 200)])
+    shapes, line, _ = paint_lines.arrows(strip, line, np.zeros(len(strip), bool))
+    assert len(shapes) == expected
+
+
 def test_a_hole_is_not_filled_over_other_paint():
     painted = dashes_from(100, 160, 4.33)
     got = filled(painted, (100, 103, "3/1.3"), (156, 159, "3/1.3"), taken=[(125, 132)])
@@ -1404,6 +1415,24 @@ def test_a_dash_on_the_junctions_side_ends_at_the_far_face():
 
 def test_a_line_that_loops_back_to_the_stop_line_is_read():
     assert joined(a_bar(0.0, 5.0), [(0, 0.1), (0, -10), (3, -10), (1, 1.5)])
+    bar = a_bar(0.0, 5.0)
+    (line,) = joined(bar, [(0, -0.6), (0, -10), (3, -10), (3, -0.6)])
+    assert line[0][1] == pytest.approx(-0.25, abs=0.02) and bar.a[0] == pytest.approx(-0.06, abs=0.01)
+
+
+@pytest.mark.parametrize("end", [-0.5, -0.65])
+def test_a_line_before_a_piece_that_hardly_starts_reaches_the_stop_line(end):
+    *_, line = joined(
+        a_bar(0.0, 5.0), [(0, -20), (0, end)], [(0, end), (0, 2.5)] if end > -0.6 else [(0, end), (0, -0.5)]
+    )
+    assert line[-1][1] == pytest.approx(-0.25, abs=0.02)
+
+
+def test_from_the_junctions_side_the_line_at_the_bars_end_comes_first():
+    bar = a_bar(0.0, 5.0)
+    side = bar.out * bar.across[1]
+    centre, lane = joined(bar, [(0, -side * -20), (0, side * -1.25)], [(2.5, side * -20), (2.5, side * -0.55)])
+    assert abs(centre[-1][1]) == pytest.approx(0.25, abs=0.02) and bar.corner
 
 
 @pytest.mark.parametrize("radius", [25.0, -25.0, 60.0, -60.0])
@@ -1528,6 +1557,42 @@ def test_no_solid_line_is_left_under_an_arrow_near_its_end():
     assert [q[:3] for q in got if q[1] > 940] == [(q[0], q[1], "3/1.3") for q in got if 964 < q[0] < 990] + [
         (990, 1800, "mixed 3/10")
     ]
+
+
+def noisy(seed, sigma=3.0):
+    noise = gaussian_filter1d(np.random.default_rng(seed).normal(size=2000), 2)
+    return noise / noise.std() * sigma
+
+
+@pytest.mark.parametrize("period", [4.25, 4.33, 4.42])
+def test_the_dashes_of_an_arrow_never_touch(period):
+    arrows = np.zeros(2000, bool)
+    arrows[935:965] = True
+    dashes = [(round(u), round(u) + 15) for u in np.arange(600, 1400, period / paint_lines.STEP)]
+    for seed in range(20):
+        ridge = ridge_of(dashes, more=10.0) + noisy(seed)
+        got = [q for q in paint_lines._dashed_at(arrows, [(200, 1800, "solid", 3)], ridge) if q[2] == "3/1.3"]
+        assert len(got) > 10 and min(b[0] - a[1] for a, b in zip(got, got[1:], strict=False)) >= 3
+
+
+def test_a_noisy_solid_line_is_dashes_only_near_the_arrow():
+    arrows = np.zeros(2000, bool)
+    arrows[935:965] = True
+    long = []
+    for seed in range(40):
+        got = paint_lines._dashed_at(arrows, [(200, 1800, "solid", 3)], ridge_of([]) + noisy(seed))
+        dashes = [q for q in got if q[2] == "3/1.3"]
+        long.append((dashes[-1][1] - dashes[0][0]) * paint_lines.STEP)
+    assert np.median(long) < 35 and np.percentile(long, 90) < 60
+
+
+def test_the_solid_line_after_an_arrow_keeps_its_wear():
+    arrows = np.zeros(2000, bool)
+    arrows[935:965] = True
+    runs = [(200, 945, "solid", 1), (945, 1800, "solid", 5)]
+    got = paint_lines._dashed_at(arrows, runs, ridge_of([]))
+    assert [q[3] for q in got if q[2] == "solid"] == [1, 5]
+    assert all(q[3] == (1 if q[0] < 945 else 5) for q in got)
 
 
 def test_a_solid_line_without_an_arrow_and_a_mixed_one_stay():

@@ -309,8 +309,8 @@ def _towards(line: np.ndarray, bar: Bar, out: float) -> tuple[float, float, np.n
 
 def _leading(bar: Bar, lines: list[tuple], out: float, joins: float, blocked) -> list[tuple]:
     """The centre lines that lead to the bar's face on the side `out`, up to `joins` m from it, the dashes that reach it
-    first, then those at its left end, then the nearest: [(m to it, m along the bar, which way, the line's number, whether it starts there, its
-    length)]."""
+    first, then those at its left end, then the nearest: [(m to it, m along the bar, which way, the line's number,
+    whether it starts there, its length)]."""
     found = []
     for i, (kind, p, *_) in enumerate(lines):
         if kind != bar.centre or np.hypot(*(p - bar.middle).T).min() > bar.long / 2 + JOINS:
@@ -328,14 +328,16 @@ def _leading(bar: Bar, lines: list[tuple], out: float, joins: float, blocked) ->
                     found.append((gap, along, d, i, turned, long))
     end = lambda x: lines[x[3]][1][0 if x[4] else -1]  # noqa: E731
     start = lambda x: lines[x[3]][1][-1 if x[4] else 0]  # noqa: E731
-    found = [
-        x for x in found if not any(np.hypot(*(end(x) - start(y))) < 0.2 for y in found)
-    ]  # another goes on from it
+    onwards = [x for x in found if x[0] + x[5] > LEFT]
+    goes_on = lambda x: any(x[3] != y[3] and np.hypot(*(end(x) - start(y))) < 0.2 for y in onwards)  # noqa: E731
+    found = [x for x in found if not goes_on(x)]
 
     def mid_bar(x) -> bool:
-        """Whether it is off the bar's left end, where the centre line comes: rather a line between two lanes."""
-        from_left = bar.long - x[1] if bar.way @ np.array([-x[2][1], x[2][0]]) > 0 else x[1]
-        return out == bar.out and from_left > ENDS
+        """Whether it is off the end where the centre line comes, the left one for the traffic: rather a line between
+        two lanes."""
+        if out != bar.out:
+            return ENDS < x[1] < bar.long - ENDS
+        return (bar.long - x[1] if bar.way @ np.array([-x[2][1], x[2][0]]) > 0 else x[1]) > ENDS
 
     return sorted(found, key=lambda x: (x[0] > 0 or x[5] > DASH_LONG, mid_bar(x), abs(x[0])))
 
