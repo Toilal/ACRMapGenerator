@@ -2,7 +2,7 @@
 
 Survey of open data for real-world rally stages, and the decisions behind what this tool uses.
 Currently implemented: IGN LiDAR HD (terrain, canopy height, point cloud) and BD ORTHO (aerial imagery) in France and La Réunion,
-the national 1 m terrain and canopy height of Wales and Estonia, swisstopo's terrain, canopy height and point cloud in Switzerland, the ICGC's 50 cm terrain in Catalonia,
+the national 1 m terrain and canopy height of Wales and Estonia, swisstopo's terrain, canopy height and point cloud in Switzerland, the ICGC's 50 cm terrain in Catalonia, GSI's terrain in Japan (1 m, else 5 m or 10 m),
 Copernicus DEM (30 m) terrain elsewhere,
 OpenStreetMap (roads) everywhere, national aerial imagery in the countries of [Aerial imagery](#aerial-imagery)
 below, and Copernicus Sentinel-2 (10 m true colour, from Earth Search on AWS) as the imagery wherever no aerial
@@ -16,6 +16,7 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 | Terrain and vegetation height in Wales (1 m) | Welsh Government LiDAR 2020-2023 (DataMapWales) | Open Government Licence v3.0 |
 | Terrain, vegetation height and road surface in Estonia (1 m) | Maa- ja Ruumiamet elevation models (DTM, nDSM) and classified LiDAR point cloud (the board's geoportal) | the board's open data licence (commercial use allowed, with the source and date) |
 | Terrain (50 cm), vegetation height and classified point cloud (12 points/m² and more) in Switzerland | swisstopo swissALTI3D, swissSURFACE3D Raster and swissSURFACE3D ([below](#switzerland)) | swisstopo free geodata (commercial use allowed, "© swisstopo") |
+| Terrain in Japan (1 m, else 5 m or 10 m) | GSI elevation tiles ([below](#japan)) | Public Data License 1.0 (commercial use allowed, with the credit) |
 | Terrain in Catalonia (50 cm) | ICGC LiDAR terrain model 2021-2023 | CC BY 4.0 |
 | Terrain in the rest of Spain (5 m) | IGN / CNIG terrain model MDT05 (WCS) | CC BY 4.0 |
 | The same at 50 cm, and its point cloud (~5 points/m²): files the user downloads | CNIG MDT50cm and PNOA-LiDAR, 3rd coverage 2022-2025 ([below](#spain-files-downloaded-by-hand)) | CC BY 4.0 |
@@ -59,7 +60,7 @@ needs is listed in its `build/manifest.json` ([licensing.md](licensing.md)).
 | Sardegna | IT | Sardinia regional geoportal | partial, check |
 | Central Europe | CZ/AT/DE | ČÚZK DMR 5G, Austrian states, some German states | ~1 m |
 | Wales | UK | DataMapWales, Environment Agency | up to 25 cm, OGL |
-| Japan | JP | GSI elevation tiles (1 m in some areas, 5 m in more), Shizuoka point-cloud DB | not used yet: [Japan](#japan) |
+| Japan | JP | GSI elevation tiles (1 m in most of it, else 5 m or 10 m), Shizuoka point-cloud DB | **GSI's tiles implemented** (terrain): [Japan](#japan) |
 | New Zealand | NZ | LINZ / OpenTopography | CC BY 4.0 |
 
 Also: Switzerland (**implemented**, [below](#switzerland)), Slovenia, Norway hoydedata.no, Denmark, USGS 3DEP, OpenTopography (global catalogue).
@@ -157,19 +158,25 @@ so, and the stage credits it). A road that crosses the border is rough there.
 
 ### Japan
 
-The terrain is the worldwide 30 m model for now. GSI, the national mapping agency, has better, not connected yet (checked 2026-12-31).
+The terrain comes from the [elevation tiles](https://maps.gsi.go.jp/development/ichiran.html) of GSI, the national mapping
+agency ([#726](https://github.com/icq4ever/ACRMapGenerator/issues/726)): PNG web map tiles,
+`https://cyberjapandata.gsi.go.jp/xyz/<set>/{z}/{x}/{y}.png`, no account. They give the height of the ground, without
+buildings; GSI's pages do not say how trees are treated. The finest set with a value is used at each place:
 
-GSI's [elevation tiles](https://maps.gsi.go.jp/development/ichiran.html) (PNG, `https://cyberjapandata.gsi.go.jp/xyz/<set>/{z}/{x}/{y}.png`,
-no account) give the height of the ground, without buildings; the pages read do not say how trees are treated:
-
-| Set | Cell | Made from | Finest zoom | Where |
+| Set | Cell | Made from | Last zoom | Best there is, share of the land |
 |---|---|---|---|---|
-| `dem1a_png` | 1 m | airborne laser | 17 | some areas |
-| `dem5a_png` | 5 m | airborne laser | 15 | more areas |
-| `dem_png` | 10 m | contour lines | 14 | the fallback for the others |
+| `dem1a_png` | 1 m | airborne laser | 17 | about 74% |
+| `dem5a_png` | 5 m | airborne laser | 15 | about 18% |
+| `dem5b_png`, `dem5c_png` | 5 m | aerial photographs | 15 | under 2% |
+| `dem_png` | 10 m | contour lines | 14 | about 7% |
 
-One point was tried in each of eight hilly areas. 1 m was there in Izu, Obihiro, Aso and Nikko; Hakone, Akagi, Shinshiro and
-Ena had only 5 m and 10 m.
+(Counted on the tiles of zoom 8, pixels of some 500 m, 2026-12-31.) The Log says how much of a stage came from each.
+
+- **Where one set ends,** the next one is brought to its height, less and less over 20 m, so that no step crosses the road.
+  At three places the 1 m and 5 m models were mostly within 0.5 m of each other, the 5 m and 10 m ones within 11 m.
+- **On 5 m and 10 m ground** the shape of the land is right, but a cell is as wide as the road: no ditches or camber.
+- **The sea** has no tiles: the worldwide 30 m model there, credited too.
+- **Not there yet:** trees and buildings, which need a point cloud.
 
 **Terms** (GSI's pages as we read them; they do not mention games):
 
