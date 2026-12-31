@@ -186,7 +186,8 @@ uv run acr-map-generator uninstall rally_ss1             # take one stage out of
 uv run acr-map-generator uninstall --all rally           # all the stages of the project rally
 ```
 
-`install` does what 8 · Install does, with the folders chosen in the app's Settings, and needs what that step lists. `list`,
+`install` does what 8 · Install does, with the folders chosen in the app's Settings, and needs what that step lists;
+`install` and `uninstall` act on the other PC when the game is on one ([docs/remote-mode.md](docs/remote-mode.md)). `list`,
 `status`, `install` and `uninstall` take `--json`, for scripts. The Windows installer has the same commands, as
 `acr-map-generator.exe` in the app's folder.
 
