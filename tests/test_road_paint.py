@@ -924,12 +924,13 @@ def test_an_islands_paint_is_no_stop_line(monkeypatch):
     on = np.array([[230.0, 0.0], [230, 3], [190, 0], [245, 0]])
     assert island.covers(strip, on).tolist() == [True, False, False, False]
     ends = lambda x: {"a": np.array([x, -1.0]), "b": np.array([x, 1.0]), "middle": np.array([x, 0.0])}  # noqa: E731
-    bars = [SimpleNamespace(**ends(x)) for x in (230, 260)]
+    bars = [SimpleNamespace(**ends(x), arm=(0.0, 0)) for x in (230, 260)]
     monkeypatch.setattr(road_paint.paint_junctions, "candidates", lambda *_: [])
     monkeypatch.setattr(road_paint.paint_junctions, "across_arms", lambda *_: (bars, []))
     monkeypatch.setattr(road_paint.paint_junctions, "believed", lambda *_: True)
     monkeypatch.setattr(road_paint.paint_junctions, "set_traffic", lambda *_: None)
-    j, picture = SimpleNamespace(at=np.array([245.0, 0.0])), np.zeros((400, 400))
+    arm = SimpleNamespace(line=np.array([[245.0, 0.0]]))
+    j, picture = SimpleNamespace(at=np.array([245.0, 0.0]), arms=[arm]), np.zeros((400, 400))
     got, _ = road_paint._bars(
         [j], [(picture,) * 3], None, None, [], np.zeros((1, 2)), lambda p: island.covers(strip, p)
     )
@@ -1220,19 +1221,20 @@ def test_a_short_solid_piece_beside_an_island_stays_where_the_line_goes_on_mixed
     assert got == [(70, 100, "solid", 1), (100, 300, "mixed 3/10", 1)]
 
 
-def test_two_wide_places_on_a_narrow_road_do_not_make_room_for_a_line(monkeypatch):
+@pytest.mark.parametrize("wide_from", [205, 178, 172])
+def test_wide_places_on_a_narrow_road_do_not_make_room_for_a_line(monkeypatch, wide_from):
     was = paint_lines.main_centre
 
     def narrow(strip, on_crossing):
         line, seen = was(strip, on_crossing)
         at = np.arange(len(strip)) * paint_lines.STEP
-        wide = (at < 130) | (at > 205) | ((at > 160) & (at < 165)) | ((at > 173) & (at < 178))
+        wide = (at < 130) | (at > wide_from) | ((at > 138) & (at < 142)) | ((at > 151) & (at < 156))
         seen.asphalt = seen.asphalt & wide
         return line, seen
 
     monkeypatch.setattr(paint_lines, "main_centre", narrow)
     got = filled([(100, 230, -0.07, 0.07)], (100, 130, "solid"), (205, 230, "solid"))
-    assert not [q for q in got if q[1] > 140 and q[0] < 195]
+    assert not [q for q in got if q[1] > 132 and q[0] < wide_from - 2]
 
 
 def test_a_short_end_of_line_left_beyond_an_island_goes():
@@ -1271,7 +1273,6 @@ def test_the_rules_centre_line_goes_through_no_wide_island_and_past_one_beside_i
 
     assert len(left(3.0, -3.0)) == 2
     assert left(1.5, 4.0) == [(0, 100)]
-    assert left(3.0, 3.5, -3.0) == [(0, 100)]
 
 
 def test_a_sun_patch_on_a_shaded_road_is_no_island():
@@ -1299,7 +1300,13 @@ def test_only_the_end_of_a_winding_line_is_cut_at_the_stop_line():
 def test_a_dash_over_the_stop_line_ends_there():
     dash, last = [(0, -5), (0, -2)], [(0, -0.65), (0, 2.35)]
     got = joined(a_bar(0.0, 5.0), dash, last)
-    assert max(p[:, 1].max() for p in got) == pytest.approx(-0.25, abs=0.05)
+    assert np.allclose(got[0], dash) and np.allclose(got[1], [(0, -0.65), (0, -0.25)], atol=0.05)
+
+
+def test_only_the_nearest_piece_of_a_line_is_carried_on_to_the_stop_line():
+    before, strokes = [(0, -20), (0, -2.5)], [[(x, -2.5), (x, -0.5)] for x in (-0.12, 0.12)]
+    got = joined(a_bar(0.0, 5.0), before, *strokes)
+    assert np.allclose(got[0], before) and all(p[-1][1] == pytest.approx(-0.25, abs=0.01) for p in got[1:])
 
 
 def test_a_stop_line_is_fitted_to_the_centre_line_of_its_own_road():
@@ -1326,7 +1333,34 @@ def test_a_stop_line_is_for_the_nearest_junction(monkeypatch):
     monkeypatch.setattr(road_paint.paint_junctions, "across_arms", seen)
     monkeypatch.setattr(road_paint.paint_junctions, "believed", lambda *_: True)
     picture = np.zeros((400, 400))
-    for order in ([before, near], [near, before]):
+    grouped = SimpleNamespace(at=np.array([38.0, 0.0]), arms=near.arms)
+    for order in ([before, near], [near, before], [before, grouped], [grouped, before]):
         nowhere = lambda p: np.zeros(len(p), bool)  # noqa: E731
         (bar,), _ = road_paint._bars(order, [(picture,) * 3] * 2, None, None, [], np.zeros((1, 2)), nowhere)
         assert (bar.out * bar.across)[0] == -1
+
+
+def test_a_line_that_crosses_a_stop_line_does_not_take_its_place(monkeypatch):
+    def seen(*_):
+        first = Bar(np.array([8.0, -7.0]), np.array([8.0, 1.0]), 60, 60, 90, 0, 0, 0.0, 1.0, [], arm=(0.0, 0))
+        other = Bar(np.array([6.2, -3.0]), np.array([9.2, -3.0]), 60, 60, 90, 0, 0, 0.0, 1.0, [], arm=(0.0, 1))
+        return [first, other], []
+
+    arm = lambda route, *p: SimpleNamespace(route=route, way={}, line=np.array(p, float))  # noqa: E731
+    arms = [arm(True, (0, 0), (30, 0)), arm(False, (7.0, 0), (7.0, -30))]
+    js = [SimpleNamespace(at=np.zeros(2), arms=arms), SimpleNamespace(at=np.zeros(2), arms=arms)]
+    monkeypatch.setattr(road_paint.paint_junctions, "candidates", lambda *_: [])
+    monkeypatch.setattr(road_paint.paint_junctions, "across_arms", seen)
+    monkeypatch.setattr(road_paint.paint_junctions, "believed", lambda *_: True)
+    nowhere = lambda p: np.zeros(len(p), bool)  # noqa: E731
+    pictures = [(np.zeros((400, 400)),) * 3] * 2
+    (bar,), _ = road_paint._bars(js, pictures, None, None, [], np.zeros((1, 2)), nowhere)
+    assert bar.centre == "centre" and bar.out
+
+
+def test_the_centre_line_at_a_stop_line_is_its_roads_wherever_it_is(monkeypatch):
+    bar = Bar(np.array([98.0, -3.0]), np.array([98.0, 3.2]), 60, 60, 90, 0, 0, 0.0, 1.0, [], centre="centre", out=0.0)
+    stub = (np.array([90.0, 3.2]), np.array([97.5, 3.2]), 2)
+    monkeypatch.setattr(road_paint, "_bars", lambda *_: ([bar], [stub]))
+    lines, *_ = road_paint.read(the_road(), Drawn([]))
+    assert "centre" in {k for k, p, *_ in lines if abs(p[0, 1] - 3.2) < 0.3 and 85 < p[0, 0] < 98}

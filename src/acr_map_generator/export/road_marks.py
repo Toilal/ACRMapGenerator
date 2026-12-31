@@ -20,8 +20,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from ..core.curve import arc_length
@@ -37,7 +35,6 @@ COLUMN = 0.95  # m of paint across, for each level of wear
 MARGIN = 0.025  # m clear on both sides of a column: no level shows in its neighbour from afar
 REPEAT = 4.0  # m along the line
 PX = 1024
-LANE = 3.5  # m between the marks of two islands, at least
 ISLAND = (2.0, 5.0)  # m along and to each side of the rules' centre line, where an island it goes through has paint
 RULED = 10.0  # m from the rules' centre line, over the gaps of its dashes: there it takes the place of the one read
 ASIDE = 5.0  # m a line read can be from the middle of the road built
@@ -128,22 +125,17 @@ def _off_islands(ruled: list[tuple], read: Marks) -> list[tuple]:
         return ruled
     fine = np.concatenate([_every(p, 0.25) for p in paint])
     tree = cKDTree(fine)
-    a, b = tree.query_pairs(1.0, output_type="ndarray").T
-    _, island = connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(len(fine),) * 2), directed=False)
 
     def clear(p: np.ndarray) -> np.ndarray:
-        """The points of a line with no island on both of its sides: marks that touch, or with no room for a lane between."""
+        """The points of a line with no island's paint on both of its sides."""
         d = np.gradient(p, axis=0)
         d /= np.maximum(np.hypot(*d.T), 1e-9)[:, None]
         out = np.ones(len(p), bool)
         for i, near in enumerate(tree.query_ball_point(p, np.hypot(*ISLAND))):
             v = fine[near] - p[i]
-            off = v @ [-d[i, 1], d[i, 0]]
-            by = (np.abs(v @ d[i]) < ISLAND[0]) & (np.abs(off) < ISLAND[1])
-            left, right = by & (off > -0.3), by & (off < 0.3)
-            if left.any() and right.any():
-                one = set(island[near][left]) & set(island[near][right])
-                out[i] = not one and off[left].min() - off[right].max() > LANE
+            off = (v @ [-d[i, 1], d[i, 0]])[np.abs(v @ d[i]) < ISLAND[0]]
+            off = off[np.abs(off) < ISLAND[1]]
+            out[i] = not len(off) or off.max() < -0.3 or off.min() > 0.3
         return out
 
     return [q for x in ruled for q in _cut(x, clear(x[1]))]
