@@ -1630,7 +1630,7 @@ addEventListener("keydown", (e) => {
 // only where the stage's data can place them (scenery().support) ---
 const SCENERY_INPUTS = ["scenery-enabled", "scenery-trees", "scenery-buildings", "scenery-cover", "scenery-distance", "scenery-clearance",
   "scenery-palette", "scenery-cover-band", "scenery-grass-density", "scenery-green", "scenery-ripe",
-  "scenery-to-road", "scenery-smaller", "scenery-tall"];
+  "scenery-to-road", "scenery-smaller", "scenery-tall", "scenery-conifers"];
 // a palette's and a grass density's name in the language chosen (its value when the app has no name for it)
 const paletteName = (p) => t(`terrain.palette.${p}`, { defaultValue: p });
 const densityName = (d) => t(`terrain.density.${d}`, { defaultValue: d });
@@ -1677,7 +1677,13 @@ terrain.renderScenery = function () {
   const c = s.config;
   const sup = s.support;
   const notes = sup.notes || [];
-  if (sup.ok) {
+  const noPoints = !!sup.heights; // trees from a map of tree heights: no buildings, no ground cover
+  if (sup.heights)
+    box.replaceChildren(
+      el("div", { className: "ok", textContent: t(sup.estimated ? "terrain.scenery.estimated" : "terrain.scenery.heights", { data: sup.heights_title }) }),
+      ...notes.map((n) => el("div", { className: "muted small", textContent: n }))
+    );
+  else if (sup.ok) {
     const density = sup.density ? ` (${t("terrain.scenery.points", { n: sup.density })})` : "";
     box.replaceChildren(
       el("div", { className: "ok", textContent: t("terrain.scenery.ok", { data: `${sup.pointcloud_title || sup.pointcloud}${density}` }) }),
@@ -1698,7 +1704,7 @@ terrain.renderScenery = function () {
   trees.disabled = !c.enabled || (sup.ok && !sup.trees);
   buildings.disabled = !c.enabled || (sup.ok && !sup.buildings);
   $("scenery-cover").checked = c.ground_cover !== false;
-  $("scenery-cover").disabled = !c.enabled;
+  $("scenery-cover").disabled = !c.enabled || noPoints;
   const ds = [...s.distances];
   if (!ds.includes(c.max_distance_m)) ds.push(c.max_distance_m); // one set in the stage file by hand
   dist.replaceChildren(...ds.sort((a, b) => a - b).map((d) => el("option", { value: String(d), textContent: `${d} m` })));
@@ -1724,7 +1730,7 @@ terrain.renderScenery = function () {
   band.value = String(c.cover_band_m);
   dens.replaceChildren(...s.grass_densities.map((d) => el("option", { value: d, textContent: densityName(d) })));
   dens.value = c.grass_density;
-  band.disabled = dens.disabled = !c.enabled || c.ground_cover === false;
+  band.disabled = dens.disabled = !c.enabled || noPoints || c.ground_cover === false;
   for (const [box, kind] of [[green, "green"], [ripe, "ripe"]]) {
     box.checked = !!c[`fill_${kind}_fields`] && s.fields !== false; // on by default, with nothing to fill without a map
     box.disabled = band.disabled || s.fields === false;
@@ -1736,6 +1742,10 @@ terrain.renderScenery = function () {
   smaller.checked = c.fields_smaller_by_road !== false;
   tall.checked = !smaller.checked;
   smaller.disabled = tall.disabled = toRoad.disabled || !toRoad.checked;
+  $("scenery-conifers-row").hidden = !noPoints;
+  $("scenery-conifers").value = String(c.conifer_pct);
+  $("scenery-conifers-out").textContent = `${c.conifer_pct}%`;
+  $("scenery-conifers").disabled = trees.disabled || !c.trees;
   terrain.renderSceneryData();
 };
 // what the trees and buildings cost in the game: about how much the last Stage IR's trees, houses and ground cover add
@@ -1797,6 +1807,8 @@ terrain.autoPaletteLabel = function (s) {
 terrain.farLabel = function (m, near) {
   $("scenery-far-out").textContent = !m ? t("terrain.scenery.far.off") : m <= near ? t("terrain.scenery.far.within", { m }) : `${m} m`;
 };
+$("scenery-conifers").oninput = (e) => ($("scenery-conifers-out").textContent = `${e.target.value}%`);
+$("scenery-conifers").onchange = (e) => terrain.setScenery({ conifer_pct: Number(e.target.value) }, t("terrain.scenery.conifers.set", { n: e.target.value }));
 $("scenery-far").oninput = (e) => terrain.farLabel(Number(e.target.value), terrain.scenery?.config.max_distance_m ?? 0);
 $("scenery-far").onchange = (e) => terrain.setScenery({ far_trees_m: Number(e.target.value) }, t("terrain.scenery.far.set", { m: e.target.value }));
 $("scenery-distance").onchange = (e) => terrain.setScenery({ max_distance_m: Number(e.target.value) }, t("terrain.scenery.distance.set", { m: e.target.value }));

@@ -124,6 +124,7 @@ look at the map.
 | Land cover in France (BD TOPO, BD CARTO, BD Forêt V2, RPG, BCAE 2) | IGN; ASP (RPG); the ministry of agriculture (BCAE 2); via IGN's Géoplateforme WFS | Etalab Licence Ouverte 2.0 | © IGN – BD TOPO, BD CARTO, BD Forêt; ASP/IGN – RPG; Ministère de l'Agriculture/IGN – BCAE 2; with the date (Etalab 2.0) |
 | Land cover in Estonia (ETAK) | Maa- ja Ruumiamet (Estonian Land and Spatial Development Board) | the board's open data licence | Estonian Topographic Database, with the date and the licence link: [docs/licensing.md](docs/licensing.md#source-data) |
 | Land cover in Spain (SIOSE AR; the crops declared in SIGPAC) | IGN Spain and the regions (SIOSE AR), via the IDEE's INSPIRE WFS; FEGA (SIGPAC), via its OGC API | CC BY 4.0, both | Obra derivada de sioseAR 2016-2018 CC-BY 4.0 scne.es; SIGPAC, with the date, CC-BY 4.0 FEGA |
+| Tree height where there is no point cloud | Canopy Height Maps v2, Meta and World Resources Institute, via the Registry of Open Data on AWS | CC BY 4.0 | Canopy Height Maps v2 (CHMv2), Meta and World Resources Institute, 2026. Source imagery © 2016 Vantor |
 | Satellite imagery | Copernicus Sentinel-2, via Earth Search on AWS | Copernicus Sentinel data (free, with attribution) | Contains modified Copernicus Sentinel data |
 
 Bundled data: `src/acr_map_generator/core/borders.geojson`, simplified from [Natural Earth](https://www.naturalearthdata.com/)

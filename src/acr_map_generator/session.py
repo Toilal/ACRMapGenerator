@@ -1472,7 +1472,7 @@ class Session:
     # --- trees and buildings from the LiDAR (GUI Terrain step): [scenery], kept like the roadside choices ---
     def scenery(self, key: str) -> dict:
         """A stage's [scenery] choices (stage_mod.read_scenery, every key; or as chosen before it had a stage file),
-        whether its data can place trees and buildings (`support`: process.scenery.data_support), the app's choices of
+        whether its data can place trees and buildings (`support`: process.tree_heights.support), the app's choices of
         max_distance_m (`distances`), far_trees_m's slider (`far_trees`: min, max, step), cover_band_m (`cover_bands`), grass_density (`grass_densities`) and palette
         (`palettes`; `auto_palette`: the one auto picks for the stage's country, `auto_palette_known`: False when the
         country has none and auto falls back to export.scenery.DEFAULT_PALETTE), the least clearance_m
@@ -1581,21 +1581,22 @@ class Session:
 
     @staticmethod
     def _scenery_support(stage, has: bool, error: Exception | None = None) -> dict:
-        """process.scenery.data_support for the stage (as read by the caller); without a stage file, or one that does
+        """process.tree_heights.support for the stage (as read by the caller); without a stage file, or one that does
         not load (error), not ok and why (in notes)."""
         out = {"ok": False, "trees": False, "buildings": False, "pointcloud": None, "pointcloud_title": None,
-               "density": None, "classes": None, "landcover": None, "notes": [], "checked": None}  # fmt: skip
+               "density": None, "classes": None, "landcover": None, "notes": [], "checked": None,
+               "heights": None, "heights_title": None, "estimated": False}  # fmt: skip
         if not has:
             return out | {"notes": ["no stage file yet: Fetch the stage first (Route), then its data is checked"]}
-        from .process.scenery import data_support
+        from .process.tree_heights import support
 
         if stage is None:
             return out | {"notes": [f"the stage file does not load: {error}"]}
-        return data_support(stage) | {"country": stage.config.location.country}
+        return support(stage) | {"country": stage.config.location.country}
 
     def set_scenery(self, key: str, change: dict) -> dict:
         """Set some of a stage's [scenery] choices (enabled, trees, buildings, ground_cover, max_distance_m,
-        clearance_m, palette, cover_band_m, grass_density, fill_green_fields, fill_ripe_fields,
+        clearance_m, conifer_pct, palette, cover_band_m, grass_density, fill_green_fields, fill_ripe_fields,
         fields_to_road, fields_smaller_by_road),
         checked as the build checks them (e.g. a clearance under 0.30 m is refused). A stage with a stage file gets
         them in its Terrain draft (the stage file on Save); one without keeps them until write(). The stage's scenery() after."""

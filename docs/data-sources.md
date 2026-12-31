@@ -24,6 +24,7 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 | Road surface area, side roads (~34 points/m²) | IGN LiDAR HD classified point clouds | Etalab Licence Ouverte 2.0 |
 | Vegetation height (50 cm) | IGN LiDAR HD canopy height model (MNH) | Etalab Licence Ouverte 2.0 |
 | Vegetation height in Catalonia and the rest of Spain (1 m) | made by the app from the classified point cloud above | as the point cloud's |
+| Tree height elsewhere (about 1 m, estimated from satellite images, not measured) | Canopy Height Maps v2, Meta and World Resources Institute (AWS) | CC BY 4.0 |
 | Land cover in France (fields, meadows, vineyards, forest, scrub, wetland) | IGN BD TOPO, BD CARTO, BD Forêt V2, the farm parcels (RPG, by the ASP) and the protected wetlands (BCAE 2, by the ministry of agriculture) | Etalab Licence Ouverte 2.0 |
 | Land cover in Estonia (fields, meadows, forest, yards, wetland) | Estonian Topographic Database, ETAK (Maa- ja Ruumiamet) | the board's open data licence (commercial use allowed, with the source and date) |
 | Land cover in Spain (fields, orchards and vineyards, meadows, forest, scrub, yards, wetland) | SIOSE AR, reference year 2017 (IGN and the regions), and the crops farmers declare in SIGPAC (FEGA) | CC BY 4.0, both |
@@ -72,8 +73,32 @@ checked 2026-12: **France** IGN LiDAR HD (classes 3-6, COPC, ~10-65 pts/m²; IRC
 outlines, ~4 pts/m²): supported. **Rest of Spain** ([by hand](#spain-files-downloaded-by-hand)) CNIG PNOA-LiDAR 3rd coverage (2022-2026: classes 3/4/5 at 1 and
 3 m, 6, ~5 pts/m², LAZ in 1 x 1 km tiles; no direct links, so the user downloads the files,
 [#63](https://github.com/icq4ever/ACRMapGenerator/issues/63); the 2nd coverage, 0.5-2 pts/m², is too thin; Mapa
-Forestal de España for kinds). **Poland** GUGiK ([below](#poland)): trees and buildings found on one real stage. **Switzerland** swisstopo ([below](#switzerland)): 5 = all vegetation as the app reads it, 6, 12 pts/m² or more: supported. **Wales**: no point cloud open (DSM - DTM only: trees could come from the canopy height, buildings
-from OSM; not done). Copernicus elsewhere: not enough.
+Forestal de España for kinds). **Poland** GUGiK ([below](#poland)): trees and buildings found on one real stage. **Switzerland** swisstopo ([below](#switzerland)): 5 = all vegetation as the app reads it, 6, 12 pts/m² or more: supported. **Wales**: no point cloud open: trees only, from the canopy height (below).
+
+### Trees without a point cloud
+
+Where no point cloud covers a stage, its trees come from a map of tree heights (`process/tree_heights.py`): trees only,
+no buildings and no ground cover. The better map is taken:
+
+1. **The country's measured canopy height** (Wales: DSM - DTM, 1 m): a tree at each peak, and the woods filled between
+   them. A surface model has roofs in it: flat patches, and what the map below sees no tree near, get none.
+2. **Canopy Height Maps v2** (Meta and World Resources Institute, CC BY 4.0, worldwide): heights estimated from
+   satellite images by a model trained on airborne LiDAR. One GeoTIFF per level 10 web map tile, whole metres,
+   `s3://dataforgood-fb-data/forests/v2/global/dinov3_global_chm_v2_ml3/chm/<quadkey>.tif`, no account. The woods are
+   filled at about 200 trees a hectare, each as high as the map says there. It is used for the trees only, not to tell
+   which road is under trees: it shows trees over most narrow roads.
+
+Checked on four stages with measured heights, 1 to 20 m from the road's edge (2026-12-31):
+
+| Stage | Ground under trees: measured / v2 | Measured tree cover v2 finds | Median height where both have trees: measured / v2 | Trees placed: point cloud / measured heights / v2 |
+|---|---|---|---|---|
+| France, Vercors | 25% / 23% | 73% | 11.6 / 12.0 m | 1,078 / 1,237 / 902 |
+| France, Alps foothills | 20% / 20% | 71% | 11.7 / 12.0 m | 673 / 1,227 / 1,162 |
+| Switzerland, Valais | 12% / 9% | 41% | 10.0 / 7.0 m | 377 / 367 / 173 |
+| Wales | 34% / 33% | 82% | 11.2 / 8.0 m | none / 1,676 / 1,091 |
+
+So the woods are about where they are; single trees and rows are often missing, and in the mountains more than half.
+Roofs in Wales, on 69 buildings beside one stage: 22 trees still stand on 13 of them.
 
 ### Spain: files downloaded by hand
 
@@ -176,7 +201,7 @@ buildings; GSI's pages do not say how trees are treated. The finest set with a v
   At three places the 1 m and 5 m models were mostly within 0.5 m of each other, the 5 m and 10 m ones within 11 m.
 - **On 5 m and 10 m ground** the shape of the land is right, but a cell is as wide as the road: no ditches or camber.
 - **The sea** has no tiles: the worldwide 30 m model there, credited too.
-- **Not there yet:** trees and buildings, which need a point cloud.
+- **Trees** come from estimated heights ([how](#trees-without-a-point-cloud)); **buildings** need a point cloud, not there yet.
 
 **Terms** (GSI's pages as we read them; they do not mention games):
 
