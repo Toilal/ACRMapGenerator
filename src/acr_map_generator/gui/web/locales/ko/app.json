@@ -46,6 +46,8 @@
   "settings.view3d.ground": "지면 텍스처 표시 거리 (m)",
   "settings.view3d.triangles": "화면에 보이는 최대 삼각형 수 (백만)",
   "settings.view3d.help": "그 거리보다 멀면 지면은 단색입니다. 삼각형이 적을수록 보기가 빨라집니다.",
+  "settings.view3d.shadows": "태양 그림자",
+  "settings.view3d.relief": "게임 텍스처의 입체감",
   "settings.view3d.lessSharp": "그래픽 카드가 느리면 움직이는 동안 해상도 낮추기",
   "settings.view3d.lessSharp.title": "덜 선명하지만 더 부드럽습니다. 멈추면 바로 다시 선명해집니다. 선택하지 않으면 항상 선명합니다.",
   "settings.updates": "업데이트",

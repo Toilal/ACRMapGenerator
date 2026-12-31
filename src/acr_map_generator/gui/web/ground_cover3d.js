@@ -52,6 +52,7 @@ export function groundCover(models, pictures, covers, parent) {
     const materials = looks.map((l) => materialOf(l, pictures, COVER_M));
     const mesh = new THREE.InstancedMesh(geometryOf(m), materials, Math.min(MOST, count));
     mesh.count = 0;
+    mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.raycast = () => {}; // a click goes to the ground under it
     group.add(mesh);

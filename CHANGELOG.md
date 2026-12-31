@@ -32,6 +32,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   3D view: whether the game's are used at all, how far the ground has its textures, how many triangles at most, and whether
   the view may be less sharp while it moves on a slow graphics card.
 
+- **3D view: light, sky and shadows** (#704): the sun and the moon where they are over the stage on the day and at the hour
+  picked in the legend, a sky with clouds, stars and haze by the weather picked there; the shadows they cast around the
+  camera, and the relief of the game's walls, vehicles and roads. The last two can be turned off for a slow graphics card
+  (Settings, The 3D view).
+
 ### Fixed
 
 - **Fetch failed in the northern hemisphere outside UTM zones 28 to 38** (North America, Japan, Korea, Iceland for

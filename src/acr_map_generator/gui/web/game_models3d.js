@@ -16,6 +16,7 @@ const YAWS = 8,
 // how wide each is: about what the tree takes of a view 700 pixels high when it becomes one
 const pixelsOf = (screen) => 64 * Math.min(4, Math.ceil((700 * screen) / 64));
 const COLOURS = ["Tex Color", "ColorOpacity", "Texture Color/Opacity", "Simple_BaseColor_Texture", "Color_UDIM_1001", "BaseColor", "Param_2"]; // what each of the game's base materials calls it
+const RELIEF = { "Tex Color": "Tex Normal", "Texture Color/Opacity": "Texture Normal", Simple_BaseColor_Texture: "Simple_Normal_Texture", Color_UDIM_1001: "Normal_UDIM_1001", Param_2: "Param_1" };
 const PAINTS = ["R", "G", "B", "C", "M", "Y"]; // the colours of a vehicle's mask, each a part painted in the material's own
 const GLASS = 0x26323a;
 
@@ -58,11 +59,13 @@ export function lookOf(m) {
     mask = udim && m.textures.Masks_UDIM_1001,
     next = udim && m.textures.Color_UDIM_1002,
     nextMask = next && mask && m.textures.Masks_UDIM_1002;
+  const relief = key !== "ColorOpacity" && m.textures[RELIEF[key]];
   return {
     texture: key && !glass ? m.textures[key] : null,
     tiling: (key === "Tex Color" ? m.scalars["Tiling M"] : key === "Simple_BaseColor_Texture" ? m.scalars.Simple_Tile_U : m.scalars.Tiling) || 1,
     tint,
     ...(saturation !== 1 || power !== 1 ? { saturation, power } : {}),
+    ...(relief && !glass ? { relief } : {}),
     ...(hue ? { hue, across: (m.scalars["ColorVariation Tile"] || 500) / 100 } : {}),
     ...(next ? { next } : {}),
     ...(nextMask ? { nextMask } : {}),
@@ -75,9 +78,11 @@ export function lookOf(m) {
 }
 
 const picturesOf = (look) => [look.texture, look.mask, look.next, look.nextMask, look.hue].filter(Boolean);
-export const texturesOf = (models) => [
-  ...new Set([...models.values()].flatMap((m) => m.sections.flatMap((s) => (m.materials[s.material] ? picturesOf(lookOf(m.materials[s.material])) : [])))),
-];
+// relief: with which way their surface faces, which they are drawn without where it is missing
+export const texturesOf = (models, relief) => {
+  const looks = [...models.values()].flatMap((m) => m.sections.flatMap((s) => (m.materials[s.material] ? [lookOf(m.materials[s.material])] : [])));
+  return [...new Set(looks.flatMap((l) => [...picturesOf(l), ...(relief && l.relief && l.texture ? [l.relief] : [])]))];
+};
 
 // a model by the materials it is drawn in place of its own ones with (acr_render: one per slot, null its own)
 export const modelKey = ({ mesh, materials }) => [mesh, ...(materials || []).map((m) => m || "")].join("|");
@@ -176,6 +181,14 @@ const TEXEL = `
   for (int i = 0; i < 6; i++) painted += vec4(paint[i], 1.0) * pow(max(0.0, 1.0 - distance(part, parts[i])), 4.0);
   diffuseColor.rgb *= painted.rgb / painted.a;
 #endif`;
+// the game's have two numbers, the third goes without saying; green goes down the picture, as its v does
+const FACING = `
+#ifdef USE_NORMALMAP
+  if (vNormalMapUv.x < 1.0 || BESIDES < 0.5) {
+    vec2 facing = 2.0 * texture2D(normalMap, vNormalMapUv).rg - 1.0;
+    normal = normalize(tbn * vec3(facing, sqrt(max(0.0, 1.0 - dot(facing, facing)))));
+  }
+#endif`;
 const LEAVES = `${TEXEL}
 #ifdef USE_ALPHATEST
   vec2 texel = vMapUv * vec2(textureSize(map, 0));
@@ -220,7 +233,8 @@ export function materialOf(look, pictures, fade = 0) {
     material.alphaTest = look.clip;
     material.alphaToCoverage = true;
   }
-  material.defines = { ...(look.power ? { TONED: "" } : {}), ...(look.mask ? { PAINTED: "" } : {}), ...(look.next ? { BESIDE: "" } : {}), ...(look.hue ? { HUED: "", GREY: "0.15" } : {}) };
+  if (pictures.has(look.relief)) material.normalMap = pictures.get(look.relief);
+  material.defines = { ...(look.power ? { TONED: "" } : {}), ...(look.mask ? { PAINTED: "" } : {}), BESIDES: look.next ? "1.0" : "0.0", ...(look.next ? { BESIDE: "" } : {}), ...(look.hue ? { HUED: "", GREY: "0.15" } : {}) };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.tiling = { value: look.tiling };
     if (look.power) shader.uniforms.toned = { value: new THREE.Vector2(look.saturation, look.power) };
@@ -245,8 +259,8 @@ export function materialOf(look, pictures, fade = 0) {
     }
     shader.vertexShader = shader.vertexShader
       .replace("void main() {", "uniform float tiling;\nvoid main() {")
-      .replace("#include <uv_vertex>", "#include <uv_vertex>\n  vMapUv *= tiling;");
-    shader.fragmentShader = `uniform vec2 toned;\nuniform sampler2D paintMask;\nuniform sampler2D nextMap;\nuniform sampler2D nextMask;\nuniform sampler2D hues;\n${look.hue ? "varying vec2 vHueUv;" : ""}\nuniform vec3 paint[6];\n${shader.fragmentShader.replace("#include <map_fragment>", LEAVES)}`;
+      .replace("#include <uv_vertex>", "#include <uv_vertex>\n  vMapUv *= tiling;\n#ifdef USE_NORMALMAP\n  vNormalMapUv *= tiling;\n#endif");
+    shader.fragmentShader = `uniform vec2 toned;\nuniform sampler2D paintMask;\nuniform sampler2D nextMap;\nuniform sampler2D nextMask;\nuniform sampler2D hues;\n${look.hue ? "varying vec2 vHueUv;" : ""}\nuniform vec3 paint[6];\n${shader.fragmentShader.replace("#include <map_fragment>", LEAVES).replace("#include <normal_fragment_maps>", FACING)}`;
     if (!look.leaves) return;
     shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", LEAF_NORMAL);
     depthFromCorners(shader);
@@ -324,18 +338,7 @@ function takePictures(geometry, looks, pictures, renderer, of, film, strength) {
   return target;
 }
 
-// a square turned to the camera, with the tree's picture from the nearest side, lit as what is in it
-function pictureMaterial(colours, normals, strength, { center, radius }) {
-  const material = new THREE.MeshLambertMaterial({ map: colours, alphaTest: 0.4, alphaToCoverage: true });
-  material.color.setScalar(strength);
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.normals = { value: normals };
-    shader.uniforms.ball = { value: new THREE.Vector4(center.x, center.y, center.z, radius * MARGIN) };
-    shader.vertexShader = shader.vertexShader
-      .replace("void main() {", "uniform vec4 ball;\nvarying mat3 vToView;\nvoid main() {")
-      .replace(
-        "#include <uv_vertex>",
-        `mat4 place = modelMatrix * instanceMatrix;
+const TURNED = `mat4 place = modelMatrix * instanceMatrix;
   vec3 seen = isPerspectiveMatrix(projectionMatrix)
     ? cameraPosition - (place * vec4(ball.xyz, 1.0)).xyz
     : vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
@@ -343,10 +346,27 @@ function pictureMaterial(colours, normals, strength, { center, radius }) {
   float yaw = abs(seen.x) + abs(seen.z) < 0.0001 ? 0.0 : atan(seen.x, seen.z), pitch = asin(clamp(seen.y, 0.0, 1.0));
   ${SIDE}
   vec2 cell = vec2(mod(floor(yaw / ${((2 * Math.PI) / YAWS).toFixed(6)} + 0.5), ${YAWS}.0), floor(pitch / ${(Math.PI / 2 / (PITCHES - 1)).toFixed(6)} + 0.5));
-  vMapUv = (cell + 0.5 + 0.5 * position.xy) / vec2(${YAWS}.0, ${PITCHES}.0);`,
-      )
-      .replace("#include <beginnormal_vertex>", "vec3 objectNormal = seen;\n  mat3 grown = mat3(instanceMatrix);\n  for (int i = 0; i < 3; i++) grown[i] /= dot(grown[i], grown[i]);\n  vToView = normalMatrix * grown;")
-      .replace("#include <begin_vertex>", "vec3 transformed = ball.xyz + ball.w * (position.x * right + position.y * up);");
+  vMapUv = (cell + 0.5 + 0.5 * position.xy) / vec2(${YAWS}.0, ${PITCHES}.0);`;
+
+// the vertices of a square turned to the camera, over the tree's picture from the nearest side
+function turnToView(shader, { center, radius }) {
+  shader.uniforms.ball = { value: new THREE.Vector4(center.x, center.y, center.z, radius * MARGIN) };
+  shader.vertexShader = shader.vertexShader
+    .replace("void main() {", "uniform vec4 ball;\nvoid main() {")
+    .replace("#include <uv_vertex>", TURNED)
+    .replace("#include <begin_vertex>", "vec3 transformed = ball.xyz + ball.w * (position.x * right + position.y * up);");
+}
+
+// a square turned to the camera, with the tree's picture from the nearest side, lit as what is in it
+function pictureMaterial(colours, normals, strength, ball) {
+  const material = new THREE.MeshLambertMaterial({ map: colours, alphaTest: 0.4, alphaToCoverage: true, shadowSide: THREE.FrontSide }); // it faces the sun in the shadows
+  material.color.setScalar(strength);
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.normals = { value: normals };
+    turnToView(shader, ball);
+    shader.vertexShader = shader.vertexShader
+      .replace("void main() {", "varying mat3 vToView;\nvoid main() {")
+      .replace("#include <beginnormal_vertex>", "vec3 objectNormal = seen;\n  mat3 grown = mat3(instanceMatrix);\n  for (int i = 0; i < 3; i++) grown[i] /= dot(grown[i], grown[i]);\n  vToView = normalMatrix * grown;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <map_fragment>", `${LEAVES}\n  vec3 root = sampledDiffuseColor.rgb / max(sampledDiffuseColor.a, 0.01);\n  diffuseColor.rgb = diffuse * root * root;`)
       .replace("void main() {", "uniform sampler2D normals;\nvarying mat3 vToView;\nvoid main() {")
@@ -437,6 +457,7 @@ export function gameModels(models, pictures, places, parent, renderer, name = "s
       mesh.count = 0;
       mesh.frustumCulled = false; // they are all around the camera
       mesh.raycast = hitBoxes;
+      mesh.castShadow = mesh.receiveShadow = true;
       mesh.userData.reach = farthest(geometry.boundingBox);
       group.add(mesh);
       levels.push({ mesh, screen, triangles: geometry.index.count / 3 });
@@ -455,6 +476,11 @@ export function gameModels(models, pictures, places, parent, renderer, name = "s
       const material = pictureMaterial(colours.texture, normals.texture, strength, geometry.boundingSphere);
       materials.set(path, material);
       add(square, material, screen);
+      const shadow = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: colours.texture, alphaTest: 0.4 });
+      shadow.onBeforeCompile = (shader) => turnToView(shader, geometry.boundingSphere);
+      shadow.customProgramCacheKey = () => "far tree's shadow";
+      materials.set(`${path} shadow`, shadow);
+      levels.at(-1).mesh.customDepthMaterial = shadow;
     }
     meshes.set(path, levels);
   }

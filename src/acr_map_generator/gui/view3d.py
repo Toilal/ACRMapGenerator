@@ -1,6 +1,6 @@
 """Settings, The 3D view: whether it shows the game's own trees, houses and ground textures (gui/web/viewer3d.js), for every
 project, how far from the camera the textures and how many triangles of trees and houses, the simple shapes and the plain
-colours for the rest; and whether it is drawn less sharp while it moves on a slow graphics card."""
+colours for the rest; the sun's shadows, the relief of the textures; and whether it is drawn less sharp while it moves on a slow graphics card."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ OPTIONS = {  # name: (default, most); a yes or no: (default, None)
     "game": (True, None),  # off: nothing of the game is asked for
     "triangles": (3_000_000, 20_000_000),  # of the trees and houses in view, at most
     "ground_m": (10_000, 10_000),  # past the view's fog
+    "shadows": (True, None),  # the sun's, around the camera
+    "relief": (True, None),  # the way the game's walls, vehicles and roads catch the light
     "less_sharp": (True, None),  # while it moves, on a graphics card that falls behind
 }
 

@@ -11,8 +11,8 @@ import { FLAT, ROAD, SORTED, classNumber, groundFar, groundMaterial, loadGroundT
 import { loadMaterials, roadLayers, roadMaterials, roadPlaces } from "./road_textures3d.js";
 import { dressed, gameModels, loadModels, loadPictures, modelKey, texturesOf } from "./game_models3d.js";
 import { groundCover } from "./ground_cover3d.js";
+import { WEATHERS, light, moonAt, sunAt } from "./light3d.js";
 
-const SKY = 0xbfd4e6;
 const EYE = 1.4; // m above the road when driving
 const AHEAD = 18; // m the camera looks ahead when driving
 // the replay cameras' lens as the game's zoom sets it (builder ReplayCameras.cs): metres; the sensor's width and the focal
@@ -72,15 +72,12 @@ function init() {
   v3.renderer.setPixelRatio(window.devicePixelRatio);
   v3.renderer.outputColorSpace = THREE.SRGBColorSpace;
   v3.scene = new THREE.Scene();
-  v3.scene.background = new THREE.Color(SKY);
-  v3.scene.fog = new THREE.Fog(SKY, 3000, 9000);
   v3.camera = new THREE.PerspectiveCamera(60, 1, 0.3, 20000);
   v3.camera.layers.enable(2); // the labels over the road: not on the minimap (layer 1 is the minimap's own)
   initMinimap();
-  v3.scene.add(new THREE.HemisphereLight(0xffffff, 0x556655, 1.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-  sun.position.set(-1, 2, -0.6);
-  v3.scene.add(sun);
+  v3.light = light(v3.scene, v3.renderer);
+  wireSky();
+  v3.relief = options().relief;
   v3.controls = new OrbitControls(v3.camera, canvas);
   v3.controls.enableDamping = true;
   v3.controls.maxPolarAngle = Math.PI * 0.495;
@@ -172,6 +169,8 @@ async function show(keys, drive = null, now = false) {
   document.getElementById("v3-ground").hidden = !scs.some((sc) => sc.native_ground); // the game's Ground look to switch to
   v3.groundChoice = null; // each stage as its own Ground look setting, until a button says otherwise
   v3.groundOwn = scs.some((sc) => sc.native_ground && sc.native_ground.enabled);
+  v3.where = scs[0].where;
+  applySky();
   const groups = scs.map((sc) => {
     const g = new THREE.Group();
     g.position.set(sc.origin.easting - o0.easting, 0, -(sc.origin.northing - o0.northing));
@@ -244,6 +243,7 @@ async function show(keys, drive = null, now = false) {
           ground.codes.add(code);
         }
         o.renderOrder = 0;
+        o.receiveShadow = true;
         inPieces(o);
       }
       groups[i].add(gl.scene);
@@ -422,6 +422,7 @@ function inPieces(mesh) {
     const piece = new THREE.Mesh(geo, mesh.material);
     piece.userData = mesh.userData;
     piece.renderOrder = mesh.renderOrder;
+    piece.receiveShadow = mesh.receiveShadow;
     mesh.parent.add(piece);
   });
   mesh.parent.remove(mesh);
@@ -613,6 +614,38 @@ async function gameFiles(wanted, read) {
   return r.error ? { urls: {}, why: "failed", detail: r.error } : r;
 }
 
+// the day, the hour and the weather it is seen in (the legend), kept: the game has its own, chosen before a drive
+const seenIn = { day: 172, hour: 16, weather: "clear" };
+const SOMEWHERE = { lat: 46, lon: 2 }; // a stage that does not say where it is
+function wireSky() {
+  try {
+    const kept = JSON.parse(localStorage.getItem("acrmg.sky")) || {};
+    for (const k of ["day", "hour"]) if (Number.isFinite(kept[k])) seenIn[k] = kept[k];
+    if (kept.weather in WEATHERS) seenIn.weather = kept.weather;
+  } catch {}
+  for (const k of Object.keys(seenIn)) {
+    const e = document.getElementById(`v3-${k}`);
+    e.value = seenIn[k];
+    e.oninput = () => {
+      seenIn[k] = k === "weather" ? e.value : e.valueAsNumber;
+      localStorage.setItem("acrmg.sky", JSON.stringify(seenIn));
+      applySky();
+    };
+  }
+  onLanguage(applySky);
+  applySky();
+}
+function applySky() {
+  const { day, hour, weather } = seenIn;
+  const on = new Date(new Date().getFullYear(), 0, day, Math.floor(hour), Math.round((hour % 1) * 60)),
+    says = (id, how) => (document.getElementById(id).textContent = on.toLocaleString(window.i18next?.language, how));
+  says("v3-day-says", { day: "numeric", month: "short" });
+  says("v3-hour-says", { hour: "2-digit", minute: "2-digit" });
+  const where = v3.where || SOMEWHERE;
+  v3.light.set(sunAt(day, hour, where), moonAt(day, hour, where), weather);
+  wake();
+}
+
 // Settings, The 3D view (gui/view3d.py)
 const options = () => {
   const o = state.info.view3d;
@@ -621,9 +654,14 @@ const options = () => {
 function optionsChanged() {
   wake();
   if (!v3.root) return;
-  if (!options().game) {
-    dropModels();
-    modelsNote(null);
+  const { game, relief } = options();
+  if (!game) modelsNote(null);
+  const other = v3.relief !== relief; // other textures
+  v3.relief = relief;
+  if (!game || other) dropModels();
+  if (other) {
+    dropMaps();
+    v3.mapsFor = 0;
   }
   if (v3.groundsReady !== v3.loading) return;
   applyGround();
@@ -641,6 +679,7 @@ async function gameScenery() {
 async function gameSet(name) {
   const set = v3.sets[name],
     { places } = set,
+    { relief } = options(),
     note = name === "scenery" ? modelsNote : () => {};
   if (!options().game || set.asked === v3.loading || !places.length || !window.pywebview.api.ground_textures) return;
   set.asked = v3.loading;
@@ -652,7 +691,7 @@ async function gameSet(name) {
     const files = await gameFiles(paths, read);
     if (run !== set.run) return;
     const models = dressed(wanted, await loadModels(files.urls));
-    const textures = await gameFiles(texturesOf(models), read);
+    const textures = await gameFiles(texturesOf(models, relief), read);
     if (run !== set.run) return;
     const urls = JSON.stringify([files.urls, textures.urls]);
     if (models.size && urls !== set.models?.urls) {
@@ -683,15 +722,18 @@ function dropModels(sets = Object.values(v3.sets)) {
     set.run++; // one still asking stops there
   }
 }
-// draws the nearest of each, the trees and houses with the triangles the others leave
+// draws the nearest of each, the trees and houses with the triangles the others leave; returns what tells two choices apart
 const COVER_SHARE = 0.2; // of the triangles at most, for the grass and stones
 function chooseModels() {
   const { triangles } = options(),
     { scenery, cover, ...others } = v3.sets;
-  let left = triangles;
+  let left = triangles,
+    drawn = "";
   for (const { models } of Object.values(others)) if (models?.group.visible) left -= models.choose(v3.camera, triangles);
+  drawn += left;
   if (cover.models?.group.visible) left -= cover.models.choose(v3.camera, Math.round(COVER_SHARE * triangles));
-  if (scenery.models?.group.visible) scenery.models.choose(v3.camera, Math.max(0, left));
+  if (scenery.models?.group.visible) drawn += ` ${scenery.models.choose(v3.camera, Math.max(0, left))}`;
+  return drawn;
 }
 // the game's textures for the stages shown: those kept at once, then read from the game, or from the PC that has it, what is
 // not there or has changed. Asked for once for each loading, and again (applyGround) as long as some are missing
@@ -709,9 +751,10 @@ async function gameTextures() {
     const materials = await loadMaterials(files.urls);
     const layers = v3.grounds.map((g) => Object.values(g.ng.roads?.styles || {}).map((s) => roadLayers(s, materials.get(s.material))));
     const paved = [...new Set(layers.flat(2).flatMap((l) => (l ? [l.texture] : [])))];
+    const relief = options().relief ? [...new Set(layers.flat(2).flatMap((l) => l?.relief || []))] : [];
     wanted = [...own, ...paved, ...roads.filter((p) => !materials.has(p))];
-    const r = await gameFiles([...new Set([...own, ...paved])], read);
-    return { ...r, why: r.why || files.why, detail: r.detail || files.detail, own, paved, layers };
+    const r = await gameFiles([...new Set([...own, ...paved, ...relief])], read);
+    return { ...r, why: r.why || files.why, detail: r.detail || files.detail, own, paved, relief, layers };
   };
   const lacking = () => wanted.filter((p) => !v3.maps?.layers.has(p) && !v3.maps?.roads?.layers.has(p));
   const stopped = () => {
@@ -736,27 +779,30 @@ async function gameTextures() {
   v3.mapsFor = 0;
 }
 
-async function drawTextures({ urls, own, paved, layers }, run) {
-  const drawn = (p) => v3.maps?.urls[p] === urls[p] && (v3.maps.layers.has(p) || v3.maps.roads?.layers.has(p));
+async function drawTextures({ urls, own, paved, relief, layers }, run) {
+  const drawn = (p) => v3.maps?.urls[p] === urls[p] && (v3.maps.layers.has(p) || v3.maps.roads?.layers.has(p) || v3.maps.faces?.layers.has(p));
   if (run !== v3.loading || !Object.keys(urls).length || Object.keys(urls).every(drawn)) return;
   const of = (paths) => Object.fromEntries(paths.flatMap((p) => (urls[p] ? [[p, urls[p]]] : [])));
   let maps = null,
-    roads = null;
+    roads = null,
+    faces = null; // which way the roads' textures face, on their own where some could not be read
   try {
     maps = await loadGroundTextures(of(own), v3.renderer);
     roads = await loadGroundTextures(of(paved), v3.renderer);
+    faces = roads && (await loadGroundTextures(of(relief), v3.renderer, false));
   } catch (e) {
     console.warn(e);
   }
   if (!maps || run !== v3.loading) {
     maps?.texture.dispose();
     roads?.texture.dispose();
+    faces?.texture.dispose();
     return;
   }
   dropMaps();
-  v3.maps = { ...maps, roads, urls };
+  v3.maps = { ...maps, roads, faces, urls };
   for (const [i, g] of v3.grounds.entries()) {
-    const material = groundMaterial(g.ng, maps, roads && { maps: roads, layers: layers[i] }, g.cover, STENCIL);
+    const material = groundMaterial(g.ng, maps, roads && { maps: roads, faces, layers: layers[i] }, g.cover, STENCIL);
     for (const l of g.looks) {
       l.native.dispose();
       l.native = material;
@@ -768,6 +814,7 @@ async function drawTextures({ urls, own, paved, layers }, run) {
 function dropMaps() {
   v3.maps?.texture.dispose();
   v3.maps?.roads?.texture.dispose();
+  v3.maps?.faces?.texture.dispose();
   v3.maps = null;
 }
 
@@ -938,6 +985,7 @@ async function roadsidePieces(rs, loader, offset) {
       const mesh = new THREE.InstancedMesh(geometry, material, pieces.length);
       pieces.forEach((piece, i) => mesh.setMatrixAt(i, placed(piece)));
       mesh.computeBoundingSphere(); // with all of them: the game's models hide some later
+      mesh.castShadow = mesh.receiveShadow = true;
       (rally ? day : group).add(mesh);
       return mesh;
     });
@@ -1027,6 +1075,7 @@ function addScenery(sc, parent) {
         shapes.get(it).push({ mesh, i });
       });
       mesh.computeBoundingSphere(); // with all of them: the game's models hide some later
+      mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
     }
   };
@@ -1264,6 +1313,7 @@ function drawMinimap() {
   r.setViewport(x, y, S, S);
   const fog = v3.scene.fog;
   v3.scene.fog = null;
+  v3.light.sky.visible = false;
   const far = groundFar.value;
   if (far) groundFar.value = 1e9; // its camera is high above the car
   // the game's models there too; the grass, around the view's camera only, is left out
@@ -1277,6 +1327,7 @@ function drawMinimap() {
   for (const b of back) b?.();
   groundFar.value = far;
   v3.scene.fog = fog;
+  v3.light.sky.visible = true;
   r.setScissorTest(false);
   r.setViewport(0, 0, w, v3.box.clientHeight);
 }
@@ -2487,7 +2538,10 @@ function tick(t) {
   else drawView(); // at rest the card runs slower: says nothing of how it moves
 }
 function drawView() {
-  chooseModels();
+  const drawn = chooseModels();
+  const ground = v3.drive.on ? v3.camera.position.y - EYE : Math.min(v3.controls.target.y, v3.camera.position.y);
+  const boxes = [sceneryShown(), roadsideShown(), rallyShown(), v3.now];
+  if (!v3.light.cast(v3.camera, ground, `${drawn} ${v3.groundsReady} ${boxes}`, options().shadows)) wake();
   v3.renderer.render(v3.scene, v3.camera);
   if (v3.drive.on && MM.on && v3.line) drawMinimap();
 }

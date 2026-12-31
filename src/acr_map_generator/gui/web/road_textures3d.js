@@ -20,12 +20,12 @@ export function roadLayers(style, material) {
       const of = (name, otherwise) => style.soils[`Layer${n}${name}`] || colours[`Layer${n}${name}`] || otherwise;
       const [gain, saturation, power] = of("AlbedoControls", [1, 1, 1]);
       const texture = style.soils[`texture_${n}`] || textures[`Layer${n}_BaseColor`];
-      return texture ? { texture, tile_m: 2 / (of("Tile", [1])[0] || 1), saturation, power, tint: of("Color", [1, 1, 1]).slice(0, 3).map((c) => c * gain) } : null;
+      return texture ? { texture, tile_m: 2 / (of("Tile", [1])[0] || 1), saturation, power, ...(style.soils[`texture_${n}`] ? {} : { relief: textures[`Layer${n}_Normal`] }), tint: of("Color", [1, 1, 1]).slice(0, 3).map((c) => c * gain) } : null;
     });
   if (!textures.Base_TexColor) return [];
   const bright = scalars.BaseColorIntensity ?? 1;
   const tint = (colours.Base_Tint || [1, 1, 1]).slice(0, 3).map((c) => c * bright);
-  return [{ texture: textures.Base_TexColor, tile_m: style.across_m / (scalars.BaseTiling || 1), saturation: 1, power: 1, tint }, null, edge];
+  return [{ texture: textures.Base_TexColor, tile_m: style.across_m / (scalars.BaseTiling || 1), saturation: 1, power: 1, relief: textures.Base_TexNormal, tint }, null, edge];
 }
 
 // (x, z, the road's kind) => [metres from the middle, metres along, half its width, 1 on another road, the style's number]

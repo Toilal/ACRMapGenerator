@@ -3,9 +3,9 @@
 // (builds/ground_look.py), then lays the class's textures by the builder's repeat, saturation and tint.
 import * as THREE from "three";
 
-const DXGI = { 71: "BC1", 72: "BC1", 77: "BC3", 78: "BC3", 98: "BC7", 99: "BC7" };
-const BLOCK = { BC1: 8, BC3: 16, BC7: 16 };
-const GL_FORMAT = { BC1: THREE.RGB_S3TC_DXT1_Format, BC3: THREE.RGBA_S3TC_DXT5_Format, BC7: THREE.RGBA_BPTC_Format };
+const DXGI = { 71: "BC1", 72: "BC1", 77: "BC3", 78: "BC3", 83: "BC5", 98: "BC7", 99: "BC7" };
+const BLOCK = { BC1: 8, BC3: 16, BC5: 16, BC7: 16 };
+const GL_FORMAT = { BC1: THREE.RGB_S3TC_DXT1_Format, BC3: THREE.RGBA_S3TC_DXT5_Format, BC5: THREE.RED_GREEN_RGTC2_Format, BC7: THREE.RGBA_BPTC_Format };
 
 // a .dds of the builder's tex-export: its compression, and its mips down from the largest
 export function parseDds(buffer) {
@@ -87,7 +87,7 @@ export function commonMips(parsed) {
   return { format, names: some.map((t) => t.name), levels: gap < 0 ? levels : levels.slice(0, gap) };
 }
 
-const READS = { BC1: "WEBGL_compressed_texture_s3tc_srgb", BC3: "WEBGL_compressed_texture_s3tc_srgb", BC7: "EXT_texture_compression_bptc" };
+const READS = { BC1: "WEBGL_compressed_texture_s3tc_srgb", BC3: "WEBGL_compressed_texture_s3tc_srgb", BC5: "EXT_texture_compression_rgtc", BC7: "EXT_texture_compression_bptc" };
 const DECODED = 1024; // px: the largest decoded, eight times the memory of the same one as it is
 
 // each file (its /Game/ path: address) as `read` makes it; one that cannot be read is left out
@@ -120,14 +120,15 @@ export function pictureOf({ format, mips }, renderer) {
     texture.minFilter = THREE.LinearMipmapLinearFilter;
   } else throw new Error(`this graphics card does not read ${format}`);
   texture.magFilter = THREE.LinearFilter;
-  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.colorSpace = format === "BC5" ? THREE.NoColorSpace : THREE.SRGBColorSpace; // two numbers: which way a surface faces
   texture.needsUpdate = true;
   return texture;
 }
 
 // The textures (their /Game/ path: address) in one array on the graphics card: {texture, layers: Map(path: layer)}; null when
 // none could be read. One that cannot, or of another compression than most, has no layer: its class keeps its plain colour.
-export async function loadGroundTextures(urls, renderer) {
+// colours: what they are, and not numbers
+export async function loadGroundTextures(urls, renderer, colours = true) {
   const parsed = await fetched(urls, parseDds);
   let { format, names, levels } = commonMips(parsed);
   if (!levels.length) return null;
@@ -151,7 +152,7 @@ export async function loadGroundTextures(urls, renderer) {
     texture.minFilter = THREE.LinearMipmapLinearFilter;
   } else return null;
   texture.magFilter = THREE.LinearFilter;
-  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.colorSpace = colours ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   texture.needsUpdate = true;
@@ -301,7 +302,19 @@ varying highp vec4 vGroundRoad;  // metres from its middle, along it, half its w
 uniform sampler2DArray roadMaps;
 uniform vec4 roadLook[3 * ROADS];  // the layer (-1: none), metres per repeat, saturation, power
 uniform vec3 roadTint[3 * ROADS];
+vec2 roadFacing = vec2(0.0);  // the way it faces, off the ground's
+#ifdef ROAD_FACES
+uniform sampler2DArray roadFaces;
+uniform float roadFace[3 * ROADS];
+#endif
 
+vec2 roadFaces2(int look) {
+#ifdef ROAD_FACES
+  float t = roadLook[look].y;
+  if (roadFace[look] >= 0.0) return 2.0 * textureGrad(roadFaces, vec3(groundUv / t, roadFace[look]), groundDx / t, groundDy / t).rg - 1.0;
+#endif
+  return vec2(0.0);
+}
 vec3 roadLayer(int look) {
   vec4 l = roadLook[look];
   vec3 c = textureGrad(roadMaps, vec3(groundUv / l.y, l.x), groundDx / l.y, groundDy / l.y).rgb;
@@ -316,11 +329,19 @@ vec3 roadColour(vec3 plain) {
   float streaks = groundNoise(vec2(2.5 * vGroundRoad.x, 0.12 * vGroundRoad.y)), spots = groundNoise(1.7 * vGroundAt.xz);
   float track = own * exp(-pow((off - 0.75) / 0.32, 2.0));  // where the wheels run
   vec3 c = roadLayer(look);
-  if (roadLook[look + 1].x >= 0.0) c = mix(roadLayer(look + 1), c, clamp(track * (0.6 + 0.6 * streaks) + 0.25 * (1.0 - own) * spots, 0.0, 1.0));
+  roadFacing = roadFaces2(look);
+  if (roadLook[look + 1].x >= 0.0) {
+    float packed = clamp(track * (0.6 + 0.6 * streaks) + 0.25 * (1.0 - own) * spots, 0.0, 1.0);
+    c = mix(roadLayer(look + 1), c, packed);
+    roadFacing = mix(roadFaces2(look + 1), roadFacing, packed);
+  }
   else c *= (0.9 + 0.2 * mix(spots, streaks, own)) * (1.0 - 0.12 * track);
   if (roadLook[look + 2].x >= 0.0) {
     float edge = own * smoothstep(-0.4, 0.0, off - vGroundRoad.z + 0.35 * (spots - 0.5));
-    if (edge > 0.0) c = mix(c, roadLayer(look + 2), edge);
+    if (edge > 0.0) {
+      c = mix(c, roadLayer(look + 2), edge);
+      roadFacing = mix(roadFacing, roadFaces2(look + 2), edge);
+    }
   }
   return c;
 }
@@ -367,6 +388,11 @@ export function groundMaterial(ng, maps, roads, cover, props) {
     uniforms.roadLook = { value: all.map((l) => new THREE.Vector4((l && roads.maps.layers.get(l.texture)) ?? -1, l?.tile_m ?? 1, l?.saturation ?? 1, l?.power ?? 1)) };
     uniforms.roadTint = { value: all.map((l) => new THREE.Vector3(...(l?.tint ?? [1, 1, 1]))) };
     defines.ROADS = roads.layers.length;
+    if (roads.faces) {
+      uniforms.roadFaces = { value: roads.faces.texture };
+      uniforms.roadFace = { value: all.map((l) => (l?.relief && roads.faces.layers.get(l.relief)) ?? -1) };
+      defines.ROAD_FACES = "";
+    }
   }
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...props });
   material.defines = defines;
@@ -378,6 +404,12 @@ export function groundMaterial(ng, maps, roads, cover, props) {
 diffuseColor.rgb *= vGroundClass < -2.5 ? roadColour(vColor) : vGroundClass < -1.5 ? vColor : groundColour();
 #else
 diffuseColor.rgb *= vGroundClass < -1.5 ? vColor : groundColour();
+#endif`).replace("#include <normal_fragment_maps>", `
+#ifdef ROADS
+if (vGroundClass < -2.5) {
+  float level = sqrt(max(0.0, 1.0 - dot(roadFacing, roadFacing)));
+  normal = normalize(level * normal + mat3(viewMatrix) * vec3(roadFacing.x, 0.0, roadFacing.y));
+}
 #endif`);
   };
   material.customProgramCacheKey = () => "ground";

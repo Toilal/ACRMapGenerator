@@ -812,6 +812,9 @@ body.replay-tv :is(#v3-legend, #v3-mode-orbit, #v3-mode-drive) { display: none; 
 #v3-layers #v3-roadside::after { height: 6px; background: #cfd8dc; border: 1px solid #37474f; }
 #v3-layers #v3-rally::after { height: 6px; background: repeating-linear-gradient(90deg, #d50000 0 4px, #fff 4px 8px); border: 1px solid #888; }
 /* the ground: its own group above the layers' boxes, two buttons (the aerial imagery or the game's Ground look) */
+#v3-sky { font-size: 12px; display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: 4px 8px; padding-bottom: 6px; }
+#v3-sky select { font-size: 12px; grid-column: 1 / -1; }
+#v3-sky input { width: 100%; min-width: 0; margin: 0; }
 #v3-ground { font-size: 12px; display: flex; align-items: center; gap: 8px; padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }
 #v3-ground[hidden] { display: none; }
 #v3-ground-note, #v3-models-note { font-size: 11px; max-width: 220px; opacity: .8; }

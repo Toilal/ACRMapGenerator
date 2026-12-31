@@ -46,6 +46,8 @@
   "settings.view3d.ground": "Textures de sol jusqu'à (m)",
   "settings.view3d.triangles": "Triangles affichés au maximum (millions)",
   "settings.view3d.help": "Au-delà de cette distance, le sol est en couleurs unies. Moins de triangles rendent la vue plus rapide.",
+  "settings.view3d.shadows": "Ombres du soleil",
+  "settings.view3d.relief": "Relief des textures du jeu",
   "settings.view3d.lessSharp": "Baisser la résolution en mouvement si la carte graphique est lente",
   "settings.view3d.lessSharp.title": "Moins net mais plus fluide ; la vue redevient nette dès qu'elle s'arrête. Décoché : toujours nette.",
   "settings.updates": "Mises à jour",

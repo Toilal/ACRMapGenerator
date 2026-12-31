@@ -306,6 +306,7 @@ def _read_scene(st, ir_dir: Path, j: dict, dj: dict | None, by_hand: list[dict])
         "head": {k: j[k] for k in ("location", "surface_segments") if k in j}
         | {"style": road_style(ir_dir), "road_line": _road_line(j.get("road_line") or [])},
         "origin": {"crs": o["crs"], "easting": o["easting"], "northing": o["northing"]},
+        "where": j["coordinates"].get("start_geo"),
         "vista": next((r["file"] for r in j.get("render", []) if r.get("kind") == "vista"), None),
         "centreline": road["centreline"],
         "gates": [[g["left"], g["right"], g["distance"]] for g in road["gates"]],

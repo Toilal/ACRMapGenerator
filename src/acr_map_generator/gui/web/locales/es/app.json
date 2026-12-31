@@ -46,6 +46,8 @@
   "settings.view3d.ground": "Texturas del suelo hasta (m)",
   "settings.view3d.triangles": "Triángulos a la vista como máximo (millones)",
   "settings.view3d.help": "Más allá de esa distancia, el suelo tiene colores planos. Con menos triángulos la vista es más rápida.",
+  "settings.view3d.shadows": "Sombras del sol",
+  "settings.view3d.relief": "Relieve de las texturas del juego",
   "settings.view3d.lessSharp": "Bajar la resolución en movimiento si la tarjeta gráfica es lenta",
   "settings.view3d.lessSharp.title": "Menos nítida pero más fluida; la vista vuelve a ser nítida en cuanto se detiene. Sin marcar: siempre nítida.",
   "settings.updates": "Actualizaciones",

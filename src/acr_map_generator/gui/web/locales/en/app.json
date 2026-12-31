@@ -46,6 +46,8 @@
   "settings.view3d.ground": "Ground textures up to (m)",
   "settings.view3d.triangles": "Triangles in view at most (millions)",
   "settings.view3d.help": "Beyond that distance the ground is in plain colours. Fewer triangles make the view quicker.",
+  "settings.view3d.shadows": "Shadows of the sun",
+  "settings.view3d.relief": "Relief of the game's textures",
   "settings.view3d.lessSharp": "Lower the resolution while moving if the graphics card is slow",
   "settings.view3d.lessSharp.title": "Less sharp but smoother; the view is sharp again as soon as it rests. Unticked: always sharp.",
   "settings.updates": "Updates",
