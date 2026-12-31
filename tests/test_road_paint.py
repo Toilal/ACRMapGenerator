@@ -1247,6 +1247,21 @@ def test_a_short_end_of_line_left_beyond_an_island_goes():
     assert paint_lines.off_rows([(110, 345, "solid", 1)], on) == [(300, 345, "solid", 1)]
 
 
+def test_two_wide_places_close_together_on_a_narrow_road_get_no_line(monkeypatch):
+    was = paint_lines.main_centre
+
+    def narrow(strip, on_crossing):
+        line, seen = was(strip, on_crossing)
+        at = np.arange(len(strip)) * paint_lines.STEP
+        wide = (at < 130) | (at > 230) | ((at > 165) & (at < 175)) | ((at > 184) & (at < 194))
+        seen.asphalt = seen.asphalt & wide
+        return line, seen
+
+    monkeypatch.setattr(paint_lines, "main_centre", narrow)
+    got = filled([(100, 260, -0.07, 0.07)], (100, 130, "solid"), (230, 260, "solid"))
+    assert not [q for q in got if q[1] > 132 and q[0] < 228]
+
+
 def test_a_narrow_place_with_a_wide_speck_in_it_stops_a_line_in_a_hole(monkeypatch):
     was = paint_lines.main_centre
 
@@ -1261,7 +1276,10 @@ def test_a_narrow_place_with_a_wide_speck_in_it_stops_a_line_in_a_hole(monkeypat
     assert not [q for q in got if q[0] < 160 and q[1] > 149]
 
 
-@pytest.mark.parametrize("dips", [((144, 150), (160, 165)), ((144, 153), (158, 166))])
+FLICKER = tuple((a, a + 1) for a in (150, 153.5, 157, 160.5))
+
+
+@pytest.mark.parametrize("dips", [((144, 150), (160, 165)), ((144, 153), (158, 166)), FLICKER])
 def test_a_short_narrow_place_does_not_stop_a_line_in_a_hole(monkeypatch, dips):
     was = paint_lines.main_centre
 
@@ -1343,6 +1361,12 @@ def test_the_line_nearest_to_the_stop_line_makes_the_corner():
     assert bar.corner == "a" and p[-1][1] == pytest.approx(-0.25, abs=0.01)
 
 
+def test_the_centre_line_makes_the_corner_and_not_the_line_between_two_lanes():
+    bar = a_bar(0.6, 5.0)
+    joined(bar, [(0, -20), (0, 1.0)], [(2.5, -20), (2.5, -1.0)])
+    assert bar.a[0] == pytest.approx(-0.06, abs=0.01)
+
+
 def test_a_dash_on_the_junctions_side_ends_at_the_far_face():
     (p,) = joined(a_bar(0.0, 5.0), [(0.3, 0.1), (0.3, 3.1)])
     assert np.allclose(p, [(0.3, 0.25), (0.3, 3.1)], atol=0.01)
@@ -1362,6 +1386,9 @@ def test_both_strokes_of_a_mixed_line_end_at_the_stop_line_in_a_bend(radius):
     bar = a_bar(0.0, 5.0)
     paths = joined(bar, stroke(-0.12, -0.6), stroke(0.12, -2.1))
     assert all(p[-1][1] == pytest.approx(-0.25, abs=0.02) for p in paths)
+    whole = stroke(0, -0.4)
+    far, near = joined(a_bar(0.0, 5.0), whole[:-12], whole[-13:])
+    assert np.allclose(far, whole[:-12]) and near[-1][1] == pytest.approx(-0.25, abs=0.02)
 
 
 def test_only_the_nearest_piece_of_a_line_is_carried_on_to_the_stop_line():

@@ -304,7 +304,7 @@ def _towards(line: np.ndarray, bar: Bar, out: float) -> tuple[float, float, np.n
 
 def _leading(bar: Bar, lines: list[tuple], out: float, joins: float, blocked) -> list[tuple]:
     """The centre lines that lead to the bar's face on the side `out`, up to `joins` m from it, the dashes that reach it
-    first, then the nearest: [(m to it, m along the bar, which way, the line's number, whether it starts there, its
+    first, then those at an end of the bar, then the nearest: [(m to it, m along the bar, which way, the line's number, whether it starts there, its
     length)]."""
     found = []
     for i, (kind, p, *_) in enumerate(lines):
@@ -321,7 +321,8 @@ def _leading(bar: Bar, lines: list[tuple], out: float, joins: float, blocked) ->
             if near and -ENDS < along < bar.long + ENDS:
                 if gap <= 0 or not blocked(q[-1] + np.linspace(0, gap, 9)[:, None] * d).any():
                     found.append((gap, along, d, i, turned, long))
-    return sorted(found, key=lambda x: (x[0] > 0 or x[5] > DASH_LONG, abs(x[0])))
+    mid_bar = lambda x: ENDS < x[1] < bar.long - ENDS  # noqa: E731 - more likely a line between two lanes
+    return sorted(found, key=lambda x: (x[0] > 0 or x[5] > DASH_LONG, mid_bar(x), abs(x[0])))
 
 
 def _too_long(bar: Bar, along: float, d: np.ndarray, photos) -> str:
@@ -371,10 +372,12 @@ def join(bar: Bar, lines: list[tuple], blocked, photos) -> list[tuple]:
         return join(bar, [x for i, x in enumerate(lines) if i not in gone], blocked, photos)
     lines = list(lines)
     nearest, first, way, _, _, reach = found[0]
+    of = lines[found[0][3]][1][[0, -1]]
     ends = []  # m along the bar of both edges of each stroke
     for k, (gap, along, d, i, turned, long) in enumerate(found):
         over = min(nearest + reach, gap + long) - max(nearest, gap)  # m they go side by side, not one after the other
-        abreast = over > (-0.5 if abs(along - first) > 0.2 else 0.2)
+        touches = np.hypot(*(lines[i][1][0 if turned else -1] - of).T).min() < 0.2  # a piece that follows another
+        abreast = over > (-0.5 if abs(along - first) > 0.2 and not touches else 0.2)
         twin = not k or abreast and abs(along - first) < TWIN and d @ way > 0.97 and len(ends) < 4
         if not twin and gap > 0:
             continue

@@ -122,7 +122,7 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
             parts = paint_lines.unpainted(main, line, a, b) if on_line else [with_line(parts[0])]
         ends = np.array([a, b])
         to = [x for x in bars if _near([(x.a, x.b)], ends, 1.5).any()]
-        to = min(to, key=lambda x: (not x.stub, _away(x, ends)), default=None)
+        to = min(to, key=lambda x: _away(x, ends), default=None)
         kind = to and to.centre
         cut += [(kind or ("centre" if own else "side centre"), p, paint_lines.WIDTH, wear) for p in parts]
     lines = [

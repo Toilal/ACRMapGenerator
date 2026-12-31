@@ -780,7 +780,8 @@ def fill_holes(line: Line, ev: Evidence, taken: np.ndarray) -> Line:
     for (_, a), (b, _) in zip(wide, wide[1:], strict=False):
         middle = (a + b) // 2
         near, far = (ev.asphalt[max(0, middle - m) : middle + m].mean() for m in (3 * reach // 2, 3 * reach))
-        if (b - a) * STEP < DIP and (near > 0.65 or far > 0.7):  # else a narrow road with wider places
+        narrow = (~ev.asphalt[a:b]).sum() * STEP
+        if narrow < DIP and (near > 0.65 and far > 0.5 or far > 0.7):  # else a narrow road with wider places
             asphalt[a:b] = True
     free = ev.strip.read & asphalt & ~taken
     runs, more = sorted(line.runs), []
