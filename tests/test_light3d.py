@@ -13,7 +13,7 @@ WEB = Path(__file__).resolve().parents[1] / "src" / "acr_map_generator" / "gui" 
 
 RUN = """
 import * as THREE from "THREE_URL";
-import { WEATHERS, clockAt, heightOver, light, moonAt, sunAt } from "./light3d.mjs";
+import { WEATHERS, clockAt, light, moonAt, sunAt } from "./light3d.mjs";
 const renderer = { shadowMap: {} }, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
 const l = light(scene, renderer), sun = scene.children.find((o) => o.isDirectionalLight);
 const NOON = sunAt(172, 14, { lat: 47, lon: 2 }, 2);
@@ -43,7 +43,6 @@ casts.push(cast(1.6, "b"), cast(1.6, "b", false), cast(1000, "b"));
 console.log(JSON.stringify({ sun: [2, 7, 13.9, 20, 23.5].map((h) => sunAt(172, h, { lat: 47.75, lon: 2.36 }, 2).toArray()),
   winter: sunAt(355, 12.8, { lat: 47.75, lon: 2.36 }, 1).toArray(), south: sunAt(355, 12, { lat: -37, lon: 145 }, 10).toArray(),
   moons, west: [clockAt(-8.4, 172, 12), clockAt(-8.4, 10, 12), clockAt(-40, 172, 12)],
-  over: [0, 499, 501, 1000].map((x) => heightOver([{ x: 0, y: 200, z: 0 }, { x: 1000, y: 600, z: 0 }], { x, y: 700, z: 0 })),
   haze: (l.set(NOON, MOON, "fog"), [0, 100, 1200].map((m) => (l.through(m), scene.fog.density))),
   clock: [clockAt(145, 172, 12), clockAt(2, 172, 12), clockAt(2, 10, 12)], seen, casts }));
 """
@@ -94,12 +93,6 @@ def test_the_moon_is_across_from_the_sun_when_full_and_beside_it_when_new(got):
 def test_the_stage_is_seen_from_high_above_in_the_fog(got):
     drive, near, far = got["haze"]
     assert drive == near > 4 * far > 0
-
-
-def test_a_height_is_over_the_road_below(got):
-    valley, before, after, ridge = got["over"]
-    assert valley == pytest.approx(500, abs=1) and ridge == pytest.approx(100, abs=1)
-    assert 0 < before - after < 5  # half way from one road to the other
 
 
 def test_the_clocks_are_the_places(got):
