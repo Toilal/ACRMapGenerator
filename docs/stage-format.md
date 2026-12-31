@@ -573,10 +573,14 @@ enabled = true
 # gap_m = 9.0                  # then not this long
 ```
 
-The lines are part of the terrain mesh: its road ribbon gets rows along both sides of every line (the road
-triangles between them have the surface code `RoadLine`, physical material `PM_SurfaceTarmacSmooth`, as the
-road's), drawn by the builder in a paint texture (`[textured] ground_look_RoadLine`, or as the road without it).
-Where the road crosses one of the mesh's 1,024 m tiles' edges, a line can have a gap about a metre long.
+The lines are road paint laid on the asphalt (`render/road_marks.glb`, [stage-ir.md](stage-ir.md)): thin meshes 8 mm
+above it, partly worn, drawn by the builder in the game's own decal material. The road's mesh and how it drives do not
+change with them.
+
+A stage that has `build/road_marks/marks.json` gets the marks of that file, and none of the rules above (`enabled`
+still counts): `schema` (`road_marks/1`), `crs` (the stage's), `lines` (`kind`, `points` [[E, N], ...], `width` in m,
+at most 0.95, `wear` from 1 clear to 5 nearly gone) and `shapes` (arrows: `kind`, `triangles` [[[E, N] x 3], ...],
+`along` [E, N], `wear`).
 
 ### `[scenery]` (optional, off unless enabled)
 

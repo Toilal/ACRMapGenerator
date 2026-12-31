@@ -388,6 +388,14 @@ def _stage_ir(st: Stage):
     return export_all(st)
 
 
+def _road_marks_params(st: Stage) -> dict:
+    """The stage's own road marks, by content: none, and the rules' lines are drawn."""
+    from .export.road_marks import marks_file
+
+    file = marks_file(st)
+    return {"road_marks": hashlib.sha256(file.read_bytes()).hexdigest()} if file.exists() else {}
+
+
 def _stage_ir_outputs(st: Stage) -> list[Path | None]:
     irc = st.config.export.stage_ir
     return [ir_dir(st, irc.variant_id(v)) / "stage.json" for v in irc.variants] if irc else []
@@ -633,6 +641,7 @@ STEPS: list[Step] = [
             "menu_images": _menu_fingerprint(st),
             "roadside": st.config.roadside.model_dump(),
             "road_lines": st.config.road_lines.model_dump(),
+            **_road_marks_params(st),
             "scenery": st.config.scenery.model_dump(),
             **({"planting": st.config.planting.model_dump()} if st.config.planting.trees else {}),
             "rally": st.config.rally.model_dump(exclude=set(rally_mod.INSTALL_ONLY)),  # the install's
@@ -661,6 +670,7 @@ STEPS: list[Step] = [
                 "export/pebbles.py",
                 "export/ir_objects.py",
                 "export/road_lines.py",
+                "export/road_marks.py",
                 "export/scenery.py",
                 "export/facades.py",
                 "process/scenery.py",
