@@ -147,7 +147,14 @@ src/acr_map_generator/
                    builder's FAIL lines or its error: failure_reasons),
                    lock.py (one install at a time, of this app or ACRMG Hub),
                    play.py (Test play: the session chosen, its pak made by builder/scripts/play-session.ps1 and linked
-                   into ~mods only while the game opens), gamewatch.py (whether the game runs, holds a file open)
+                   into ~mods only while the game opens), gamewatch.py (whether the game runs, holds a file open),
+                   installer.py (Installer: what step 8 asks for, of a project given by its location and stages, not
+                   the open one), work_lock.py (WorkLock: one install at a time on a work folder, whichever process runs it),
+                   tied.py (the builder's processes end with the app, on Windows)
+  remote/          8 · Install with the game on another PC ([remote-mode.md](remote-mode.md)): on that PC, server.py (`--remote`), pairing.py,
+                   identity.py, service.py (what a paired app may ask for) and copies.py (the projects' copies, each
+                   app's its own: stage.projects_in); on the one that draws, client.py and installer.py (the calls of
+                   install/installer.py, done there); discovery.py (mDNS) and files.py (which files go) for both
   job.py           Job, the background job BuildJob and InstallJob share (state, step, cancel, snapshot)
   session.py       a project (or a route file being imported) turned into stage files (stages, outlines, per-stage preview data, write),
                    shared by the CLI and the GUI; analyses and OSM roads cached per stage
