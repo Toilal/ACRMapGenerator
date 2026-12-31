@@ -1,13 +1,16 @@
 """Command line.
 
-acr-map-generator new <id> [--location L]   create <location>/<stage>/<stage>.toml from the template
+acr-map-generator new <id> [--name NAME --country CC]   create <project>/<stage>/<stage>.toml from the template, and its
+                                             project (a location in the game's menu) when there is none
 acr-map-generator import-route <id> <file> [--pick CODE | --points] [--reverse] [--surface S] [--gravel G] [--dry-run]
 acr-map-generator import-route --all <file> [--location NAME] [--prefix ID]   every stage (folder) of a file
                                              route, timing and surfaces from a GPX / KML / KMZ / GeoJSON file
 acr-map-generator validate <id>              check a stage file
 acr-map-generator build <id> [--to STEP] [--only STEP] [--force]
 acr-map-generator status <id> [--json]       per-step state
-acr-map-generator list                       all stages
+acr-map-generator list [--json]              all stages
+acr-map-generator install <id> ... [--json]  put built stages in the game (a project's name: all it has built)
+acr-map-generator uninstall <id> ... [--json]   take them out
 acr-map-generator pack <project> [stage ...] [--out DIR]   a stage pack to share (docs/acrmgpack.md)
 acr-map-generator stage-ir <id> [--fit-host | --from-m A --to-m B] [--id ID]   one-off IR export
 acr-map-generator preview <id>               hillshade PNG with roads, route and centreline
@@ -39,14 +42,33 @@ def _print_event(e: dict) -> None:
         print(f"[{e['step']}] FAILED: {e['error']}")
 
 
+def _project_for(stage_id: str, name: str, country: str | None) -> None:
+    """The stage's project made with this name, unless there is one."""
+    from .core.stage import is_project, new_project, project_dir
+    from .process.route_import import slug
+
+    pid = slug(name)
+    if not pid or not stage_id.startswith(pid + "_"):
+        raise StageError(f"stage id {stage_id!r} must start with its project's: {pid or '<project>'}_<stage>")
+    if is_project(project_dir(pid)):
+        return
+    if not country:
+        raise StageError(f"no project {pid!r} yet: give its --country too, e.g. FR")
+    print(f"created {new_project(name, country)}")
+
+
 def cmd_new(args: argparse.Namespace) -> None:
     try:
+        if args.name:
+            _project_for(args.stage, args.name, args.country)
+        elif args.country:
+            raise StageError("--country is for a new project: give its --name too")
         p = new_stage(args.stage, args.location)
     except (StageError, FileExistsError) as e:
         print(e if isinstance(e, StageError) else f"{e} exists")
         raise SystemExit(1) from None
     print(f"created {p}")
-    print(f"fill in the TODOs, then: validate {args.stage} / build {args.stage}")
+    print(f"next: import-route {args.stage} <file> (or fill in the TODOs), then build {args.stage}")
 
 
 def cmd_import_route(args: argparse.Namespace) -> None:
@@ -121,18 +143,127 @@ def cmd_status(args: argparse.Namespace) -> None:
 
 
 def cmd_list(args: argparse.Namespace) -> None:
+    out = []
     for sid in list_stages():
         try:
             st = load_stage(sid)
         except (StageError, FileNotFoundError) as e:
-            print(f"{sid:40} INVALID ({str(e).splitlines()[0]})")
+            error = str(e).splitlines()[0]
+            out.append({"id": sid, "error": error})
+            if not args.json:
+                print(f"{sid:40} INVALID ({error})")
             continue
         rows = pipeline.status(st)
         ok = sum(r["state"] == "ok" for r in rows)
         total = sum(r["state"] != "n/a" for r in rows)
-        print(
-            f"{sid:40} {ok}/{total} steps ok  {st.config.stage.name} ({st.config.location.name}, {st.config.location.country})"
+        c = st.config
+        project = st.path.parent.parent.name
+        out.append(
+            {
+                "id": sid,
+                "project": project,
+                "name": c.stage.name,
+                "location": c.location.name,
+                "country": c.location.country,
+                "steps_ok": ok,
+                "steps": total,
+            }
         )
+        if not args.json:
+            print(f"{sid:40} {ok}/{total} steps ok  {c.stage.name} ({c.location.name}, {c.location.country})")
+    if args.json:
+        print(json.dumps(out, indent=1, ensure_ascii=False))
+
+
+def _chosen(names: list[str]) -> tuple[str, list[str], bool]:
+    """What install and uninstall are given: stage ids, or a project's name for all its stages. The project, the stage
+    ids, and whether a project was named. The stages of one project at a time: one location in the game's menu."""
+    from .core.stage import stage_files
+
+    project_of = {sid: f.parent.parent.name for sid, f in stage_files().items()}
+    ids: list[str] = []
+    whole = False
+    for name in names:
+        if name in project_of:
+            ids.append(name)
+        elif found := [sid for sid, p in project_of.items() if p == name]:
+            ids += found
+            whole = True
+        else:
+            raise RuntimeError(f"no stage or project {name!r} (see: acr-map-generator list)")
+    ids = list(dict.fromkeys(ids))
+    projects = sorted({project_of[sid] for sid in ids})
+    if len(projects) > 1:
+        raise RuntimeError(f"stages of one project at a time, these are of {', '.join(projects)}")
+    return projects[0], ids, whole
+
+
+def _run_job(make, as_json: bool) -> None:
+    """Run an install's job to its end, its log shown as it goes (with --json on stderr, the result on stdout). make(log)
+    gives the job, or raises with what is missing. Ends with exit code 1 when it failed, 130 when stopped by Ctrl+C."""
+
+    def log(line: str) -> None:
+        print(line, file=sys.stderr if as_json else sys.stdout, flush=True)
+
+    try:
+        job = make(log).start()
+    except (RuntimeError, ValueError, OSError) as e:
+        if as_json:
+            print(json.dumps({"state": "failed", "error": str(e)}, indent=1, ensure_ascii=False))
+        else:
+            print(e)
+        raise SystemExit(1) from None
+    while job.running:
+        try:
+            job.wait(0.5)  # not for ever: Ctrl+C is seen between two waits
+        except KeyboardInterrupt:
+            log("stopping (the install step itself, once started, is let finish) ...")
+            job.cancel()
+    if as_json:
+        print(json.dumps(job.snapshot(), indent=1, ensure_ascii=False))
+    if job.state != "done":
+        raise SystemExit(130 if job.state == "cancelled" else 1)
+
+
+def cmd_install(args: argparse.Namespace) -> None:
+    from . import install
+    from .core.stage import project_dir, read_location
+    from .install import project
+
+    def make(log):
+        pid, ids, whole = _chosen(args.stages)
+        every = _chosen([pid])[1]  # the menu's info box is of all the project's stages
+        read = {sid: install.read_stage(sid) for sid in every}
+        todo = []
+        for sid in ids:
+            try:
+                todo += project.to_install(pid, [(sid, sid)], read)
+            except RuntimeError as e:
+                if not whole:
+                    raise
+                log(f"left out: {e}")  # a project's name: those that can be installed
+        if not todo:
+            raise RuntimeError(f"{pid}: no stage to install: build one first")
+        loc = project.location(read_location(project_dir(pid)) or {"id": pid})
+        loc["lat"] = next((round(st.line[0][1], 4) for st, _ in read.values() if st is not None), None)
+        return install.install_job(todo, install.spec_options(loc, every, read), log=log)
+
+    _run_job(make, args.json)
+
+
+def cmd_uninstall(args: argparse.Namespace) -> None:
+    from . import install
+
+    def make(log):
+        pid, ids, whole = _chosen(args.stages)
+        there = {i.lower() for i in install.read_state().get("ids") or []}
+        chosen = {sid: install.acr_id(pid, sid) for sid in ids}
+        out = [sid for sid, acr in chosen.items() if acr.lower() not in there]
+        if out and (not whole or len(out) == len(ids)):
+            raise RuntimeError(f"not installed: {', '.join(out)}")
+        return install.uninstall_job([acr for sid, acr in chosen.items() if sid not in out], log=log)
+
+    _run_job(make, args.json)
 
 
 def _author_key(signing) -> None:
@@ -257,7 +388,9 @@ def main() -> None:
 
     p = sub.add_parser("new", help="create <location>/<stage>/<stage>.toml from the template")
     p.add_argument("stage", help="stage id: <location>_<stage>, e.g. la_fauge_ss4")
-    p.add_argument("--location", help="the location (folder) when the id alone does not tell it")
+    p.add_argument("--location", help="the project (its folder) when the id alone does not tell it")
+    p.add_argument("--name", help="the project's name, a location in the game's menu: made when there is none")
+    p.add_argument("--country", help="a new project's country (ISO, two letters, e.g. FR)")
     p.set_defaults(func=cmd_new)
 
     p = sub.add_parser(
@@ -314,7 +447,18 @@ def main() -> None:
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_status)
 
-    sub.add_parser("list", help="all stages and how far they are built").set_defaults(func=cmd_list)
+    p = sub.add_parser("list", help="all stages and how far they are built")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_list)
+
+    for name, func, what in (
+        ("install", cmd_install, "put built stages in the game, as the app's 8 · Install (the game must be closed)"),
+        ("uninstall", cmd_uninstall, "take stages out of the game (the others stay)"),
+    ):
+        p = sub.add_parser(name, help=what)
+        p.add_argument("stages", nargs="+", metavar="STAGE", help="stage ids of one project, or the project's name")
+        p.add_argument("--json", action="store_true", help="the result as JSON on stdout, the log on stderr")
+        p.set_defaults(func=func)
 
     p = sub.add_parser("pack", help="write a stage pack (.acrmgpack): a location with its built stages, to share")
     p.add_argument("project", help="the project's folder name")

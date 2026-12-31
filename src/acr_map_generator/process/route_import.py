@@ -1072,7 +1072,8 @@ def stage_text(
         blocks["timing"] = "[timing]\n\n"
     new_text = replace_blocks(text, blocks)
     name = title or a.trace.name
-    if (created or title) and name:  # a new file, or a stage renamed in the app
+    unnamed = tomllib.loads(text).get("stage", {}).get("name") == "TODO"  # made by `new`: the template's
+    if (created or title or unnamed) and name:  # a new file, or a stage renamed in the app
         new_text = set_stage_names(new_text, name, place if place is not None else (None if title else a.trace.place))
     if re.search(r'(?m)^\[export\.package\]\s*\nid = "TODO"', new_text):  # the template's: named after the stage
         new_text = set_keys(new_text, "export.package", {"id": package_id(a.stage_id)})

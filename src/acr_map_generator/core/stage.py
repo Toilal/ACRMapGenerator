@@ -962,7 +962,7 @@ def stage_file_for(stage_id: str, location_id: str | None = None) -> Path:
         if not prefixes:
             raise StageError(
                 f"stage id {stage_id!r}: no project for it (a stage id is <location>_<stage>; "
-                "make the project or give the location)"
+                "make the project, with `new`'s --name and --country or in the app, or give the location)"
             )
         location_id = prefixes[0]
     rest = stage_id[len(location_id) + 1 :]

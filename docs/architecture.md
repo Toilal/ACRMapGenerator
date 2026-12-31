@@ -135,7 +135,8 @@ src/acr_map_generator/
                    replay.py (the replay's cameras, placed again at each change by hand),
                    pack_job.py (PackJob: 8 · Install's Export .acrmgpack in a background thread)
   install/         8 · Install: the ACR mod built by builder/ and installed in the game; folders.py (the game, the
-                   builder's work folder, ~mods), stage_spec.py (a stage's ACR id, sky, weather, road look, the spec's
+                   builder's work folder, ~mods), project.py (a project's stages as the
+                   install takes them, for the app and the command line), stage_spec.py (a stage's ACR id, sky, weather, road look, the spec's
                    arguments), needs.py (what the builder needs), status.py (what is installed; out of date when its
                    Stage IR's content is not the one built, or the builder's is not, acr/install/ir-content/; lost when
                    its Stage IR is gone; old_named: built before the AcrMg prefix, taken out before anything is
