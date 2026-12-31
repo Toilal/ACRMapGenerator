@@ -362,6 +362,16 @@ function turnToView(shader, { center, radius }) {
     .replace("#include <begin_vertex>", "vec3 transformed = ball.xyz + ball.w * (position.x * right + position.y * up);");
 }
 
+// the square turned to the sun, which casts the tree's shadow, goes across the one turned to the camera: it would shade
+// half of it. So a tree looks for what shades it from its side towards the sun
+const UNSHADED = `#include <shadowmap_vertex>
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+    for (int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i++) {
+      mat4 m = directionalShadowMatrix[i];
+      vDirectionalShadowCoord[i].z -= length(vec3(m[0][2], m[1][2], m[2][2])) * ball.w * length(place[1].xyz);
+    }
+  #endif`;
+
 // a square turned to the camera, with the tree's picture from the nearest side, lit as what is in it
 function pictureMaterial(colours, normals, strength, ball) {
   const material = new THREE.MeshLambertMaterial({ map: colours, alphaTest: 0.4, alphaToCoverage: true, shadowSide: THREE.FrontSide }); // it faces the sun in the shadows
@@ -371,6 +381,7 @@ function pictureMaterial(colours, normals, strength, ball) {
     turnToView(shader, ball);
     shader.vertexShader = shader.vertexShader
       .replace("void main() {", "varying mat3 vToView;\nvoid main() {")
+      .replace("#include <shadowmap_vertex>", UNSHADED)
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = seen;\n  mat3 grown = mat3(instanceMatrix);\n  for (int i = 0; i < 3; i++) grown[i] /= dot(grown[i], grown[i]);\n  vToView = normalMatrix * grown;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <map_fragment>", `${LEAVES}\n  vec3 root = sampledDiffuseColor.rgb / max(sampledDiffuseColor.a, 0.01);\n  diffuseColor.rgb = diffuse * root * root;`)
@@ -482,11 +493,7 @@ export function gameModels(models, pictures, places, parent, renderer, name = "s
       materials.set(path, material);
       add(square, material, screen);
       const shadow = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: colours.texture, alphaTest: 0.4 });
-      shadow.onBeforeCompile = (shader) => {
-        turnToView(shader, geometry.boundingSphere);
-        // behind the whole tree as the light goes: across the square turned to the camera, it would shade half of it
-        shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", "transformed -= ball.w * seen;\n#include <project_vertex>");
-      };
+      shadow.onBeforeCompile = (shader) => turnToView(shader, geometry.boundingSphere);
       shadow.customProgramCacheKey = () => "far tree's shadow";
       materials.set(`${path} shadow`, shadow);
       levels.at(-1).mesh.customDepthMaterial = shadow;
