@@ -756,6 +756,9 @@ def test_a_stage_file_that_does_not_read_leaves_the_terrain_step_working(tmp_pat
 
 def test_looks_tells_where_painted_lines_are_read(tmp_path, monkeypatch):
     """Session.looks' lines_read: what the build will do for a stage with a file, else where its line is."""
+    from pyproj import Transformer
+
+    from acr_map_generator.core import stage as stage_mod
     from acr_map_generator.process import road_photos
     from acr_map_generator.process.route_import import TraceError
 
@@ -772,6 +775,9 @@ def test_looks_tells_where_painted_lines_are_read(tmp_path, monkeypatch):
         assert s.looks()["SS1 Test"]["lines_read"] is None
     s.write("SS1 Test")
     assert s.looks()["SS1 Test"]["lines_read"] is True
+    with monkeypatch.context() as m:
+        m.setattr(stage_mod, "area_of", lambda *a: Transformer.from_crs("EPSG:4326", "EPSG:999999"))
+        assert s.looks()["SS1 Test"]["lines_read"] is None
     monkeypatch.setattr(road_photos, "source_of", lambda area: None)
     assert s.looks()["SS1 Test"]["lines_read"] is False
 

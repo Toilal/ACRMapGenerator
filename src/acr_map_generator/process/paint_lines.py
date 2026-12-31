@@ -34,13 +34,13 @@ TESTED = 25.0  # m of solid line from which dashes beside it are looked for
 BLOCK = 6000  # rows worked on at once
 FLOOR = 8.0  # brighter than the road beside it (0-255): a dash along an edge
 EDGE_REACH = 1.2  # m from where an edge line is due
+HIDDEN_LONG = 16.0  # m: more than a dash and its gap, whose shade is no proof of anything
 BARE_LONG = 12.0  # m of bare asphalt from which there is no line: more than the gap between two dashes
 SHADE = 90.0  # (0-255) IGN's sunlit asphalt is over 110, trees and their shade under 80
 LEAVES = 8.0  # greener than grey (0-255)
 SAME = 0.45  # m aside: the same dashes
 OFF_CENTRE = 1.8  # m from the centre line: nearer, it is that line
 BEND = 0.02  # what a track pays per 0.1 m aside, each metre
-BARE = 0.6  # share of bare rows from which a stretch has no line: between the shortest dashes far apart it is less
 STIFF = 0.05  # the same, for the track that tells where the first one jumps to another line
 
 
@@ -238,12 +238,15 @@ def _track(gain: np.ndarray, middle: np.ndarray, less: float, floor: float, pull
 
 def _without_jumps(track: np.ndarray, stiff: np.ndarray, bare: np.ndarray) -> np.ndarray:
     """The track, but the stiff one over each stretch where they part by a lane's share: worn or hidden paint had been
-    left for brighter paint beside it. Where the stiff one is on asphalt that is seen to be bare, the line did move.
-    bare: rows where it is."""
+    left for brighter paint beside it. Where the stiff one is mostly on bare asphalt, longer than a gap between dashes,
+    the line did move. bare: rows where it is."""
+    empty = np.zeros(len(track), bool)
+    for a, b in runs_of(bare, gap=0.5, least=BARE_LONG):
+        empty[a:b] = True
     out, apart = track.copy(), np.abs(track - stiff)
     for a, b in runs_of(apart > 0.1, gap=0.0, least=0.0):
         far = apart[a:b] > 0.4  # m: nearer, both see the same paint
-        if apart[a:b].max() > 0.8 and bare[a:b][far].mean() < BARE:
+        if apart[a:b].max() > 0.8 and empty[a:b][far].mean() < 0.5:
             out[a:b] = stiff[a:b]
     return out
 
@@ -644,33 +647,38 @@ def _arrow(strip: Strip, line: Line, a: int, b: int, forward: bool) -> tuple:
 # --- what trees and shade hide ---------------------------------------------------------------------------------------
 
 
-def under_trees(strip: Strip, line: Line, ev: Evidence) -> tuple[Line, list[tuple]]:
-    """The line carried on where leaves or shade hide the road, and the paths where it goes on without the photo
-    telling how: between two kinds of line, or with one end only.
+def under_trees(strip: Strip, line: Line, ev: Evidence, taken: np.ndarray) -> tuple[Line, list[tuple]]:
+    """The line carried on where leaves or shade hide the road, and the paths [(points, wear)] where it goes on without
+    the photo telling how: between two kinds of line, or with one end only. taken: rows with other paint (arrows).
 
-    A stretch has a line when one is read at both its ends, at one of them and trees hide most of it, or when nothing of
-    its road is seen from end to end; BARE_LONG of bare asphalt anywhere in it ends it. A path is (points, wear)."""
+    Only where it is shown to be hidden: a stretch longer than a dash and its gap, wide enough, darker than the road
+    around, less than half of it bare and no BARE_LONG of it in a row, shade or not (dark asphalt is even, what trees
+    leave is not), with a line at both its ends, or at one and trees over most of it. A road never seen has one too."""
     n, track = len(strip), line.track
     j = np.clip(column(track)[:, None] + np.arange(-5, 6), 0, len(OFF) - 1)
     rgb = np.median(np.take_along_axis(strip.rgb, j[..., None], 1).astype(np.float32), axis=1)
     light, green = rgb.mean(1), rgb[:, 1] - (rgb[:, 0] + rgb[:, 2]) / 2
-    usual = np.repeat(percentile_filter(light[::10], 70, 101, mode="nearest"), 10)[:n]
+    paved = np.flatnonzero(strip.read)
+    if len(paved) < 10:
+        return line, []
+    usual = np.interp(np.arange(n), paved[::10], percentile_filter(light[paved[::10]], 70, 101, mode="nearest"))
     dark = (light < np.maximum(0.72 * usual, SHADE)) | (green > LEAVES)
-    bare = ev.along(ev.clear, track) & strip.read & ~dark & (ev.along(ev.paint, track, 1) < 0.025)
-    painted = np.zeros(n, bool)
+    bare = ev.along(ev.clear, track) & strip.read & (ev.along(ev.paint, track, 1) < 0.025)
+    open_road = strip.read & ev.asphalt & ~taken
     for a, b, *_ in line.runs:
-        painted[a:b] = True
-    open_road = strip.read & ~painted
+        open_road[a:b] = False
     for a, b in runs_of(bare, gap=0.5, least=BARE_LONG):
         open_road[a:b] = False
     runs, paths = sorted(line.runs), []
     off = track - (strip.left - strip.right) / 2
     more, near = [], int(4 / STEP)
-    for a, b in runs_of(open_road, gap=0.0, least=10.0):
+    for a, b in runs_of(open_road, gap=0.0, least=HIDDEN_LONG):
         before = next((q for q in reversed(runs) if a - near <= q[1] <= a + near), None)
         after = next((q for q in runs if b - near <= q[0] <= b + near), None)
         unseen = all(k <= 0 or k >= n or not strip.read[k] for k in (a - 1, b))
         if not (before or after or unseen) or dark[a:b].mean() < (0.3 if before and after else 0.6):
+            continue
+        if bare[a:b].mean() >= 0.5:
             continue
         at = [(q[1] if q is before else q[0]) for q in (before, after) if q]
         k = np.arange(a, b)
@@ -681,9 +689,7 @@ def under_trees(strip: Strip, line: Line, ev: Evidence) -> tuple[Line, list[tupl
             more.append((a, b, "solid", max(before[3], after[3])))
         else:
             paths.append((a, b, max((q[3] for q in (before, after) if q), default=1)))
-    return Line(track, sorted(line.runs + more)), [
-        (strip.at(np.arange(a, b, 5), track[a:b:5]), wear) for a, b, wear in paths
-    ]
+    return Line(track, sorted(line.runs + more)), [(strip.at(np.arange(a, b, 5), track[a:b:5]), w) for a, b, w in paths]
 
 
 # --- the edges ------------------------------------------------------------------------------------------------------

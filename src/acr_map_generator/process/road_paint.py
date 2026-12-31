@@ -74,7 +74,11 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
 
     line, evidence = paint_lines.main_centre(main, on_crossing)
     shapes, line = paint_lines.arrows(main, line)
-    line, hidden = paint_lines.under_trees(main, line, evidence)
+    taken = np.zeros(len(main), bool)
+    for _, triangles, *_ in shapes:
+        d, i = cKDTree(main.centre).query(triangles.reshape(-1, 2))
+        taken[i.min() : i.max() + 1] = True
+    line, hidden = paint_lines.under_trees(main, line, evidence, taken)
     centre = main.centre + main.normal * line.track[:, None]
     bars, stubs = _bars(junctions, pictures, road, photos, crossings, centre[::5])
 
