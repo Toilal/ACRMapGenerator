@@ -309,9 +309,10 @@ def verge_offsets(om, strip=None) -> np.ndarray:
     return np.hstack([np.full_like(om, VERGE), outer[:, ::-1], inner[:, ::-1]])
 
 
-def _paved_offsets(offs: np.ndarray, width: np.ndarray) -> np.ndarray:
+def _paved_offsets(offs: np.ndarray, width: np.ndarray, whole: np.ndarray) -> np.ndarray:
     """A verge's offsets (rows, k: outermost first) with those of a pavement in the rows that have one (width > 0): the
-    kerb's face and top, the pavement as far as its back or the verge's outer row."""
+    kerb's face and top, the pavement as far as its back or the verge's outer row; whole: the rows that go as far as its
+    back even past the verge."""
     k = offs.shape[1]
     on = width > 0
     back = np.where(width >= VERGE, VERGE, np.minimum(width, VERGE - 0.1))
@@ -319,6 +320,8 @@ def _paved_offsets(offs: np.ndarray, width: np.ndarray) -> np.ndarray:
     n = k - 2  # columns down to the kerb's top; the outermost is the pavement's back where it is that wide
     inward = np.arange(n - 1, -1, -1)
     share = np.where((width >= VERGE)[:, None], inward / n, inward / max(n - 1, 1))
+    back = np.where(whole, np.maximum(back, width), back)
+    out[on, 0] = np.maximum(out[on, 0], back[on])
     out[on, 1 : k - 1] = (KERB_TOP + (back[:, None] - KERB_TOP) * share)[on]
     out[on, k - 1] = KERB_FACE
     return out
@@ -716,6 +719,9 @@ def build_tiles(
             st = _rows_along(st, moved)
         rxy, nrm = (np.column_stack([np.interp(st, even, a[:, i]) for i in (0, 1)]) for a in (rxy, nrm))
         nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
+    on_bridge = np.zeros(len(st), dtype=bool)
+    for a, b in bridges or ():
+        on_bridge |= (st >= a) & (st <= b)
     # nrm is the right of travel in the stage frame (Y south): negative offsets are on the left
     hl_st, hr_st = np.interp(st, s, hl)[:, None], np.interp(st, s, hr)[:, None]
     # the road's columns across it, offsets from the line (left negative): its edges, halves and the line; with
@@ -750,7 +756,7 @@ def build_tiles(
             for i, v in enumerate(verge_mid)
         ]
     if pavement is not None:
-        side_offs = [_paved_offsets(o, p.at(st)[2]) for o, p in zip(side_offs, pavement)]
+        side_offs = [_paved_offsets(o, p.at(st)[2], on_bridge) for o, p in zip(side_offs, pavement)]
     if profiles is not None:
         k_row = nearest_vertex(s, st)
     n_side = side_offs[0].shape[1]
@@ -794,7 +800,8 @@ def build_tiles(
         rib[:, 2] = z2.ravel()
     gap = None  # rows of the band that are a bridge's deck
     if bridges:
-        under = height(px, py)
+        bare = ground.under if isinstance(ground, PavedGround) else ground  # a deck's pavement is not ground
+        under = bare.sample(*frame.to_proj(px, py))
         z2 = rib[:, 2].reshape(len(rxy), nc)
         gap = bridge_gap.open_rows(st, z2[:, road_col], under, bridges)
     off_rib = np.abs(offs.ravel())
@@ -806,9 +813,10 @@ def build_tiles(
             o = h[i] + np.array(BANK_OFFS)
             bx, by = rxy[i, 0:1] + sign * nrm[i, 0:1] * o, rxy[i, 1:2] + sign * nrm[i, 1:2] * o
             rows = np.column_stack([bx.ravel(), by.ravel(), height(bx, by).ravel()])
-            rib = np.vstack([rib, rows])
-            dist_rib = np.r_[dist_rib, tree.query(rows[:, :2])[0]]
-            off_rib = np.r_[off_rib, o.ravel()]
+            out = (o - h[i] > side_offs[side][i, :1] + ROW_APART).ravel()  # beyond the band
+            rib = np.vstack([rib, rows[out]])
+            dist_rib = np.r_[dist_rib, tree.query(rows[out, :2])[0]]
+            off_rib = np.r_[off_rib, o.ravel()[out]]
     ok = (np.abs(dist_rib - off_rib) < 0.25) & ~np.isnan(rib[:, 2])
     in_mesh = lambda p: (p[:, 0] > x_lo) & (p[:, 0] < x_hi) & (p[:, 1] > y_lo) & (p[:, 1] < y_hi)  # noqa: E731
     ok &= in_mesh(rib)
@@ -857,7 +865,7 @@ def build_tiles(
         sides = (np.cumsum(ok) - 1)[sides]
         if gap is not None and len(add):  # a road area's outline within the band: closed there
             d, j = tree.query(add[:, :2])
-            row = np.round(t[j[d < half_at(add[:, :2], j) + VERGE]] / RIBBON_STEP).astype(int)
+            row = np.searchsorted(st, t[j[d < half_at(add[:, :2], j) + VERGE]])
             gap[np.clip(row[:, None] + np.arange(-1, 2), 0, len(gap) - 1)] = False
     gap_runs = []
     if gap is not None:
@@ -866,8 +874,13 @@ def build_tiles(
         band_ids = (np.cumsum(ok) - 1)[: len(rxy) * nc].reshape(len(rxy), nc)
         z2 = rib[: len(rxy) * nc, 2].reshape(len(rxy), nc)  # a view: the open rows' verges level with the road
         for a, b in gap_runs:
-            z2[a : b + 1, :n_side] = z2[a : b + 1, n_side, None]
-            z2[a : b + 1, nc - n_side :] = z2[a : b + 1, nc - n_side - 1, None]
+            for side, cols, c_edge in ((0, slice(0, n_side), n_side), (1, slice(nc - n_side, nc), nc - n_side - 1)):
+                z2[a : b + 1, cols] = z2[a : b + 1, c_edge, None]
+                if pavement is not None:  # level behind its back
+                    p, at = pavement[side], st[a : b + 1, None]
+                    wide = p.at(at)[2]
+                    rise = p.height(at, np.minimum(np.abs(verge[a : b + 1, cols]), wide))
+                    z2[a : b + 1, cols] += np.where(wide > 0, rise, 0.0)
     rib = rib[ok]
 
     # Centreline raster for distance fields (1 m cells, global integer grid)
