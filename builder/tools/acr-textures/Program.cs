@@ -5,6 +5,7 @@ using CUE4Parse.Compression;
 using CUE4Parse.Encryption.Aes;
 using CUE4Parse.FileProvider;
 using CUE4Parse.MappingsProvider.Usmap;
+using CUE4Parse.UE4.Assets.Exports.Material;
 using CUE4Parse.UE4.Assets.Exports.StaticMesh;
 using CUE4Parse.UE4.Assets.Exports.Texture;
 using CUE4Parse.UE4.Objects.Core.Misc;
@@ -16,7 +17,7 @@ namespace AcrTextures;
 ///   Reads files of the installed game for the app's 3D view, and only reads it. --list: a line for each, its /Game/ package
 ///   and, after a tab, the largest side its picture may have (0: any). The one of line n (from 0) is written as
 ///   <n>.dds    a Texture2D, in its own block compression, every mip down from that side, nothing converted
-///   <n>.model  a StaticMesh (Model.cs)
+///   <n>.model  a StaticMesh, or a material alone (Model.cs)
 ///   --oodle: where the Oodle library is kept.
 /// One that is not written has a line: "unread <package>: why".
 internal static class Program
@@ -75,6 +76,7 @@ internal static class Program
             if (!game.Files.ContainsKey(file)) throw new FileNotFoundException("not in the game files that could be opened");
             var exports = game.LoadPackage(file).GetExports().ToList();
             if (exports.OfType<UStaticMesh>().FirstOrDefault() is { } mesh) File.WriteAllBytes(to + ".model", Model.Write(game, package, mesh));
+            else if (exports.OfType<UMaterialInterface>().FirstOrDefault() is { } material) File.WriteAllBytes(to + ".model", Model.Write(material));
             else File.WriteAllBytes(to + ".dds", Read(exports.OfType<UTexture2D>().FirstOrDefault(), most));
         }
         catch (Exception e) { Console.WriteLine($"unread {package}: {e.Message.ReplaceLineEndings(" ")}"); }

@@ -19,7 +19,7 @@ namespace AcrTextures;
 /// its LOD0; lighter [{the same, screen}], its next LODs that have fewer triangles in the same materials, `screen` the share
 /// of the screen under which the game draws it; picture: that share for the first LOD that is only a picture of the mesh, in
 /// a material of its own (0: none); lods; materials [{name, parents, blend, twoSided, clip, textures {parameter:
-/// /Game/ package}, scalars, colours, switches}].
+/// /Game/ package}, scalars, colours, switches}]. A material alone is the same without a vertex.
 internal static class Model
 {
     public static byte[] Write(IFileProvider game, string package, UStaticMesh mesh)
@@ -31,7 +31,7 @@ internal static class Model
         {
             var used = slot >= 0 && slot < (mesh.StaticMaterials?.Length ?? 0) ? mesh.StaticMaterials![slot].MaterialInterface : null;
             at[slot] = used is null ? -1 : materials.Count;
-            if (used is not null) materials.Add(Describe(used));
+            if (used is not null) materials.Add(Describe(() => used.Load() as UMaterialInterface));
         }
         var levels = new List<GameMesh.Data> { d };
         var lighter = new JsonArray();
@@ -55,6 +55,17 @@ internal static class Model
         }
         var header = Describe(d, at);
         header["name"] = d.Name; header["lods"] = GameMesh.LodSummary(mesh); header["lighter"] = lighter; header["picture"] = Number(picture); header["materials"] = materials;
+        return File(header, levels);
+    }
+
+    public static byte[] Write(UMaterialInterface material) => File(new JsonObject
+    {
+        ["vertices"] = 0, ["indices"] = 0, ["uvs"] = 1, ["colour"] = false, ["sections"] = new JsonArray(),
+        ["name"] = material.Name, ["lods"] = "", ["lighter"] = new JsonArray(), ["picture"] = 0f, ["materials"] = new JsonArray(Describe(() => material)),
+    }, []);
+
+    static byte[] File(JsonObject header, IEnumerable<GameMesh.Data> levels)
+    {
         using var stream = new MemoryStream();
         using var w = new BinaryWriter(stream);
         var text = JsonSerializer.SerializeToUtf8Bytes(header);
@@ -88,14 +99,14 @@ internal static class Model
     }
 
     /// The parameters a material is drawn with: an instance's own before its parents', then the base material's defaults.
-    static JsonObject Describe(ILoadableObject used)
+    static JsonObject Describe(Func<UMaterialInterface?> load)
     {
         JsonObject textures = [], scalars = [], colours = [], switches = [];
         var parents = new JsonArray();
         var o = new JsonObject { ["name"] = "", ["parents"] = parents };
         try
         {
-            var top = used.Load() as UMaterialInterface ?? throw new InvalidDataException("no material");
+            var top = load() ?? throw new InvalidDataException("no material");
             o["name"] = Package(top);
             for (UMaterialInterface? m = top; m is not null && parents.Count < 16; m = (m as UMaterialInstance)?.Parent?.Load() as UMaterialInterface)
             {
