@@ -130,7 +130,7 @@ src/acr_map_generator/
                    was built again; map overlays), map_views.py (built_view: LiDAR centre line, width, grade,
                    timing, where the start goes; the IR, point cloud, terrain, surface, canopy, land cover, road edges),
                    scene3d.py (the 3D view's scene), rally_draft.py (the rally day in it as it is now, on the last
-                   build's ground), ground_look.py (its Ground look colours), pacenotes.py (the calls for the map, their
+                   build's ground), ground_look.py (its Ground look's colours and textures), pacenotes.py (the calls for the map, their
                    edits and versions),
                    replay.py (the replay's cameras, placed again at each change by hand),
                    pack_job.py (PackJob: 8 · Install's Export .acrmgpack in a background thread)
@@ -146,7 +146,10 @@ src/acr_map_generator/
                    builder's FAIL lines or its error: failure_reasons),
                    lock.py (one install at a time, of this app or ACRMG Hub),
                    play.py (Test play: the session chosen, its pak made by builder/scripts/play-session.ps1 and linked
-                   into ~mods only while the game opens), gamewatch.py (whether the game runs, holds a file open)
+                   into ~mods only while the game opens), gamewatch.py (whether the game runs, holds a file open),
+                   game_textures.py (the game's ground and road textures and its models for the 3D view, read from the
+                   user's own install by the builder's acr-textures into game-textures/ in the app data folder: nothing
+                   of the game in the repo)
   job.py           Job, the background job BuildJob and InstallJob share (state, step, cancel, snapshot)
   session.py       a project (or a route file being imported) turned into stage files (stages, outlines, per-stage preview data, write),
                    shared by the CLI and the GUI; analyses and OSM roads cached per stage

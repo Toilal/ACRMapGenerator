@@ -13,6 +13,7 @@ from .. import logo_style, weather
 from ..core.stage import ADVANCED_RANGES, load_stage, stage_exists
 from ..core.surfaces import ROAD_AUTO, ROAD_LOOKS, SURFACES, looks_for
 from ..session import Session
+from . import view3d
 from .common import AppApi, _app_info, _language, _safe, _theme
 
 PROJECT_FILES = ("ACR Map Generator projects (*.acrmg)",)
@@ -131,6 +132,7 @@ class Api(AppApi):
             "initial_file": self._initial,
             "app": _app_info(),
             "theme": _theme(),  # light, dark or the system's (gui/web/theme.js)
+            "view3d": view3d.options(),
             "language": _language(),  # the app's text in it (gui/web/i18n.js)
             "debug": os.environ.get("ACRMG_GUI_DEBUG") == "1",
         }
@@ -283,11 +285,18 @@ class Api(AppApi):
             "check_updates": update.enabled(),
             "language": _language(),
             "theme": _theme(),
+            "view3d": view3d.options(),
             "work_dir": str(stage_mod.PROJECTS_DIR.parent),
             "default_work_dir": str(paths.default_work_dir()),
             "projects_dir": str(stage_mod.PROJECTS_DIR),
             **self._install_settings(),
         }
+
+    @_safe
+    def set_view3d(self, new: dict | None) -> dict:
+        """Settings, The 3D view: these options changed ({name: value}, gui/view3d.py), or every one as at first (None)."""
+        view3d.change(new)
+        return self.settings()
 
     @_safe
     def choose_work_dir(self) -> dict | None:
@@ -2239,10 +2248,27 @@ class Api(AppApi):
             sc["roadside"]["file"] = base + sc["roadside"]["file"]
         if sc["ground"]:
             sc["ground"]["url"] = self._file_server().file_url(sc["ground"].pop("path"))
+        if sc.get("ground_cover"):
+            sc["ground_cover"]["url"] = self._file_server().file_url(sc["ground_cover"].pop("path"))
         if (sc.get("native_ground") or {}).get("cover"):
             cover = sc["native_ground"]["cover"]
             cover["url"] = self._file_server().file_url(cover.pop("path"))
         return sc
+
+    @_safe
+    def ground_textures(self, wanted: list[str], read: bool = False) -> dict:
+        """The game's own textures for the 3D view's ground (install/game_textures.py), of those wanted: `urls` {its /Game/
+        path: the file's address}. Those kept, at once; read: first read from the game when they are not there or it has
+        changed, with `why` some are not there (game_textures.Found)."""
+        from ..install import game_textures
+
+        if read:
+            found = game_textures.read(wanted)
+        else:
+            game_textures.drop_damaged(wanted)
+            found = game_textures.Found(game_textures.kept(wanted))
+        urls = {p: self._file_server().file_url(f) for p, f in found.files.items()}
+        return {"urls": urls, "why": found.why, "detail": found.detail}
 
     @_safe
     def codriver_voices(self) -> dict:
