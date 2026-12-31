@@ -84,11 +84,14 @@ export const texturesOf = (models, relief) => {
   return [...new Set(looks.flatMap((l) => [...picturesOf(l), ...(relief && l.relief && l.texture ? [l.relief] : [])]))];
 };
 
+let picks = 0;
+
 // a model by the materials it is drawn in place of its own ones with (acr_render: one per slot, null its own)
 export const modelKey = ({ mesh, materials }) => [mesh, ...(materials || []).map((m) => m || "")].join("|");
 
 // the model of each place ({mesh, materials}) from the files loaded, by its modelKey. The file does not say its slots: a
-// material takes the place of the one of its kind
+// material takes the place of the one at its own place in the list when they are all of a kind there, else of the first of
+// its kind
 export function dressed(places, files) {
   const out = new Map();
   const kind = (m) => `${m?.parents?.at(-1)} ${m?.blend}`;
@@ -98,7 +101,10 @@ export function dressed(places, files) {
     if (out.has(key) || !model) continue;
     const given = (place.materials || []).filter(Boolean).map((m) => files.get(m)?.materials[0]);
     if (given.includes(undefined)) continue;
-    const materials = model.materials.map((m) => {
+    const listed = place.materials?.length === model.materials.length ? place.materials.map((m) => m && files.get(m).materials[0]) : [];
+    const inOrder = listed.length > 0 && listed.every((g, i) => !g || kind(g) === kind(model.materials[i]));
+    const materials = model.materials.map((m, slot) => {
+      if (inOrder) return listed[slot] || m;
       const i = model.materials.length === 1 ? 0 : given.findIndex((g) => kind(g) === kind(m));
       return (i >= 0 && given.splice(i, 1)[0]) || m; // each for one slot
     });
@@ -578,6 +584,7 @@ export function gameModels(models, pictures, places, parent, renderer, name = "s
     },
     drawn: ready.length,
     // returns how many triangles it draws
+    picked: 0, // another number each time others are drawn, whichever the models
     choose(camera, triangles) {
       const from = camera.getWorldPosition(new THREE.Vector3()),
         to = camera.getWorldDirection(new THREE.Vector3());
@@ -590,6 +597,7 @@ export function gameModels(models, pictures, places, parent, renderer, name = "s
       for (const p of before.keys()) if (!now.has(p)) shape(p, true);
       for (const p of now.keys()) if (!before.has(p)) shape(p, false);
       drawShapes();
+      if (now.size !== before.size || [...now].some(([p, level]) => before.get(p) !== level)) this.picked = ++picks;
       before = now;
       for (const levels of meshes.values()) for (const { mesh } of levels) mesh.count = 0;
       used = 0;

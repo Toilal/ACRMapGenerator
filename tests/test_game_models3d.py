@@ -34,9 +34,9 @@ places.push({ ...places[0], path: "/Game/U", shapes: [] });
 const parent = new THREE.Group(), camera = new THREE.PerspectiveCamera(60, 1.5, 0.3, 20000);
 const models = new Map([["/Game/H", model], ["/Game/T", tree], ["/Game/U", read("unread.model")]]);
 const drawn = g.gameModels(models, new Map([["/Game/T_Wall", new THREE.Texture()]]), places, parent); // no picture of the tree's
-const steps = [shown()];
+const steps = [shown()], picks = [];
 let now = options;
-const step = () => { camera.updateMatrixWorld(); drawn.choose(camera, now.triangles); steps.push(shown()); };
+const step = () => { camera.updateMatrixWorld(); drawn.choose(camera, now.triangles); steps.push(shown()); picks.push(drawn.picked); };
 step();
 camera.position.z = -1950;
 step();
@@ -58,7 +58,7 @@ back();
 map.after = [boxes.count === simpleBefore, above.filter((m) => m.isMesh && m.visible).length, above.some((m) => m.isGroup && m.visible)];
 
 const files = new Map([["/Game/Car", read("car.model")], ["/Game/Blue", read("blue.model")], ["/Game/Stone", read("tree.model")], ["/Game/Leaf", read("blue.model")], ["/Game/Two", read("two.model")]]);
-const wanted = [{ mesh: "/Game/Car", materials: [null, "/Game/Blue"] }, { mesh: "/Game/Car", materials: [null] }, { mesh: "/Game/Two", materials: ["/Game/Blue", null] }, { mesh: "/Game/Stone", materials: ["/Game/Leaf"] }, { mesh: "/Game/Car", materials: ["/Game/NotThere"] }];
+const wanted = [{ mesh: "/Game/Car", materials: [null, "/Game/Blue"] }, { mesh: "/Game/Car", materials: [null] }, { mesh: "/Game/Two", materials: ["/Game/Blue", null] }, { mesh: "/Game/Two", materials: [null, "/Game/Blue"] }, { mesh: "/Game/Stone", materials: ["/Game/Leaf"] }, { mesh: "/Game/Car", materials: ["/Game/NotThere"] }];
 const dressed = Object.fromEntries([...g.dressed(wanted, files)].map(([k, m]) => [k, m.materials.map((x) => x.name)]));
 
 const rows = Float32Array.from([[0, 10], [0, 100], [0, 400], [1, 10]].flatMap(([mesh, z]) => [mesh, 0, 0, z, 0, 0, 0, 1, 1, 1, 1]));
@@ -86,7 +86,7 @@ console.log(JSON.stringify({
   most: [1500, 1300, 5, 0].map((n) => xs([at(0, -47), at(0, -45), at(0, -46)], n)),
   heavy: xs([at(0, -45, 10, [{ triangles: 900 }]), at(0, -900)], 500),
   old: [old.lighter.length, old.index.length], lighter: model.lighter.map((l) => [l.screen, [...l.position], [...l.index]]), levels,
-  map, dressed, cover, drawn: drawn.drawn, steps, inView: [...inView0, ...inView], hits, left: parent.children.length,
+  map, dressed, cover, drawn: drawn.drawn, steps, picks, inView: [...inView0, ...inView], hits, left: parent.children.length,
 }));
 """
 
@@ -248,6 +248,8 @@ def test_a_simple_shape_goes_only_where_the_game_model_is(got):
     assert start == off == [-20, -10, -2000]  # the one that has no model first
     assert behind == [-20, -2000]  # it looks the other way
     assert first == [-20] and there == same == back == [-20, -10]
+    first, there, same, behind, back, off = got["picks"]  # as many numbers as sets drawn
+    assert 0 < first < there == same < behind < back < off
     assert got["inView"] == [0, 1, 0, 0]  # the lighter one, then no triangle left for any
     assert got["levels"] == [[[2, None], [1, 0.25]], None, None] and got["left"] == 0
 
@@ -275,6 +277,7 @@ def test_a_model_takes_the_materials_it_is_placed_with(got):
         "/Game/Car||/Game/Blue": ["MI_Window", "MI_Blue"],
         "/Game/Car|": ["MI_Window", "MI_White"],
         "/Game/Two|/Game/Blue|": ["MI_Blue", "MI_White"],  # one given, for one of the two
+        "/Game/Two||/Game/Blue": ["MI_White", "MI_Blue"],
         "/Game/Stone|/Game/Leaf": ["MI_Blue"],
     }
 

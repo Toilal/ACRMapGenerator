@@ -11,13 +11,16 @@ export const WEATHERS = {
   overcast: { clouds: 1, sun: 0.12, sky: 1.9, haze: 0.0003, grey: 0.85 },
   fog: { clouds: 1, sun: 0.06, sky: 1.95, haze: 0.0035, grey: 1 },
 };
+const SEEN = 0.8; // the haze's density times how far a point is, at most, for the point to show through it
 const CASTS = 0.3; // less sun than that casts no shadow
 
 // how far (hours) the clocks there are from universal time: this computer's zone when the place can be in it, summer time
 // included, else the one of its longitude
 export function clockAt(lon, day, hour) {
-  const own = -new Date(new Date().getFullYear(), 0, day, hour).getTimezoneOffset() / 60;
-  return Math.abs(own - lon / 15) <= 2.5 ? own : Math.round(lon / 15);
+  const year = new Date().getFullYear(),
+    ahead = (...at) => -new Date(year, ...at).getTimezoneOffset() / 60;
+  const standard = Math.min(ahead(0, 1), ahead(6, 1)); // without summer time, so that a place is in the zone all year or never
+  return Math.abs(standard - lon / 15) <= 2 ? ahead(0, day, hour) : Math.round(lon / 15);
 }
 
 // where the sun is, a unit vector (x east, y up, z south), on a day of the year (1 to 365) at an hour of the clocks at a place
@@ -131,7 +134,7 @@ const REST = 120; // ms between two times they are cast while the camera goes
 
 const mixed = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f);
 
-// {sky: its mesh, set(sun, moon, weather), cast(camera, ground, what, on)}, added to a scene
+// {sky: its mesh, set(sun, moon, weather), through(metres), cast(camera, ground, what, on)}, added to a scene
 export function light(scene, renderer) {
   const sky = skyDome(),
     around = new THREE.HemisphereLight(),
@@ -148,7 +151,8 @@ export function light(scene, renderer) {
     across = new THREE.Vector3(), // the shadow map's axes in the world
     along = new THREE.Vector3();
   let was = null,
-    casts = true;
+    casts = true,
+    haze = 0;
   return {
     sky,
     // at: sunAt's; moon: moonAt's
@@ -181,7 +185,7 @@ export function light(scene, renderer) {
       u.disc.value = THREE.MathUtils.clamp((w.sun - 0.1) / 0.6, 0, 1) * (1 - night);
       scene.background.setRGB(...horizon, THREE.SRGBColorSpace);
       scene.fog.color.copy(scene.background);
-      scene.fog.density = w.haze;
+      scene.fog.density = haze = w.haze;
       sun.color.setRGB(...(byMoon ? [0.62, 0.74, 1] : warm));
       sun.intensity = w.sun * (byMoon ? moonlight : 3.9 * (0.45 + 0.55 * day) * THREE.MathUtils.smoothstep(at.y, -0.03, 0.04));
       around.color.setRGB(...greyed(mixed([0.62, 0.56, 0.68], [0.5, 0.65, 0.92], day)));
@@ -196,6 +200,10 @@ export function light(scene, renderer) {
     },
     // the shadows around the camera, `ground` the height under it, when it went or `what` is drawn changed (a string); not
     // `on`: none. False while they are late: to be called again
+    // the haze thinned for a point that far to be seen; 0: as the weather has it
+    through(metres) {
+      scene.fog.density = metres ? Math.min(haze, SEEN / metres) : haze;
+    },
     cast(camera, ground, what, on) {
       sun.castShadow = on && casts;
       if (!sun.castShadow) {

@@ -56,6 +56,8 @@ const v3 = {
   maps: null, // the game's textures for them (loadGroundTextures), and `urls` they were made from
   sets: { scenery: modelSet(), roadside: modelSet(), rally: modelSet(), rallyNow: modelSet(), cover: modelSet() }, // the game's own models
   mapsFor: 0, // the loading (v3.loading) they were asked for; 0 to ask again, when some did not come
+  mapsTurn: 0, // raised for the textures being read to be left: others are wanted
+  rallyDrawn: 0, // how many times the rally items of now were drawn
 };
 
 function el(tag, props = {}, ...kids) {
@@ -653,15 +655,16 @@ const options = () => {
 };
 function optionsChanged() {
   wake();
-  if (!v3.root) return;
-  const { game, relief } = options();
-  if (!game) modelsNote(null);
-  const other = v3.relief !== relief; // other textures
+  const { game, relief } = options(),
+    other = v3.relief !== relief; // other textures
   v3.relief = relief;
+  if (!v3.root) return;
+  if (!game) modelsNote(null);
   if (!game || other) dropModels();
   if (other) {
     dropMaps();
     v3.mapsFor = 0;
+    v3.mapsTurn++;
   }
   if (v3.groundsReady !== v3.loading) return;
   applyGround();
@@ -730,12 +733,16 @@ function chooseModels() {
   for (const { models } of Object.values(others)) if (models?.group.visible) used.push(models.choose(v3.camera, Math.round(SHARE * triangles)));
   const left = used.reduce((n, u) => n - u, triangles);
   if (scenery.models?.group.visible) used.push(scenery.models.choose(v3.camera, left));
-  return used.join(" ");
+  return Object.values(v3.sets)
+    .map(({ models }) => models?.picked)
+    .join(" ");
 }
 // the game's textures for the stages shown: those kept at once, then read from the game, or from the PC that has it, what is
 // not there or has changed. Asked for once for each loading, and again (applyGround) as long as some are missing
 async function gameTextures() {
   const run = v3.loading,
+    turn = v3.mapsTurn,
+    stale = () => run !== v3.loading || turn !== v3.mapsTurn,
     api = window.pywebview.api;
   if (v3.mapsFor === run || !api.ground_textures) return;
   v3.mapsFor = run;
@@ -755,19 +762,19 @@ async function gameTextures() {
   };
   const lacking = () => wanted.filter((p) => !v3.maps?.layers.has(p) && !v3.maps?.roads?.layers.has(p));
   const stopped = () => {
-    if (run !== v3.loading) return true;
+    if (stale()) return true;
     if (options().ground_m) return false;
     v3.mapsFor = 0; // asked for again once the settings want them
     return true;
   };
   const kept = await get(false);
   if (stopped()) return;
-  await drawTextures(kept, run);
+  await drawTextures(kept, stale);
   if (stopped()) return;
   if (lacking().length) groundNote("map.v3.ground.reading");
   const r = await get(true);
   if (stopped()) return;
-  await drawTextures(r, run);
+  await drawTextures(r, stale);
   if (stopped()) return;
   const left = lacking();
   if (!left.length) return groundNote(null);
@@ -776,9 +783,9 @@ async function gameTextures() {
   v3.mapsFor = 0;
 }
 
-async function drawTextures({ urls, own, paved, relief, layers }, run) {
+async function drawTextures({ urls, own, paved, relief, layers }, stale) {
   const drawn = (p) => v3.maps?.urls[p] === urls[p] && (v3.maps.layers.has(p) || v3.maps.roads?.layers.has(p) || v3.maps.faces?.layers.has(p));
-  if (run !== v3.loading || !Object.keys(urls).length || Object.keys(urls).every(drawn)) return;
+  if (stale() || !Object.keys(urls).length || Object.keys(urls).every(drawn)) return;
   const of = (paths) => Object.fromEntries(paths.flatMap((p) => (urls[p] ? [[p, urls[p]]] : [])));
   let maps = null,
     roads = null,
@@ -790,7 +797,7 @@ async function drawTextures({ urls, own, paved, relief, layers }, run) {
   } catch (e) {
     console.warn(e);
   }
-  if (!maps || run !== v3.loading) {
+  if (!maps || stale()) {
     maps?.texture.dispose();
     roads?.texture.dispose();
     faces?.texture.dispose();
@@ -1026,6 +1033,7 @@ async function drawRally() {
     dropPieces(old);
   }
   stage.add(day);
+  v3.rallyDrawn++;
   applyRally();
   if (v3.groundsReady === v3.loading) gameSet("rallyNow");
 }
@@ -2538,7 +2546,8 @@ function tick(t) {
 function drawView() {
   const drawn = chooseModels();
   const ground = v3.drive.on ? v3.camera.position.y - EYE : Math.min(v3.controls.target.y, v3.camera.position.y);
-  const boxes = [sceneryShown(), roadsideShown(), rallyShown(), v3.now];
+  const boxes = [sceneryShown(), roadsideShown(), rallyShown(), v3.now, v3.rallyDrawn];
+  v3.light.through(v3.drive.on ? 0 : v3.camera.position.distanceTo(v3.controls.target));
   if (!v3.light.cast(v3.camera, ground, `${drawn} ${v3.groundsReady} ${boxes}`, options().shadows)) wake();
   v3.renderer.render(v3.scene, v3.camera);
   if (v3.drive.on && MM.on && v3.line) drawMinimap();
