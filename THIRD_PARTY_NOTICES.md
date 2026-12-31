@@ -7,7 +7,8 @@ from memory.
 
 **This repository contains no game files** (no assets, archives or mappings from *Assetto Corsa Rally* or any
 other game) and no downloaded geodata. Data is fetched at run time into the git-ignored `data/` folder. The only
-game imagery is three menu screenshots in `builder/docs/media/`, part of the upstream builder documentation.
+game imagery is three menu screenshots in `builder/docs/media/`, part of the upstream builder documentation, and the
+README's screenshot of the app, whose 3D view draws the stage with the installed game's models and textures.
 
 ## Bundled source: `builder/`
 
