@@ -11,7 +11,7 @@ export const WEATHERS = {
   overcast: { clouds: 1, sun: 0.12, sky: 1.9, haze: 0.0003, grey: 0.85 },
   fog: { clouds: 1, sun: 0.06, sky: 1.95, haze: 0.0035, grey: 1 },
 };
-const SEEN = 0.8; // the haze's density times how far a point is, at most, for the point to show through it
+const SEEN = 0.5; // the haze's density times how high the camera is, at most, for what is under it to show
 const CASTS = 0.3; // less sun than that casts no shadow
 
 // how far (hours) the clocks there are from universal time: this computer's zone when the place can be in it, summer time
@@ -20,7 +20,7 @@ export function clockAt(lon, day, hour) {
   const year = new Date().getFullYear(),
     ahead = (...at) => -new Date(year, ...at).getTimezoneOffset() / 60;
   const standard = Math.min(ahead(0, 1), ahead(6, 1)); // without summer time, so that a place is in the zone all year or never
-  return Math.abs(standard - lon / 15) <= 2 ? ahead(0, day, hour) : Math.round(lon / 15);
+  return Math.abs(standard - lon / 15) <= 2.5 ? ahead(0, day, hour) : Math.round(lon / 15);
 }
 
 // where the sun is, a unit vector (x east, y up, z south), on a day of the year (1 to 365) at an hour of the clocks at a place
@@ -200,9 +200,9 @@ export function light(scene, renderer) {
     },
     // the shadows around the camera, `ground` the height under it, when it went or `what` is drawn changed (a string); not
     // `on`: none. False while they are late: to be called again
-    // the haze thinned for a point that far to be seen; 0: as the weather has it
+    // the haze thinned for the stage to be seen from that high; 0: as the weather has it
     through(metres) {
-      scene.fog.density = metres ? Math.min(haze, SEEN / metres) : haze;
+      scene.fog.density = metres > 0 ? Math.min(haze, SEEN / metres) : haze;
     },
     cast(camera, ground, what, on) {
       sun.castShadow = on && casts;

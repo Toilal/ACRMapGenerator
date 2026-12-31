@@ -57,6 +57,7 @@ const v3 = {
   sets: { scenery: modelSet(), roadside: modelSet(), rally: modelSet(), rallyNow: modelSet(), cover: modelSet() }, // the game's own models
   mapsFor: 0, // the loading (v3.loading) they were asked for; 0 to ask again, when some did not come
   mapsTurn: 0, // raised for the textures being read to be left: others are wanted
+  level: 0, // how high the stage's road is (m), between its lowest and its highest
   rallyDrawn: 0, // how many times the rally items of now were drawn
 };
 
@@ -1122,6 +1123,7 @@ function placeCamera(scs, groups) {
   const c = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
   const r = Math.max(size.x, size.z) * 0.7 + 200;
+  v3.level = c.y;
   v3.camera.position.set(c.x - r * 0.3, c.y + r * 0.8, c.z + r * 0.9);
   v3.controls.target.copy(c);
   v3.controls.update();
@@ -2547,7 +2549,7 @@ function drawView() {
   const drawn = chooseModels();
   const ground = v3.drive.on ? v3.camera.position.y - EYE : Math.min(v3.controls.target.y, v3.camera.position.y);
   const boxes = [sceneryShown(), roadsideShown(), rallyShown(), v3.now, v3.rallyDrawn];
-  v3.light.through(v3.drive.on ? 0 : v3.camera.position.distanceTo(v3.controls.target));
+  v3.light.through(v3.drive.on || v3.tv ? 0 : v3.camera.position.y - v3.level);
   if (!v3.light.cast(v3.camera, ground, `${drawn} ${v3.groundsReady} ${boxes}`, options().shadows)) wake();
   v3.renderer.render(v3.scene, v3.camera);
   if (v3.drive.on && MM.on && v3.line) drawMinimap();

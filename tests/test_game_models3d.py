@@ -58,7 +58,7 @@ back();
 map.after = [boxes.count === simpleBefore, above.filter((m) => m.isMesh && m.visible).length, above.some((m) => m.isGroup && m.visible)];
 
 const files = new Map([["/Game/Car", read("car.model")], ["/Game/Blue", read("blue.model")], ["/Game/Stone", read("tree.model")], ["/Game/Leaf", read("blue.model")], ["/Game/Two", read("two.model")]]);
-const wanted = [{ mesh: "/Game/Car", materials: [null, "/Game/Blue"] }, { mesh: "/Game/Car", materials: [null] }, { mesh: "/Game/Two", materials: ["/Game/Blue", null] }, { mesh: "/Game/Two", materials: [null, "/Game/Blue"] }, { mesh: "/Game/Stone", materials: ["/Game/Leaf"] }, { mesh: "/Game/Car", materials: ["/Game/NotThere"] }];
+const wanted = [{ mesh: "/Game/Car", materials: [null, "/Game/Blue"] }, { mesh: "/Game/Car", materials: [null] }, { mesh: "/Game/Two", materials: ["/Game/Blue", null] }, { mesh: "/Game/Stone", materials: ["/Game/Leaf"] }, { mesh: "/Game/Car", materials: ["/Game/NotThere"] }];
 const dressed = Object.fromEntries([...g.dressed(wanted, files)].map(([k, m]) => [k, m.materials.map((x) => x.name)]));
 
 const rows = Float32Array.from([[0, 10], [0, 100], [0, 400], [1, 10]].flatMap(([mesh, z]) => [mesh, 0, 0, z, 0, 0, 0, 1, 1, 1, 1]));
@@ -277,7 +277,6 @@ def test_a_model_takes_the_materials_it_is_placed_with(got):
         "/Game/Car||/Game/Blue": ["MI_Window", "MI_Blue"],
         "/Game/Car|": ["MI_Window", "MI_White"],
         "/Game/Two|/Game/Blue|": ["MI_Blue", "MI_White"],  # one given, for one of the two
-        "/Game/Two||/Game/Blue": ["MI_White", "MI_Blue"],
         "/Game/Stone|/Game/Leaf": ["MI_Blue"],
     }
 

@@ -42,8 +42,8 @@ await new Promise((r) => setTimeout(r, 200));
 casts.push(cast(1.6, "b"), cast(1.6, "b", false), cast(1000, "b"));
 console.log(JSON.stringify({ sun: [2, 7, 13.9, 20, 23.5].map((h) => sunAt(172, h, { lat: 47.75, lon: 2.36 }, 2).toArray()),
   winter: sunAt(355, 12.8, { lat: 47.75, lon: 2.36 }, 1).toArray(), south: sunAt(355, 12, { lat: -37, lon: 145 }, 10).toArray(),
-  moons, west: [clockAt(-8.4, 172, 12), clockAt(-8.4, 10, 12), clockAt(-40, 172, 12)],
-  haze: (l.set(NOON, MOON, "fog"), [0, 100, 2000].map((m) => (l.through(m), scene.fog.density))),
+  moons, west: [clockAt(-8.4, 172, 12), clockAt(-8.4, 10, 12), clockAt(-40, 172, 12), clockAt(-21, 172, 12)],
+  haze: (l.set(NOON, MOON, "fog"), [0, 100, 1200].map((m) => (l.through(m), scene.fog.density))),
   clock: [clockAt(145, 172, 12), clockAt(2, 172, 12), clockAt(2, 10, 12)], seen, casts }));
 """
 
@@ -90,13 +90,13 @@ def test_the_moon_is_across_from_the_sun_when_full_and_beside_it_when_new(got):
     assert full < -0.98 and new > 0.98
 
 
-def test_the_orbit_sees_what_it_turns_around_in_the_fog(got):
+def test_the_stage_is_seen_from_high_above_in_the_fog(got):
     drive, near, far = got["haze"]
     assert drive == near > 4 * far > 0
 
 
 def test_the_clocks_are_the_places(got):
-    assert got["west"] == [2, 1, -3]  # in Spain all year, on a computer in Paris
+    assert got["west"] == [2, 1, -3, 2]  # in Spain all year, on a computer in Paris
     assert got["clock"] == [10, 2, 1]
 
 

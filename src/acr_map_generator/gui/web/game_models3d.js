@@ -90,8 +90,7 @@ let picks = 0;
 export const modelKey = ({ mesh, materials }) => [mesh, ...(materials || []).map((m) => m || "")].join("|");
 
 // the model of each place ({mesh, materials}) from the files loaded, by its modelKey. The file does not say its slots: a
-// material takes the place of the one at its own place in the list when they are all of a kind there, else of the first of
-// its kind
+// material takes the place of the first of its kind (no piece placed with one has two it could go to)
 export function dressed(places, files) {
   const out = new Map();
   const kind = (m) => `${m?.parents?.at(-1)} ${m?.blend}`;
@@ -101,10 +100,7 @@ export function dressed(places, files) {
     if (out.has(key) || !model) continue;
     const given = (place.materials || []).filter(Boolean).map((m) => files.get(m)?.materials[0]);
     if (given.includes(undefined)) continue;
-    const listed = place.materials?.length === model.materials.length ? place.materials.map((m) => m && files.get(m).materials[0]) : [];
-    const inOrder = listed.length > 0 && listed.every((g, i) => !g || kind(g) === kind(model.materials[i]));
-    const materials = model.materials.map((m, slot) => {
-      if (inOrder) return listed[slot] || m;
+    const materials = model.materials.map((m) => {
       const i = model.materials.length === 1 ? 0 : given.findIndex((g) => kind(g) === kind(m));
       return (i >= 0 && given.splice(i, 1)[0]) || m; // each for one slot
     });
