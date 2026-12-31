@@ -1113,7 +1113,10 @@ def a_bar(x0, x1, beat=0.0):
 
 def joined(bar, *lines, photos=None, blocked=lambda q: np.zeros(len(q), bool), kind="centre"):
     lines = [(kind, np.array(p, float), 0.12, 1) for p in lines]
-    return [p for _, p, *_ in paint_junctions.join(bar, lines, blocked, photos or Painted((-9, 9, -0.25, 0.25, 180)))]
+    given = list(lines)
+    got = paint_junctions.join(bar, lines, blocked, photos or Painted((-9, 9, -0.25, 0.25, 180)))
+    assert all(x is y for x, y in zip(lines, given, strict=True))
+    return [p for _, p, *_ in got]
 
 
 @pytest.mark.parametrize("beat", [0.0, 0.4])
@@ -1244,6 +1247,20 @@ def test_a_short_end_of_line_left_beyond_an_island_goes():
     assert paint_lines.off_rows([(110, 345, "solid", 1)], on) == [(300, 345, "solid", 1)]
 
 
+def test_a_narrow_place_with_a_wide_speck_in_it_stops_a_line_in_a_hole(monkeypatch):
+    was = paint_lines.main_centre
+
+    def narrow(strip, on_crossing):
+        line, seen = was(strip, on_crossing)
+        at = np.arange(len(strip)) * paint_lines.STEP
+        seen.asphalt = seen.asphalt & ~(((at > 146) & (at < 154.6)) | ((at > 155) & (at < 163.6)))
+        return line, seen
+
+    monkeypatch.setattr(paint_lines, "main_centre", narrow)
+    got = filled([(100, 230, -0.07, 0.07)], (100, 130, "solid"), (205, 230, "solid"))
+    assert not [q for q in got if q[0] < 160 and q[1] > 149]
+
+
 @pytest.mark.parametrize("dips", [((144, 150), (160, 165)), ((144, 153), (158, 166))])
 def test_a_short_narrow_place_does_not_stop_a_line_in_a_hole(monkeypatch, dips):
     was = paint_lines.main_centre
@@ -1310,6 +1327,20 @@ def test_a_dash_over_the_stop_line_ends_there():
 def test_a_dash_that_only_starts_before_the_stop_line_still_makes_the_corner():
     bar = a_bar(0.0, 5.0)
     assert not joined(bar, [(0.3, -0.45), (0.3, 2.55)]) and bar.a[0] == pytest.approx(0.24, abs=0.01)
+
+
+@pytest.mark.parametrize("starts", [-0.35, -0.65])
+def test_a_line_is_carried_on_behind_a_dash_that_hardly_starts_before_the_stop_line(starts):
+    bar = a_bar(0.0, 5.0)
+    got = joined(bar, [(-0.12, -20), (-0.12, -0.55)], [(0.12, starts), (0.12, starts + 3)])
+    assert all(p[-1][1] == pytest.approx(-0.25, abs=0.01) for p in got)
+    assert bar.a[0] == pytest.approx(-0.18, abs=0.01)
+
+
+def test_the_line_nearest_to_the_stop_line_makes_the_corner():
+    bar = a_bar(0.0, 5.0)
+    p, _ = joined(bar, [(0, -20), (0, -0.35)], [(2.5, -20), (2.5, 1.4)])
+    assert bar.corner == "a" and p[-1][1] == pytest.approx(-0.25, abs=0.01)
 
 
 def test_a_dash_on_the_junctions_side_ends_at_the_far_face():

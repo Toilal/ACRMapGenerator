@@ -26,6 +26,7 @@ JOINS = 3.0  # m from a stop line up to which the centre line that leads there i
 PAST = 2.0  # the same, for a dash, and for a line that goes over it
 ONE_LANE = 3.0  # m: on a one-way road, a line that leaves more of the bar on its left parts two lanes
 TWIN = 0.5  # m between the two strokes of a mixed line, at most
+LEFT = 0.3  # m of a dash before the bar, under which it goes
 DASH_LONG = 4.0
 ENDS = 1.0  # m from an end of the bar where the centre line is to be: the end is moved there
 LEAST = 9.0  # brightness over both sides (0-255) worth a look
@@ -302,7 +303,7 @@ def _towards(line: np.ndarray, bar: Bar, out: float) -> tuple[float, float, np.n
 
 
 def _leading(bar: Bar, lines: list[tuple], out: float, joins: float, blocked) -> list[tuple]:
-    """The centre lines that lead to the bar's face on the side `out`, up to `joins` m from it, those that reach it
+    """The centre lines that lead to the bar's face on the side `out`, up to `joins` m from it, the dashes that reach it
     first, then the nearest: [(m to it, m along the bar, which way, the line's number, whether it starts there, its
     length)]."""
     found = []
@@ -320,7 +321,7 @@ def _leading(bar: Bar, lines: list[tuple], out: float, joins: float, blocked) ->
             if near and -ENDS < along < bar.long + ENDS:
                 if gap <= 0 or not blocked(q[-1] + np.linspace(0, gap, 9)[:, None] * d).any():
                     found.append((gap, along, d, i, turned, long))
-    return sorted(found, key=lambda x: (x[0] > 0, abs(x[0])))
+    return sorted(found, key=lambda x: (x[0] > 0 or x[5] > DASH_LONG, abs(x[0])))
 
 
 def _too_long(bar: Bar, along: float, d: np.ndarray, photos) -> str:
@@ -363,15 +364,22 @@ def join(bar: Bar, lines: list[tuple], blocked, photos) -> list[tuple]:
         found = _leading(bar, lines, out, PAST, blocked)
     if not found:
         return lines
+    beyond = [x for x in found if x[0] + x[5] <= LEFT]  # dashes that hardly start before the bar
+    before = [x for x in found if x[0] + x[5] > LEFT]
+    if any(abs(x[1] - y[1]) < TWIN for x in before for y in beyond):
+        gone = {y[3] for y in beyond}
+        return join(bar, [x for i, x in enumerate(lines) if i not in gone], blocked, photos)
+    lines = list(lines)
     nearest, first, way, _, _, reach = found[0]
     ends = []  # m along the bar of both edges of each stroke
     for k, (gap, along, d, i, turned, long) in enumerate(found):
-        abreast = min(nearest + reach, gap + long) - max(nearest, gap) > 0.2  # not one after the other
+        over = min(nearest + reach, gap + long) - max(nearest, gap)  # m they go side by side, not one after the other
+        abreast = over > (-0.5 if abs(along - first) > 0.2 else 0.2)
         twin = not k or abreast and abs(along - first) < TWIN and d @ way > 0.97 and len(ends) < 4
         if not twin and gap > 0:
             continue
         kind, p, width, wear = lines[i]
-        q = _up_to(p[::-1] if turned else p, bar, out, d, gap, width) if long + gap > 0.3 else p[:0]
+        q = _up_to(p[::-1] if turned else p, bar, out, d, gap, width) if long + gap > LEFT else p[:0]
         lines[i] = (kind, q[::-1] if turned else q, width, wear)
         if twin:
             half = width / 2 / abs(d @ bar.across)

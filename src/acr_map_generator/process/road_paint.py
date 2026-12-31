@@ -122,7 +122,7 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
             parts = paint_lines.unpainted(main, line, a, b) if on_line else [with_line(parts[0])]
         ends = np.array([a, b])
         to = [x for x in bars if _near([(x.a, x.b)], ends, 1.5).any()]
-        to = min(to, key=lambda x: _away(x, ends), default=None)
+        to = min(to, key=lambda x: (not x.stub, _away(x, ends)), default=None)
         kind = to and to.centre
         cut += [(kind or ("centre" if own else "side centre"), p, paint_lines.WIDTH, wear) for p in parts]
     lines = [
@@ -214,10 +214,9 @@ def _bars(junctions, pictures, road, photos, crossings, centre, on_island):
                 continue
             again = [i for i, o in enumerate(bars) if _near([(o.a, o.b)], bar.middle[None], 0.6)[0]]
             other = [i for i in again if whose[i] is not j and (bar.like(bars[i]) or bars[i].like(bar))]
-            if again and not other:
-                continue
             away = float(np.hypot(*(bar.middle - j.arms[bar.arm[1]].line[0])))
-            if other and away >= min(far[i] for i in other):
+            other = [i for i in other if away < far[i]]
+            if again and not other:
                 continue
             if paint_junctions.believed(bar, j, road, (tree, centre), near):
                 if not other:
