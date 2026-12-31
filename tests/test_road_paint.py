@@ -316,6 +316,7 @@ def test_a_track_that_jumps_to_another_line_is_put_back():
     assert np.abs(paint_lines._without_jumps(jump, straight, painted)).max() <= 0.1
     assert (paint_lines._without_jumps(aside, straight, painted) == aside).all()
     assert (paint_lines._without_jumps(jump, straight, bare) == jump).all()
+    assert np.abs(paint_lines._without_jumps(jump, straight, x % 65 >= 15)).max() <= 0.1  # 3 m dashes, 10 m apart
 
 
 def test_a_pale_verge_or_a_few_marks_are_no_edge_line():
@@ -366,12 +367,18 @@ def test_a_row_does_not_go_on_over_the_centre_line_or_fainter_ground():
     assert len(walk(ridge, 1.5, 8.0)) == 10
 
 
-def carried(paint):
+def carried(paint, arrow=None):
     """The runs and the hidden paths, m along."""
-    road = the_road()
-    strip = paint_lines.unroll(road.cl, Drawn(paint), *road_paint._main_road(road))
+    road, photo = the_road(), Drawn(paint)
+    leaves = gaussian_filter(np.random.default_rng(3).normal(0, 1, photo.picture.shape), 2)  # tufts of a metre
+    leaves *= 14 / leaves.std()
+    photo.picture += np.where(photo.picture < 55, leaves, 0)
+    strip = paint_lines.unroll(road.cl, photo, *road_paint._main_road(road))
     line, seen = paint_lines.main_centre(strip, lambda p: np.zeros(len(p), bool))
-    line, paths = paint_lines.under_trees(strip, line, seen)
+    taken = np.zeros(len(strip), bool)
+    if arrow:
+        taken[slice(*(int(m / paint_lines.STEP) for m in arrow))] = True
+    line, paths = paint_lines.under_trees(strip, line, seen, taken)
     return line, [(p[0, 0], p[-1, 0], np.abs(p[:, 1]).max()) for p, _ in paths]
 
 
@@ -395,6 +402,29 @@ def test_no_line_goes_on_past_bare_asphalt():
     _, paths = carried(clearing)
     assert len(paths) == 1 and paths[0][1] < 180
     assert not carried([(150, 210, -9.0, 9.0, 40)])[1]
+
+
+def test_shade_alone_is_no_proof_of_a_line():
+    shade = lambda a, b: (a, b, -9.0, 9.0, 40)  # noqa: E731
+    long_dashes = [(a, a + 3, -0.07, 0.07) for a in np.arange(2, LONG - 3, 13.0)]
+    patches = [shade(a + 5, a + 9) for a in np.arange(2, LONG - 3, 13.0)]
+    assert not carried(long_dashes + patches)[1]
+    dark_asphalt = [(0, 111, -0.07, 0.07), (112, LONG, -3.5, 3.5, 75)]
+    line, paths = carried(dark_asphalt)
+    assert not paths and max(b for _, b, *_ in line.runs) * paint_lines.STEP < 135
+    ends_apart = [
+        (0, 111, -0.07, 0.07),
+        (200, LONG, -0.07, 0.07),
+        *(shade(a, a + 4) for a in (118, 135, 152, 169, 186)),
+    ]
+    line, paths = carried(ends_apart)
+    assert not paths and not any(a < 700 and b > 900 for a, b, *_ in line.runs)
+
+
+def test_no_line_goes_over_an_arrow():
+    mixed = [(0, 111, -0.07, 0.07), *[(a, a + 3, -0.07, 0.07) for a in np.arange(272, 397, 13.0)], TREES]
+    _, paths = carried(mixed, arrow=(180, 186))
+    assert [b <= 180.5 or a >= 185.5 for a, b, _ in paths] == [True, True]
 
 
 def test_the_rules_centre_line_takes_the_path_hidden_under_trees():

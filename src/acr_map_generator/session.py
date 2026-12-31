@@ -21,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 from pyproj import Transformer
+from pyproj.exceptions import ProjError
 
 from .core import stage as stage_mod
 from .core.kml_edit import StageEdit, StageInfo, document_description, line_colors, read_author, save_kml
@@ -1221,7 +1222,7 @@ class Session:
                 path = stage_file_for(st.stage_id)
                 return source_of(stage_mod.area_of(st.stage_id, path, cfg, read_line(path.parent))[0]) is not None
             line = self._lines.get(st.label) or self._trace(st.label).coords
-        except (OSError, ValueError):  # StageError and TraceError are ValueErrors
+        except (OSError, ValueError, ProjError):  # StageError and TraceError are ValueErrors
             return None
         return served(line) if line else None
 
