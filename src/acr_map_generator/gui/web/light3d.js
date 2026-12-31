@@ -23,15 +23,17 @@ export function clockAt(lon, day, hour) {
   return Math.abs(standard - lon / 15) <= 2 ? ahead(0, day, hour) : Math.round(lon / 15);
 }
 
-// how high (m) `at` is over the nearest of `points` ({x, y, z}), as seen on a map
+// how high (m) `at` is over the `points` ({x, y, z}) around it, the nearest on a map counting most: no jump from one road to
+// another
 export function heightOver(points, at) {
-  let best = Infinity,
-    y = at.y;
+  let sum = 0,
+    all = 0;
   for (const p of points) {
-    const d = (p.x - at.x) ** 2 + (p.z - at.z) ** 2;
-    if (d < best) [best, y] = [d, p.y];
+    const near = 1 / ((p.x - at.x) ** 2 + (p.z - at.z) ** 2 + 50 ** 2) ** 2;
+    sum += near * (at.y - p.y);
+    all += near;
   }
-  return at.y - y;
+  return all ? sum / all : 0;
 }
 
 // where the sun is, a unit vector (x east, y up, z south), on a day of the year (1 to 365) at an hour of the clocks at a place

@@ -43,7 +43,7 @@ casts.push(cast(1.6, "b"), cast(1.6, "b", false), cast(1000, "b"));
 console.log(JSON.stringify({ sun: [2, 7, 13.9, 20, 23.5].map((h) => sunAt(172, h, { lat: 47.75, lon: 2.36 }, 2).toArray()),
   winter: sunAt(355, 12.8, { lat: 47.75, lon: 2.36 }, 1).toArray(), south: sunAt(355, 12, { lat: -37, lon: 145 }, 10).toArray(),
   moons, west: [clockAt(-8.4, 172, 12), clockAt(-8.4, 10, 12), clockAt(-40, 172, 12)],
-  over: [[90, 640], [-5, 210]].map(([x, y]) => heightOver([{ x: 0, y: 200, z: 0 }, { x: 100, y: 600, z: 9 }], { x, y, z: 0 })),,
+  over: [0, 499, 501, 1000].map((x) => heightOver([{ x: 0, y: 200, z: 0 }, { x: 1000, y: 600, z: 0 }], { x, y: 700, z: 0 })),
   haze: (l.set(NOON, MOON, "fog"), [0, 100, 1200].map((m) => (l.through(m), scene.fog.density))),
   clock: [clockAt(145, 172, 12), clockAt(2, 172, 12), clockAt(2, 10, 12)], seen, casts }));
 """
@@ -97,7 +97,9 @@ def test_the_stage_is_seen_from_high_above_in_the_fog(got):
 
 
 def test_a_height_is_over_the_road_below(got):
-    assert got["over"] == [40, 10]
+    valley, before, after, ridge = got["over"]
+    assert valley == pytest.approx(500, abs=1) and ridge == pytest.approx(100, abs=1)
+    assert 0 < before - after < 5  # half way from one road to the other
 
 
 def test_the_clocks_are_the_places(got):
