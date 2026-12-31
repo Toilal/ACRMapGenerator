@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-31
+
+### Fixed
+
+- **8 · Install stopped with "the level's actor list is not in its data"** (#736) on a stage whose spectators stand in 40, 45,
+  50 ... groups, two or more of them with voices.
+
 ## [0.15.0] - 2026-12-31
 
 ### Added
