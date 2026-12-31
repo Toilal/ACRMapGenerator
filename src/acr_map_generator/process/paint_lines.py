@@ -15,7 +15,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d, median_filter, uniform_filter1d
+from scipy.ndimage import gaussian_filter1d, median_filter, percentile_filter, uniform_filter1d
 
 from ..core.curve import arc_length, left_normals
 
@@ -29,8 +29,19 @@ NARROW = 4.2  # m of asphalt under which a road has no centre line
 WIDTH = 0.12  # m of a centre line
 EDGE_WIDTH = 0.15
 SEEN = 3.0  # m of photo either side of the middle line a road is read with
+ROW = 7  # dashes along an edge from which they are a line
 TESTED = 25.0  # m of solid line from which dashes beside it are looked for
 BLOCK = 6000  # rows worked on at once
+FLOOR = 8.0  # brighter than the road beside it (0-255): a dash along an edge
+EDGE_REACH = 1.2  # m from where an edge line is due
+BARE_LONG = 12.0  # m of bare asphalt from which there is no line: more than the gap between two dashes
+SHADE = 90.0  # (0-255) IGN's sunlit asphalt is over 110, trees and their shade under 80
+LEAVES = 8.0  # greener than grey (0-255)
+SAME = 0.45  # m aside: the same dashes
+OFF_CENTRE = 1.8  # m from the centre line: nearer, it is that line
+BEND = 0.02  # what a track pays per 0.1 m aside, each metre
+BARE = 0.6  # share of bare rows from which a stretch has no line: between the shortest dashes far apart it is less
+STIFF = 0.05  # the same, for the track that tells where the first one jumps to another line
 
 
 @dataclass
@@ -207,7 +218,7 @@ def evidence(strip: Strip, edges, two_ages: bool) -> Evidence:
     return Evidence(strip, middle, width, use, (width > NARROW) & (sure > 0.1), lane, paint, clear, ground, white)
 
 
-def _track(gain: np.ndarray, middle: np.ndarray, less: float, floor: float, pull: float) -> np.ndarray:
+def _track(gain: np.ndarray, middle: np.ndarray, less: float, floor: float, pull: float, bend=BEND) -> np.ndarray:
     """The path along the road with the most gain (less `less`, `floor` at least), `pull` per m away from the middle."""
     rows = 5
     n = len(gain) // rows
@@ -215,7 +226,7 @@ def _track(gain: np.ndarray, middle: np.ndarray, less: float, floor: float, pull
     u = u - pull * np.abs(OFF[None] - middle[2 : n * rows : rows][:n, None])
     best, back, k = u[0], [], np.arange(u.shape[1])
     for i in range(1, n):
-        came = np.stack([np.roll(best, d) - 0.02 * abs(d) for d in (-2, -1, 0, 1, 2)])
+        came = np.stack([np.roll(best, d) - bend * abs(d) for d in (-2, -1, 0, 1, 2)])
         b = came.argmax(0)
         back.append(b)
         best = u[i] + came[b, k]
@@ -223,6 +234,18 @@ def _track(gain: np.ndarray, middle: np.ndarray, less: float, floor: float, pull
     for b in reversed(back):
         p.append(int(np.clip(p[-1] - (b[p[-1]] - 2), 0, len(k) - 1)))
     return gaussian_filter1d(np.interp(np.arange(len(gain)), np.arange(n) * rows + 2, OFF[p[::-1]]), 5)
+
+
+def _without_jumps(track: np.ndarray, stiff: np.ndarray, bare: np.ndarray) -> np.ndarray:
+    """The track, but the stiff one over each stretch where they part by a lane's share: worn or hidden paint had been
+    left for brighter paint beside it. Where the stiff one is on asphalt that is seen to be bare, the line did move.
+    bare: rows where it is."""
+    out, apart = track.copy(), np.abs(track - stiff)
+    for a, b in runs_of(apart > 0.1, gap=0.0, least=0.0):
+        far = apart[a:b] > 0.4  # m: nearer, both see the same paint
+        if apart[a:b].max() > 0.8 and bare[a:b][far].mean() < BARE:
+            out[a:b] = stiff[a:b]
+    return out
 
 
 def beat(r: np.ndarray) -> tuple[float, float, float]:
@@ -275,7 +298,9 @@ def main_centre(strip: Strip, crossed) -> tuple[Line, Evidence]:
         rhythm = np.maximum(rhythm, np.pi * np.abs(c) / np.sin(np.pi * 3 / period))
     more = np.zeros_like(seen)
     np.put_along_axis(more, near, np.clip(rhythm - 0.09, 0, 0.2).astype(more.dtype), 1)
-    track = _track(seen + 0.8 * np.where(ev.lane, more, 0), ev.middle, 0.07, -0.004, 0.002)
+    gain = seen + 0.8 * np.where(ev.lane, more, 0)
+    track, stiff = (_track(gain, ev.middle, 0.07, -0.004, 0.002, bend) for bend in (BEND, STIFF))
+    track = _without_jumps(track, stiff, ev.along(ev.clear, stiff) & (ev.along(ev.paint, stiff, 1) < 0.025))
 
     gain, weak = ev.along(seen, track, 1), ev.along(ev.paint, track, 1)
     ground = ev.along(ev.ground, track)
@@ -616,11 +641,58 @@ def _arrow(strip: Strip, line: Line, a: int, b: int, forward: bool) -> tuple:
     return "arrow", np.array(tri), at(6, 0) - at(0, 0), near[3]
 
 
+# --- what trees and shade hide ---------------------------------------------------------------------------------------
+
+
+def under_trees(strip: Strip, line: Line, ev: Evidence) -> tuple[Line, list[tuple]]:
+    """The line carried on where leaves or shade hide the road, and the paths where it goes on without the photo
+    telling how: between two kinds of line, or with one end only.
+
+    A stretch has a line when one is read at both its ends, at one of them and trees hide most of it, or when nothing of
+    its road is seen from end to end; BARE_LONG of bare asphalt anywhere in it ends it. A path is (points, wear)."""
+    n, track = len(strip), line.track
+    j = np.clip(column(track)[:, None] + np.arange(-5, 6), 0, len(OFF) - 1)
+    rgb = np.median(np.take_along_axis(strip.rgb, j[..., None], 1).astype(np.float32), axis=1)
+    light, green = rgb.mean(1), rgb[:, 1] - (rgb[:, 0] + rgb[:, 2]) / 2
+    usual = np.repeat(percentile_filter(light[::10], 70, 101, mode="nearest"), 10)[:n]
+    dark = (light < np.maximum(0.72 * usual, SHADE)) | (green > LEAVES)
+    bare = ev.along(ev.clear, track) & strip.read & ~dark & (ev.along(ev.paint, track, 1) < 0.025)
+    painted = np.zeros(n, bool)
+    for a, b, *_ in line.runs:
+        painted[a:b] = True
+    open_road = strip.read & ~painted
+    for a, b in runs_of(bare, gap=0.5, least=BARE_LONG):
+        open_road[a:b] = False
+    runs, paths = sorted(line.runs), []
+    off = track - (strip.left - strip.right) / 2
+    more, near = [], int(4 / STEP)
+    for a, b in runs_of(open_road, gap=0.0, least=10.0):
+        before = next((q for q in reversed(runs) if a - near <= q[1] <= a + near), None)
+        after = next((q for q in runs if b - near <= q[0] <= b + near), None)
+        unseen = all(k <= 0 or k >= n or not strip.read[k] for k in (a - 1, b))
+        if not (before or after or unseen) or dark[a:b].mean() < (0.3 if before and after else 0.6):
+            continue
+        at = [(q[1] if q is before else q[0]) for q in (before, after) if q]
+        k = np.arange(a, b)
+        aside = np.interp(k, at, off[np.clip(at, 0, n - 1)]) if at else np.zeros(b - a)
+        track = track.copy()
+        track[a:b] = (strip.left - strip.right)[a:b] / 2 + aside
+        if before and after and before[2] == after[2] == "solid":
+            more.append((a, b, "solid", max(before[3], after[3])))
+        else:
+            paths.append((a, b, max((q[3] for q in (before, after) if q), default=1)))
+    return Line(track, sorted(line.runs + more)), [
+        (strip.at(np.arange(a, b, 5), track[a:b:5]), wear) for a, b, wear in paths
+    ]
+
+
 # --- the edges ------------------------------------------------------------------------------------------------------
 
 
 def edge_dashes(strip: Strip, centre: Line) -> list[tuple]:
-    """The dashed lines along both edges (3 m every 6.5 m), found by their beat, wherever they are near the edge."""
+    """The dashed lines along both edges (3 m every 6.5 m), found by their beat, wherever they are near the edge.
+
+    France's roads have no other (type T2, IISR part 7, article 114-4): a pale streak without that beat is the verge."""
     ridge = np.where(strip.read[:, None], _ridge(strip), 0)
     out = []
     for ref in (strip.left - 0.45, 0.45 - strip.right):
@@ -632,35 +704,44 @@ def edge_dashes(strip: Strip, centre: Line) -> list[tuple]:
 
 
 def _edge_row(ridge, ref, centre) -> list[tuple[float, float]]:
-    """[(row of a dash's middle, m left)]"""
+    """[(row of a dash's middle, m left)]
+
+    A window's dashes are looked for on clean asphalt first; on a pale verge, which shows between them too, only where
+    no offset has any."""
     n, window, period = len(ridge), 195, PERIOD["3/3.5"]
     i, hits = np.arange(n), []
     for a in range(0, n - window, 65):
-        best = (0.0, 0.0)
-        for d in np.arange(-1.2, 1.21, 0.1):
+        clean = pale = (0.0, 0.0, 0.0)
+        for d in np.arange(-EDGE_REACH, EDGE_REACH + 0.01, 0.1):
             k = i[a : a + window]
             q = np.clip(ridge[k, column(ref[k] + d)], 0, 40)
             if q.mean() < 3:
                 continue
             fit = _comb(q, period)
             score = fit * q.mean()
-            if fit > 0.9 and score > max(4, best[0]) and fit > max(_comb(q, p) for p in (5.0, 5.7, 7.6, 8.7)):
-                best = (score, d)
+            odd = max(_comb(q, p) for p in (5.0, 5.7, 7.6, 8.7))
+            if fit > 0.9 and score > 4 and fit > odd:
+                clean = max(clean, (score, d, FLOOR))
+            elif fit > 0.4 and score > 8 and fit > 1.15 * odd:
+                pale = max(pale, (score, d, max(FLOOR, float(q.mean()))))
+        # a verge may beat with the dashes beside it: brighter alone does not make it the line
+        same = clean[0] and abs(pale[1] - clean[1]) < SAME and pale[0] > clean[0]
+        best = clean if clean[0] and not same else pale
         if best[0]:
-            hits.append((a, best[1]))
+            hits.append((a, *best[1:]))
     done, seen = np.zeros(n, bool), []
-    for a, d in hits:
-        if not any(b != a and abs(b - a) <= 130 for b, _ in hits):
+    for a, d, floor in hits:
+        if not any(b != a and abs(b - a) <= 130 for b, *_ in hits):
             continue
         track = ref + d
-        on = ridge[i, column(track)] > 8
+        on = ridge[i, column(track)] > floor
         on[:a] = on[a + window :] = False
         for u, v in runs_of(on, gap=0.0, least=1.7):
             if (v - u) * STEP < 4.6 and not done[max(0, u - 3) : v + 3].any():
                 off = float(track[u : v + 1].mean())
                 done[u:v] = True
-                if abs(off - centre[(u + v) // 2]) > 1.8:
-                    seen.append(((u + v) / 2, off))
+                if abs(off - centre[(u + v) // 2]) > OFF_CENTRE:
+                    seen.append(((u + v) / 2, off, floor))
     seen.sort()
     m = np.array([q[0] for q in seen]) * STEP
 
@@ -669,13 +750,43 @@ def _edge_row(ridge, ref, centre) -> list[tuple[float, float]]:
         return k > 0 and abs(gap / period - k) * period < 0.9
 
     row = [q for q, at in zip(seen, m, strict=True) if sum(in_beat(abs(at - o)) for o in m[np.abs(m - at) < 40]) >= 3]
-    out = list(row)
+    row = _to_its_ends(ridge, ref, centre, row)
+    out = [(m, off, True) for m, off in row]
     for (m0, y0), (m1, y1) in zip(row, row[1:], strict=False):
         long = (m1 - m0) * STEP
         k = round(long / period)
         if 2 <= k <= 8 and abs(long / k - period) < 0.35:
-            out += [(m0 + (m1 - m0) * f / k, y0 + (y1 - y0) * f / k) for f in range(1, k)]
-    return out
+            out += [(m0 + (m1 - m0) * f / k, y0 + (y1 - y0) * f / k, False) for f in range(1, k)]
+    out.sort()
+    cut = [0, *(np.nonzero(np.diff([q[0] for q in out]) * STEP > 1.6 * period)[0] + 1), len(out)]
+    lines = [out[a:b] for a, b in zip(cut, cut[1:], strict=False)]
+    return [q[:2] for line in lines if sum(q[2] for q in line) >= ROW for q in line]
+
+
+def _to_its_ends(ridge, ref, centre, row) -> list[tuple[float, float]]:
+    """The row with the dashes before and after each stretch of it that stand out at its beat, one hidden at most between.
+    row: [(row, m left, how bright a dash is to be there)]."""
+    period, out = PERIOD["3/3.5"] / STEP, [q[:2] for q in row]
+    at = lambda m, off: float(ridge[np.arange(int(m) - 5, int(m) + 6), column(np.full(11, off))].mean())  # noqa: E731
+    for way in (1, -1):
+        for m, off, floor in row:
+            missed = 0
+            while missed < 2 and not any(0 < (q - m) * way < 1.6 * period for q, _ in out):
+                m += way * period
+                if not 40 < m < len(ridge) - 40:
+                    break
+                off += ref[int(m)] - ref[int(m - way * period)]
+                sides = [d for d in (-0.2, -0.1, 0.0, 0.1, 0.2) if abs(off + d - centre[int(m)]) > OFF_CENTRE]
+                if not sides:
+                    break
+                best, i, d = max((at(m + i, off + d), i, d) for i in range(-3, 4) for d in sides)
+                gaps = max(at(m + i + g * period / 2, off + d) for g in (-1, 1))
+                if best > floor and best > 1.5 * gaps:
+                    m, off, missed = m + i, off + d, 0
+                    out.append((m, off))
+                else:
+                    missed += 1
+    return sorted(out)
 
 
 # --- the side roads -------------------------------------------------------------------------------------------------

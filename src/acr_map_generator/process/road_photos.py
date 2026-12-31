@@ -42,11 +42,23 @@ HELD = 24  # decoded tiles kept in memory
 
 def source(stage: Stage):
     """The imagery provider of the stage when lines can be read in its photos, else None."""
+    return source_of(stage.area)
+
+
+def source_of(area):
     try:
-        provider = registry.select("imagery", stage.area)
+        provider = registry.select("imagery", area)
     except LookupError:
         return None
     return provider if provider.info.id in READ and 0 < provider.info.res <= MAX_RES else None
+
+
+def served(line) -> bool:
+    """Whether lines can be read in photos where a road is, before its stage has a file: line [(lon, lat, ...)]."""
+    if not len(line):
+        return False
+    lon, lat = ((min(q[k] for q in line) + max(q[k] for q in line)) / 2 for k in (0, 1))
+    return any(p.info.id in READ and p.info.contains(lon, lat) for p in registry.providers("imagery"))
 
 
 def wanted(stage: Stage) -> bool:

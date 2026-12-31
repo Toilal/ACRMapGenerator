@@ -35,6 +35,7 @@ COLUMN = 0.95  # m of paint across, for each level of wear
 MARGIN = 0.025  # m clear on both sides of a column: no level shows in its neighbour from afar
 REPEAT = 4.0  # m along the line
 PX = 1024
+ASIDE = 5.0  # m a line read can be from the middle of the road built
 UNSEEN = 8.0  # m from the middle of a road no photo shows: its lines are the rules'
 STEP = 1.0  # m between two rows of a strip: the road under it is flat to a few millimetres
 KERB_M = 0.75  # m from a kerb: a line there is the kerb itself, or beside it
@@ -50,6 +51,7 @@ class Marks:
     lines: list[tuple] = field(default_factory=list)
     shapes: list[tuple] = field(default_factory=list)
     unseen: np.ndarray = field(default_factory=lambda: np.zeros((0, 2)))  # the stage's road where no photo shows it
+    hidden: list[tuple] = field(default_factory=list)  # [(points, wear)]: a centre line under trees, of a kind not seen
 
     def summary(self) -> str:
         if not self.lines and not self.shapes:
@@ -79,18 +81,25 @@ def read_marks(file: Path, crs: str) -> Marks | None:
     wear = lambda x: x["wear"] if x.get("wear") in WEARS else 1  # noqa: E731
     lines = [(x["kind"], np.array(x["points"], float), float(x["width"]), wear(x)) for x in j["lines"]]
     shapes = [(x["kind"], np.array(x["triangles"], float), tuple(x["along"]), wear(x)) for x in j["shapes"]]
-    return Marks([x for x in lines if len(x[1]) > 1], shapes, np.array(j.get("unseen", []), float).reshape(-1, 2))
+    unseen = np.array(j.get("unseen", []), float).reshape(-1, 2)
+    hidden = [(np.array(x["points"], float), wear(x)) for x in j.get("hidden", [])]
+    return Marks([x for x in lines if len(x[1]) > 1], shapes, unseen, [x for x in hidden if len(x[0]) > 1])
 
 
 def chosen(read: Marks, rules: Marks, cfg) -> Marks:
     """The marks read, as [road_lines] wants them: its `edges` and `centre` leave lines out, a `centre` other than auto is
-    the rules' line. Where no photo shows the road, the rules' lines."""
+    the rules' line. Where no photo shows the road, the rules' lines; under trees, their centre line on the path of the
+    one read."""
     gone = set() if cfg.edges else {"edge"}
     if cfg.centre != "auto":
         gone |= {"centre", "arrow"}
     lines = [x for x in read.lines if x[0] not in gone]
     if cfg.centre not in ("auto", "none"):
         lines += [x for x in rules.lines if x[0] == "centre"]
+    elif cfg.centre == "auto":
+        lines += [
+            q for path, wear in read.hidden for x in rules.lines if x[0] == "centre" for q in _onto(x, path, wear)
+        ]
     if len(read.unseen):
         tree = cKDTree(read.unseen)
         dark = lambda p: tree.query(p)[0] < UNSEEN  # noqa: E731
@@ -99,6 +108,16 @@ def chosen(read: Marks, rules: Marks, cfg) -> Marks:
             q for x in rules.lines if x[0] not in whole for q in _cut(x, dark(x[1]))
         ]
     return Marks(lines, [x for x in read.shapes if x[0] not in gone])
+
+
+def _onto(line: tuple, path: np.ndarray, wear: int) -> list[tuple]:
+    """The parts of a line that go along a path, moved onto it."""
+    kind, p, width, _ = line
+    s = arc_length(path)
+    at = np.arange(0, s[-1], 0.1)
+    fine = np.column_stack([np.interp(at, s, path[:, k]) for k in (0, 1)])
+    d, i = cKDTree(fine).query(p)
+    return _cut((kind, fine[i], width, wear), (d < ASIDE) & (i > 0) & (i < len(fine) - 1))
 
 
 def _cut(line: tuple, on: np.ndarray) -> list[tuple]:

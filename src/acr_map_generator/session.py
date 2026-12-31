@@ -1173,6 +1173,7 @@ class Session:
         as its stage file has them (stage_mod.read_look) or as chosen before it had one; `file`: it has one;
         `surfaces`: its road's ACR categories as far as the stage file tells ([] without one); `placed`: how many of
         each kind the stage file places ([roadside] runs: {kind: n}), None when the build places them by the rules;
+        `lines_read`: whether its painted lines can be read in aerial photos where it is (_lines_read);
         `error`: why its stage file does not read (the defaults shown), else None."""
         return {st.label: self._look_row(st) for st in self.stages}
 
@@ -1181,7 +1182,7 @@ class Session:
         row = dict(stage_mod.LOOK_DEFAULTS)
         has = stage_exists(st.stage_id)
         surfaces: list[str] = []
-        placed = None
+        placed = cfg = None
         error = None
         if has:
             f = stage_file_for(st.stage_id)
@@ -1201,7 +1202,28 @@ class Session:
         row |= kept
         if adv:
             row["advanced"] = {t: row["advanced"][t] | adv.get(t, {}) for t in stage_mod.ADVANCED}
-        return row | {"file": has, "surfaces": surfaces, "placed": placed, "error": error}
+        return row | {
+            "file": has,
+            "surfaces": surfaces,
+            "placed": placed,
+            "lines_read": self._lines_read(st, cfg),
+            "error": error,
+        }
+
+    def _lines_read(self, st, cfg) -> bool | None:
+        """Whether the painted lines can be read in aerial photos where the stage is (cfg: its stage file as read, None
+        without one); None while that cannot be told."""
+        from .core.route_store import read_line
+        from .process.road_photos import served, source_of
+
+        try:
+            if cfg is not None:
+                path = stage_file_for(st.stage_id)
+                return source_of(stage_mod.area_of(st.stage_id, path, cfg, read_line(path.parent))[0]) is not None
+            line = self._lines.get(st.label) or self._trace(st.label).coords
+        except (OSError, ValueError):  # StageError and TraceError are ValueErrors
+            return None
+        return served(line) if line else None
 
     @staticmethod
     def _placed(cfg) -> dict[str, int] | None:

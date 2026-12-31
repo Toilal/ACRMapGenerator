@@ -30,10 +30,10 @@ NO_CENTRE = ("service", "living_street")  # OSM classes of side roads that are n
 
 def read_paint(stage: Stage) -> Path:
     photos = Photos.of(stage)
-    lines, shapes, unseen = [], [], np.zeros((0, 2))
+    lines, shapes, hidden, unseen = [], [], [], np.zeros((0, 2))
     if photos:
         road = Road.of(stage)
-        lines, shapes = read(road, photos)
+        lines, shapes, hidden = read(road, photos)
         unseen = road.cl[~photos.has(road.cl, paint_lines.SEEN)]
     out = stage.area.data_dir / "road_marks" / "marks.json"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -42,6 +42,7 @@ def read_paint(stage: Stage) -> Path:
         "crs": stage.area.crs,
         "read": photos is not None,
         "unseen": np.round(unseen, 1).tolist(),
+        "hidden": [{"wear": int(wear), "points": np.round(p, 3).tolist()} for p, wear in hidden],
         "lines": [
             {"kind": kind, "width": width, "wear": int(wear), "points": np.round(p, 3).tolist()}
             for kind, p, width, wear in lines
@@ -59,19 +60,21 @@ def read_paint(stage: Stage) -> Path:
     return out
 
 
-def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple]]:
-    """(lines [(kind, points, width, wear)], shapes [(kind, triangles, along, wear)])."""
+def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tuple]]:
+    """(lines [(kind, points, width, wear)], shapes [(kind, triangles, along, wear)], hidden [(points, wear)]: where the
+    stage's centre line goes on under trees, not told how)."""
     main = unroll(road.cl, photos, *_main_road(road))
     if main is None:
-        return [], []
+        return [], [], []
     sides = [s for line in road.sides if (s := _side_strip(line, road, photos)) is not None]
     junctions = road.junctions()
     pictures = [_picture(j, road, photos) for j in junctions]
     crossings = _crossings(main, sides, pictures, road, photos)
     on_crossing = lambda p: _any(crossings, p)  # noqa: E731
 
-    line, _ = paint_lines.main_centre(main, on_crossing)
+    line, evidence = paint_lines.main_centre(main, on_crossing)
     shapes, line = paint_lines.arrows(main, line)
+    line, hidden = paint_lines.under_trees(main, line, evidence)
     centre = main.centre + main.normal * line.track[:, None]
     bars, stubs = _bars(junctions, pictures, road, photos, crossings, centre[::5])
 
@@ -95,7 +98,8 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple]]:
         f"  road marks: {len(crossings)} crossings ({n['crossing']} bands), {n['stop']} stop lines, "
         f"{len(bars) - n['stop']} give-way lines, {len(shapes)} arrows"
     )
-    return lines, shapes
+    off_crossings = lambda q: ~_any(crossings, q, 0.25)  # noqa: E731
+    return lines, shapes, [(q, wear) for p, wear in hidden for q in _keep(p, off_crossings)]
 
 
 def _main_road(road: Road):

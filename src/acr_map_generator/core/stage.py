@@ -1990,6 +1990,12 @@ def load_stage(name: str) -> Stage:
     from .route_store import read_line
 
     line = tuple(read_line(path.parent))
+    area, reach = area_of(sid, path, cfg, line)
+    return Stage(name=sid, config=cfg, area=area, path=path, line=line, reach=tuple(reach))
+
+
+def area_of(sid: str, path: Path, cfg: StageConfig, line) -> tuple[Area, list[tuple[float, float]]]:
+    """(the area its data is fetched for, the line to fetch around) of the stage whose file is at `path`."""
     t = cfg.terrain
     if t.crs is None:
         from .crs import stage_crs
@@ -2014,7 +2020,7 @@ def load_stage(name: str) -> Stage:
         sources=dict(t.sources),
         root=build_dir(path),
     )
-    return Stage(name=sid, config=cfg, area=area, path=path, line=line, reach=tuple(reach))
+    return area, reach
 
 
 REACH_M = 10.0  # m: a line that stays this close to the one the data was fetched around fetches nothing again
