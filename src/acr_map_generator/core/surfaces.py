@@ -89,8 +89,25 @@ OTHER_MESH_MATERIALS = {
     "verge_edge": ("VergeEdge", "PM_SurfaceGravelHard"),
     # the underside and sides of a bridge's deck (export/bridge_gap.py), drawn as concrete (ground_look_BridgeDeck)
     "bridge": ("BridgeDeck", "PM_SurfaceConcrete"),
+    # a pavement and its kerb ([roadside] pavements: export/terrain_mesh.py PavementProfile): both hard; drawn as
+    # concrete (the builder's ground_look_Pavement, ground_look_Kerb). The game's own kerb material shakes the car and
+    # wears its tyres twice as fast, which is meant for a race track's
+    "pavement": ("Pavement", "PM_SurfaceTarmacSmooth"),
+    # ... of another surface than slabs (core.stage.PAVEMENT_SURFACES); one of grass is the terrain's own
+    "pavement_asphalt": ("PavementAsphalt", "PM_SurfaceTarmacSmooth"),
+    "pavement_beige": ("PavementBeige", "PM_SurfaceTarmacSmooth"),
+    "pavement_cobbles": ("PavementCobbles", "PM_SurfaceTarmacSmooth"),
+    "pavement_gravel": ("PavementGravel", "PM_SurfaceGravelHard"),
+    "kerb": ("Kerb", "PM_SurfaceTarmacSmooth"),
     # the painted lines on a tarmac road ([road_lines]: export/road_lines.py), drawn as paint (ground_look_RoadLine)
     "road_line": ("RoadLine", "PM_SurfaceTarmacSmooth"),
+}
+
+# a pavement's surface -> its terrain mesh material
+PAVEMENT_MATERIALS = {
+    "slabs": "pavement",
+    **{k: f"pavement_{k}" for k in ("asphalt", "beige", "cobbles", "gravel")},
+    "grass": "terrain",
 }
 
 
