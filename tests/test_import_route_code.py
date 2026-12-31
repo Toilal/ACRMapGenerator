@@ -70,6 +70,14 @@ def test_the_placemarks_of_another_code_are_kept(project, tmp_path):
         ("ss1", "SS8 Maurines", "Maurines", ("SS1 Maurines", "Maurines")),
         ("ss1", "Vals", None, ("SS1 Vals", "Vals")),
         ("ss1_2", "SS1 Vals", None, ("SS1_2 Vals", "Vals")),  # the second SS1 of a file (plan_file)
+        (
+            "stage",
+            "伊豆 スカイライン",
+            "スカイライン",
+            ("伊豆 スカイライン", "スカイライン"),
+        ),  # no Latin letter: stage_id_for's folder
+        ("stage", "伊豆", None, ("伊豆", None)),
+        ("ss1", "伊豆", None, ("SS1 伊豆", "伊豆")),
     ],
 )
 def test_named_in_folder(folder, label, place, named):

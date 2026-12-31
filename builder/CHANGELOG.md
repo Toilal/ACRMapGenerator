@@ -9,12 +9,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `tools/acr-textures` (fork extension): textures of the installed game as `.dds` files, in their own compression with every
+  mip, and its static meshes, with their lighter LODs and what their materials are, for ACR Map Generator's 3D view. A
+  material asked for on its own is written as a `.model` without a vertex: what it is drawn with. It only reads the game.
 - A spec's `Location.PlateName` (fork extension): the name drawn on the location's logo and rally plates, when the menu's
   `Location.Name` has something more in it. Without it both are `Name`, as before.
 - IR stages (fork extension): a stage on La Réunion (`RE`) has France's flag; the game has none for the island.
 
 ### Fixed
 
+- **A build stopped at "distance calls became a row" on a stage with many crests** (#729): a call without a corner splits
+  the distance round it in two, and the check counted those as dropped, though their rows were in the table. They are
+  now counted. The pacenotes themselves do not change. `stage-selftest --pacenote-map <config/pacenote-map.toml>` covers it.
 - `scripts/install-ir-stages.ps1` stacks on menu tables that have our own stages' rows, as a mod manager's merged ones do
   (fork extension, `acr-additive own-rows`): it stopped at "row ... already exists in vanilla DT". Those rows are taken out
   of the base and written again; so are those of our stages that no container has any more. A location of ours that another

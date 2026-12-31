@@ -8,7 +8,6 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import numpy as np
 import requests
 from rasterio.warp import transform_bounds
 
@@ -67,10 +66,10 @@ class MetaCanopyHeight:
         self, bbox: tuple[float, float, float, float], res: float, out: Path, crs: str, quiet: bool = True
     ) -> Path:
         files = [f"{ROOT}/{k}.tif" for k in quadkeys(bbox, crs) if _is_there(k)]
-        if files:
+        try:
             return warp.write_grid(files, bbox, res, crs, out)
-        shape = round((bbox[3] - bbox[1]) / res), round((bbox[2] - bbox[0]) / res)
-        return warp._write(out, np.full(shape, warp.NODATA, np.float32), bbox, res, crs)
+        except warp.NoData:  # no file, or one without a value here: the sea
+            return warp.write_empty(out, bbox, res, crs)
 
     def fetch_bboxes(self, boxes: list[tuple[tuple[float, float, float, float], Path]], res: float, crs: str) -> None:
         with ThreadPoolExecutor(WORKERS) as pool:

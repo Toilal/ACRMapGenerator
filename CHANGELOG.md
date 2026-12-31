@@ -7,8 +7,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-31
+
 ### Added
 
+- **Trees where there is no LiDAR point cloud** (#636): 2 · Terrain's Trees and buildings can now be turned on for a stage
+  anywhere. In Wales the trees come from its measured 1 m canopy height. Elsewhere, as in Japan, they come from tree
+  heights estimated worldwide from satellite images (Meta and WRI): the woods are about where they are and as high, but
+  not each tree. Trees only: no buildings and no grass. A new slider, **Conifers**, sets their share. Stages with a point
+  cloud keep their trees as they are.
+- **3D view: the ground in the game's own textures** (#704): with a Ground look, the "game" ground shows the grass, banks,
+  rock, verge, land cover and roads (asphalt, gravel, snow, with their wheel tracks and worn edges) in the textures the game
+  draws them in, no longer in plain colours. They are read from your installed game the first time and stay on this PC.
+  Until 8 · Install has got the builder ready, or without the game, the plain colours stay, and a line in the legend says
+  why.
+- **3D view: the game's own trees, houses and objects** (#704): the trees, houses, guardrails, fences, rocks and rally items
+  (vehicles, signs, bales, barriers) of the stage are drawn with the game's models and textures, read and kept as the
+  ground's; farther away the houses are the game's lighter versions of them, and the trees pictures of themselves, at the
+  distances the game changes to them. The simple shapes stay where a model is missing, and a line in the legend says why.
+  The far trees and the shrubs, which had no shape, show up too, and around the camera the grass, flowers and stones. The
+  small map of the drive has the same models. Spectators, tapes and nets keep their simple shapes. Settings, The 3D view:
+  whether the game's are used at all, how far the ground has its textures, how many triangles at most, and whether the view
+  may be less sharp while it moves on a slow graphics card.
+- **3D view: light, sky and shadows** (#704): the sun and the moon where they are over the stage on the day and at the hour
+  picked in the legend, a sky with clouds, stars and haze by the weather picked there; the shadows they cast around the
+  camera, and the relief of the game's walls, vehicles and roads. The last two can be turned off for a slow graphics card
+  (Settings, The 3D view).
+- **From a route file to the game on the command line** (#723): `install` puts built stages in the game, as 8 · Install does, and
+  `uninstall` takes them out; both take stage ids, or `--all` and a project. `new` with `--name` and
+  `--country` makes a new project. `list`, `install` and `uninstall` have `--json`, for scripts and AI tools.
+- **Japan's own terrain** (#726): Fetch gets it from the elevation tiles of GSI, the national mapping agency, instead of the
+  worldwide 30 m model: 1 m from airborne laser in most of the country, else 5 m or 10 m. The Log says how much of a stage came
+  from each. A stage made before gets it at its next Fetch. Its trees come from estimated heights (above), and there are no buildings yet
+  ([more](docs/data-sources.md#japan)).
+- **6 · Build says when a stage's trees and buildings are off** (#731), with a button to the setting in 2 · Terrain. The
+  status line says it after a Fetch too. Only where the stage's data can place them; they stay off by default.
 - **Switzerland has its own LiDAR data** (#38): terrain at 50 cm, the canopy height, and trees and buildings from
   swisstopo's classified point cloud, fetched by the app. Older point cloud files have to be downloaded whole, 140 to
   630 MB per square kilometre the road passes; the newer ones are read near the road only.
@@ -19,12 +52,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Look, Auto in Japan** is now temperate, not mediterranean (#636).
 - After this update, every stage asks for a new Build, and one with LiDAR data for a Fetch first: the code of those steps has changed.
 
 ### Fixed
 
+- **The command line's `new` gave every stage France's projection** (#689): outside mainland France, the route imported next
+  measured wrong and the country's own terrain was not used. The projection is now the country's at the start of the line.
+  `import-route` with `--crs` now changes it in a stage that exists too: import such a stage's route again with it. The
+  next Build then makes the route again, and fetches again the terrain and the other data that were in the old projection.
+- **`import-route` into a stage made by `new`** left its name as "TODO", and the stage could not be built until it was filled in by
+  hand (#723). The name now comes from the route file, as for a new stage.
+- **`import-route <stage> <file>`** took the stage's code from the first word of the line's name, not from the stage (#723): the app did
+  not find the stage, and a project with two such lines did not open. The code is now the stage's, and the line's whole name is its name.
+- **8 · Install stopped with "distance calls became a row"** on a stage with many crests, jumps or other calls without a
+  corner (#729). The pacenotes were right; the check after the build counted their distances wrongly.
 - **Pits hundreds of metres deep along the coast** in IGN's terrain (Corsica, the mainland's coasts): the cells at the edge of the data
-  were mixed with its "no data" value.
+  were mixed with its "no data" value. A stage fetched before keeps them: delete `terrain`, `terrain_fine` and `terrain_vista` in
+  its `build` folder, then Fetch again.
 
 ## [0.14.2] - 2026-12-31
 

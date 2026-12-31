@@ -1028,7 +1028,9 @@ def named_in_folder(folder: str, label: str, place: str | None) -> tuple[str, st
     stage code before it ("SS8 Maurines" -> "SS1 Maurines"). As given when the code is the folder's already."""
     from ..core.route_store import _code_place
 
-    if slug(_code_place(label, place)[0]) == folder:
+    if (
+        slug(_code_place(label, place)[0]) or "stage"
+    ) == folder:  # "stage": a code without Latin letters (stage_id_for)
         return label, place
     code, _, rest = label.strip().partition(" ")
     own = rest.strip() if re.fullmatch(r"[A-Za-z]{2}\d+", code) else label.strip()  # SS8, ES3, TC1; not a road's D21

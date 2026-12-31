@@ -28,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..core import manifest, registry
+from ..core import manifest, registry, warp
 from ..core.curve import arc_length, resample
 from ..core.raster import load_terrain, open_raster
 from ..core.stage import Stage
@@ -195,11 +195,18 @@ def _tiles(stage: Stage, provider, keys: list[tuple[int, int]], out_dir: Path) -
         f"  tree heights: {len(keys)} tiles of {TILE:.0f} m at {RES:g} m ({len(todo)} to download) from {pid}",
         flush=True,
     )
+
+    def fetch(bbox, f: Path) -> None:
+        try:
+            provider.fetch_bbox(bbox, RES, f, stage.area.crs)
+        except warp.NoData:  # the sea, or beyond the country's data: no trees known there
+            warp.write_empty(f, bbox, RES, stage.area.crs)
+
     if todo and hasattr(provider, "fetch_bboxes"):
         provider.fetch_bboxes(todo, RES, stage.area.crs)
     else:
         with ThreadPoolExecutor(WORKERS) as pool:
-            jobs = pool.map(lambda b: provider.fetch_bbox(b[0], RES, b[1], stage.area.crs), todo)
+            jobs = pool.map(lambda b: fetch(*b), todo)
             for n, _ in enumerate(jobs, 1):
                 if n % 10 == 0 or n == len(todo):
                     print(f"    {n}/{len(todo)}", flush=True)

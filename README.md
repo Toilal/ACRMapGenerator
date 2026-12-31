@@ -8,7 +8,7 @@ Builds rally stages for **Assetto Corsa Rally** from real roads, with open geoda
 OpenStreetMap roads. Made so that anyone can build the stages they want to drive, share them and enjoy them
 together.
 
-[![The app's Pacenotes step: one pacenote being changed on a stage over aerial imagery, the list of pacenotes on the left, the stage's height below](docs/media/app-pacenotes-edit.jpg)](docs/media/app-pacenotes-edit.jpg)
+[![The app's Pacenotes step in 3D: the car before a hairpin on a forest road, seen from above, the calls ahead, one pacenote being changed, the list of pacenotes on the left, the stage's height below](docs/media/app-pacenotes-3d.jpg)](docs/media/app-pacenotes-3d.jpg)
 
 > [!CAUTION]
 > ## Never run a command from an issue that the maintainer has not confirmed

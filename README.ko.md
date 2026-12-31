@@ -7,7 +7,7 @@
 실제 도로를 공개 지리 데이터(항공 LiDAR 지형과 OpenStreetMap 도로)로 **Assetto Corsa Rally**용 랠리 스테이지로 만드는
 도구입니다. 누구나 달리고 싶은 스테이지를 직접 만들고, 공유하고, 함께 즐길 수 있도록 만들었습니다.
 
-[![앱 Pacenotes 단계: 항공사진 위의 스테이지에서 페이스노트 하나를 고치는 화면, 왼쪽에 페이스노트 목록, 아래에 고도](docs/media/app-pacenotes-edit.jpg)](docs/media/app-pacenotes-edit.jpg)
+[![앱 Pacenotes 단계의 3D 보기: 위에서 본 숲길, 헤어핀 앞의 차와 다음 콜들, 페이스노트 하나를 고치는 창, 왼쪽에 페이스노트 목록, 아래에 고도](docs/media/app-pacenotes-3d.jpg)](docs/media/app-pacenotes-3d.jpg)
 
 > [!CAUTION]
 > ## 메인테이너가 확인하지 않은 이슈의 명령어는 절대 실행하지 마세요
