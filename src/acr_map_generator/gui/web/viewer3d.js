@@ -672,9 +672,8 @@ function optionsChanged() {
 // that has it. Asked for once for each loading, and again (show) when some did not come. The trees and houses first, as
 // they are most of what is seen; the note is theirs
 async function gameScenery() {
-  const { sets } = v3;
-  await gameSet("scenery");
-  if (sets === v3.sets) for (const name of ["roadside", "rally", "rallyNow", "cover"]) await gameSet(name);
+  const run = v3.loading;
+  for (const name of ["scenery", "roadside", "rally", "rallyNow", "cover"]) if (run === v3.loading) await gameSet(name);
 }
 async function gameSet(name) {
   const set = v3.sets[name],
@@ -723,17 +722,15 @@ function dropModels(sets = Object.values(v3.sets)) {
   }
 }
 // draws the nearest of each, the trees and houses with the triangles the others leave; returns what tells two choices apart
-const COVER_SHARE = 0.2; // of the triangles at most, for the grass and stones
+const SHARE = 0.25; // of the triangles, at most: what stands along the road, the rally items, the grass and stones
 function chooseModels() {
   const { triangles } = options(),
-    { scenery, cover, ...others } = v3.sets;
-  let left = triangles,
-    drawn = "";
-  for (const { models } of Object.values(others)) if (models?.group.visible) left -= models.choose(v3.camera, triangles);
-  drawn += left;
-  if (cover.models?.group.visible) left -= cover.models.choose(v3.camera, Math.round(COVER_SHARE * triangles));
-  if (scenery.models?.group.visible) drawn += ` ${scenery.models.choose(v3.camera, Math.max(0, left))}`;
-  return drawn;
+    { scenery, ...others } = v3.sets,
+    used = [];
+  for (const { models } of Object.values(others)) if (models?.group.visible) used.push(models.choose(v3.camera, Math.round(SHARE * triangles)));
+  const left = used.reduce((n, u) => n - u, triangles);
+  if (scenery.models?.group.visible) used.push(scenery.models.choose(v3.camera, left));
+  return used.join(" ");
 }
 // the game's textures for the stages shown: those kept at once, then read from the game, or from the PC that has it, what is
 // not there or has changed. Asked for once for each loading, and again (applyGround) as long as some are missing
@@ -943,6 +940,7 @@ const ROADSIDE_COLOURS = {
 const RALLY_TEMPLATE = "acrmg_rally_"; // export/rally_objects.py PREFIX
 async function addRoadside(rs, parent, loader) {
   const [group, day, places] = await roadsidePieces(rs, loader, parent.position);
+  if (!v3.root || parent.parent !== v3.root) return dropPieces(group), dropPieces(day); // another stage is shown meanwhile
   v3.sets.roadside.places.push(...places.roadside);
   v3.sets.rally.places.push(...places.rally);
   group.name = "roadside";

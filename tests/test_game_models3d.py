@@ -57,8 +57,8 @@ const map = { simple: shown(), seen: above.filter((m) => m.isMesh && m.visible).
 back();
 map.after = [boxes.count === simpleBefore, above.filter((m) => m.isMesh && m.visible).length, above.some((m) => m.isGroup && m.visible)];
 
-const files = new Map([["/Game/Car", read("car.model")], ["/Game/Blue", read("blue.model")], ["/Game/Stone", read("tree.model")], ["/Game/Leaf", read("blue.model")]]);
-const wanted = [{ mesh: "/Game/Car", materials: [null, "/Game/Blue"] }, { mesh: "/Game/Car", materials: [null] }, { mesh: "/Game/Stone", materials: ["/Game/Leaf"] }, { mesh: "/Game/Car", materials: ["/Game/NotThere"] }];
+const files = new Map([["/Game/Car", read("car.model")], ["/Game/Blue", read("blue.model")], ["/Game/Stone", read("tree.model")], ["/Game/Leaf", read("blue.model")], ["/Game/Two", read("two.model")]]);
+const wanted = [{ mesh: "/Game/Car", materials: [null, "/Game/Blue"] }, { mesh: "/Game/Car", materials: [null] }, { mesh: "/Game/Two", materials: ["/Game/Blue", null] }, { mesh: "/Game/Stone", materials: ["/Game/Leaf"] }, { mesh: "/Game/Car", materials: ["/Game/NotThere"] }];
 const dressed = Object.fromEntries([...g.dressed(wanted, files)].map(([k, m]) => [k, m.materials.map((x) => x.name)]));
 
 const rows = Float32Array.from([[0, 10], [0, 100], [0, 400], [1, 10]].flatMap(([mesh, z]) => [mesh, 0, 0, z, 0, 0, 0, 1, 1, 1, 1]));
@@ -99,7 +99,7 @@ WALL = {
     "scalars": {"Tiling M": 2, "Global_ColorIntensity": 1.5},
     "colours": {"Color Mult": [0.5, 1, 0.2, 0]},
 }
-UNREAD = {"name": "MI_Unread", "error": "it could not be read", "textures": {}, "scalars": {}}
+UNREAD = {"name": "MI_Unread", "parents": [], "error": "it could not be read", "textures": {}, "scalars": {}}
 GLASS = {"name": "MI_Glass", "blend": "BLEND_Translucent", "textures": {"T_Noises_M": "/Game/T_N"}, "scalars": {}}
 LEAF = {
     "name": "MI_Leaf",
@@ -189,6 +189,7 @@ def got(tmp_path_factory):
         "old": model("SM_Old", [WALL], lighter=None),
         "unread": model("SM_Unread", [UNREAD]),
         "car": model("SM_Car", [WINDOW, PAINT]),
+        "two": model("SM_Two", [PAINT, PAINT]),
         "blue": model("MI_Blue", [BLUE]),
         "stone": model("SM_Stone", [STONE]),
         "grass": model("SM_Grass", [GREY, GREY | {"switches": {"Use Color Variation": False}}]),
@@ -273,6 +274,7 @@ def test_a_model_takes_the_materials_it_is_placed_with(got):
     assert got["dressed"] == {
         "/Game/Car||/Game/Blue": ["MI_Window", "MI_Blue"],
         "/Game/Car|": ["MI_Window", "MI_White"],
+        "/Game/Two|/Game/Blue|": ["MI_Blue", "MI_White"],  # one given, for one of the two
         "/Game/Stone|/Game/Leaf": ["MI_Blue"],
     }
 

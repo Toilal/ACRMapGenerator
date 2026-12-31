@@ -49,7 +49,7 @@ export function parseModel(buffer) {
 export function lookOf(m) {
   const key = COLOURS.find((k) => m.textures[k]);
   const bright = m.scalars.Global_ColorIntensity ?? m.scalars.BaseColorIntensity ?? 1;
-  const grass = m.parents?.at(-1).endsWith("/M_GrassNew"),
+  const grass = m.parents?.at(-1)?.endsWith("/M_GrassNew"),
     glass = m.blend === "BLEND_Translucent" && (!key || key === "BaseColor");
   const [gain, saturation, power] = m.colours.Simple_AlbedoControls || [1, 1, 1];
   const tints = ["Color Mult", "Simple_BaseColorTintMultiply", ...(grass ? ["Color Modulate"] : [])].map((k) => m.colours[k] || [1, 1, 1]);
@@ -98,7 +98,10 @@ export function dressed(places, files) {
     if (out.has(key) || !model) continue;
     const given = (place.materials || []).filter(Boolean).map((m) => files.get(m)?.materials[0]);
     if (given.includes(undefined)) continue;
-    const materials = model.materials.map((m) => given.find((g) => kind(g) === kind(m)) || (model.materials.length === 1 && given[0]) || m);
+    const materials = model.materials.map((m) => {
+      const i = model.materials.length === 1 ? 0 : given.findIndex((g) => kind(g) === kind(m));
+      return (i >= 0 && given.splice(i, 1)[0]) || m; // each for one slot
+    });
     out.set(key, { ...model, materials });
   }
   return out;

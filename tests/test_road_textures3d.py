@@ -68,6 +68,20 @@ def test_each_stretch_has_its_style_and_a_side_road_its_kinds(roads):
     assert roads["codes"]["TSD+"] == "Tarmac"
 
 
+def test_gravel_without_a_look_is_the_fine_one_where_most_of_it_is():
+    """As installed (stage_spec.road_styles)."""
+
+    def gravel(*metres):
+        at, segs = 0, []
+        for name, m in metres:
+            segs.append({"from": at, "to": at + m, "surface": name})
+            at += m
+        return ground_look.roads(IR | {"surface_segments": segs}, "tarmac_alsace")["kinds"]["Gravel"]
+
+    assert gravel(("TarmacSmooth", 500), ("GravelFine", 60), ("GravelHard", 50)) == "gravel_fine"
+    assert gravel(("GravelFine", 60), ("GravelHard", 90)) == "gravel_hard" == gravel(("TarmacSmooth", 500))
+
+
 def test_without_a_road_line_there_are_none():
     assert ground_look.roads({**IR, "road_line": []}, None) is None
 

@@ -265,7 +265,7 @@ def _kept_scene(st, path: Path, drive: str | None) -> dict | None:
         scene["ground_cover"] = ir_cover(j, cover)
         files[cover.name] = stamp(cover.name)
     except OSError:
-        scene["ground_cover"] = None  # the disk is full: without them
+        return scene | {"ground_cover": None}  # the disk is full: without them, and read again the next time
     try:
         folder.mkdir(parents=True, exist_ok=True)
         write_atomic(kept, json.dumps({**made, "files": files, "scene": scene}))

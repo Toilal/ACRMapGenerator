@@ -176,7 +176,7 @@ export function light(scene, renderer) {
       u.dark.value = night * (1 - w.grey);
       u.horizon.value.set(...horizon);
       u.zenith.value.set(...mixed(zenith, horizon, 0.7 * w.grey));
-      u.glow.value.set(...warm);
+      u.glow.value.set(...dim(warm, [0.3, 0.34, 0.42]));
       u.hidden.value = w.clouds;
       u.disc.value = THREE.MathUtils.clamp((w.sun - 0.1) / 0.6, 0, 1) * (1 - night);
       scene.background.setRGB(...horizon, THREE.SRGBColorSpace);

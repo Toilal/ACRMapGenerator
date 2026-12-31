@@ -119,7 +119,20 @@ def _segment_style(ir: dict, seg: dict, main_style: str | None) -> tuple[str | N
 
 def _kind_style(ir: dict, kind: str | None, main_style: str | None) -> str | None:
     surface = (ir.get("location") or {}).get("surface")
-    return (main_style if kind == surface else None) or AUTO_STYLE.get(kind)
+    if kind == surface and main_style:
+        return main_style
+    if kind == "Gravel" and _mostly_fine(ir):
+        return "gravel_fine"
+    return AUTO_STYLE.get(kind)
+
+
+def _mostly_fine(ir: dict) -> bool:
+    """Whether the gravel is GravelFine more than any other (stage_spec.road_styles)."""
+    metres = {}
+    for seg in ir.get("surface_segments", []):
+        if (name := str(seg.get("surface"))).startswith("Gravel"):
+            metres[name] = metres.get(name, 0.0) + seg["to"] - seg["from"]
+    return bool(metres) and max(metres, key=metres.get) == "GravelFine"
 
 
 def roads(ir: dict, main_style: str | None, visuals: Path | None = None) -> dict | None:
