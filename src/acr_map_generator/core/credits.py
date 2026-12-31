@@ -20,6 +20,8 @@ USES = {
     "terrain_vista": "distant terrain",
     "terrain_beyond": "terrain beyond the border",
     "canopy": "trees",
+    "tree_heights": "trees",
+    "tree_heights_roofs": "trees",
     "pointcloud": "road surface and side roads",
     "imagery": "ground colour",
     "landcover": "ground cover",

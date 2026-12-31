@@ -75,6 +75,10 @@ def _window(src, crs: str, bbox: tuple[float, float, float, float], res: float, 
     return (rows, cols) if rows.start < rows.stop and cols.start < cols.stop else None
 
 
+class NoData(RuntimeError):
+    """No source has a value anywhere on the grid: the sea, or beyond the data's edge. Not a failed download."""
+
+
 def write_grid(
     sources: list[str | Path],
     bbox: tuple[float, float, float, float],
@@ -86,8 +90,8 @@ def write_grid(
     workers: int = 1,
 ) -> Path:
     """Write out: band 1 of the sources (paths or URLs, in any CRS), warped onto the grid over bbox (minx, miny, maxx,
-    maxy) at res m in crs; earlier sources first where they overlap, NODATA where none has a value. Raises when none
-    does anywhere. `workers` sources are read at once: for many remote files. On a large
+    maxy) at res m in crs; earlier sources first where they overlap, NODATA where none has a value. Raises NoData when
+    none does anywhere. `workers` sources are read at once: for many remote files. On a large
     grid in its CRS a source is held only where it lies: a long stage's is some hundred million cells."""
     minx, miny, maxx, maxy = bbox
     width, height = round((maxx - minx) / res), round((maxy - miny) / res)
@@ -122,8 +126,14 @@ def write_grid(
             if not empty.any():
                 break
     if empty.all():
-        raise RuntimeError(f"no data over {bbox} in {len(sources)} source(s)")
+        raise NoData(f"no data over {bbox} in {len(sources)} source(s)")
     return _write(out, grid, bbox, res, crs)
+
+
+def write_empty(out: Path, bbox: tuple[float, float, float, float], res: float, crs: str) -> Path:
+    """Write out: a grid as write_grid's without a value."""
+    shape = round((bbox[3] - bbox[1]) / res), round((bbox[2] - bbox[0]) / res)
+    return _write(out, np.full(shape, NODATA, np.float32), bbox, res, crs)
 
 
 def difference(surface: Path, terrain: Path, out: Path, floor: float = 0.0) -> Path:

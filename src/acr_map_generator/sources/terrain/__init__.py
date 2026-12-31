@@ -6,6 +6,7 @@ from . import (  # noqa: F401
     estonia_maaruum,
     icgc_met,
     ign_lidarhd,
+    japan_gsi,
     poland_gugik,
     spain_mdt,
     spain_mdt50,

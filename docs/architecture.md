@@ -60,12 +60,14 @@ src/acr_map_generator/
     swisstopo.py                 Switzerland's files from swisstopo's STAC: the newest year of each 1 km tile;
                                  terrain/switzerland_swisstopo.py: swissALTI3D (0.5 m COG); canopy/: surface - terrain;
                                  pointcloud/: swissSURFACE3D, COPC read near the road, else a zipped LAS downloaded whole
+    terrain/japan_gsi.py         GSI elevation tiles (Japan): 1 m, 5 m or 10 m, the finest at each place, joined without a step
     terrain/icgc_met.py          ICGC LiDAR terrain model of Catalonia (50 cm, 1 m, 5 m: one COG each)
     terrain/spain_mdt.py         IGN MDT05, the rest of Spain (5 m, a WCS asked for ArcGrid: its GeoTIFF has whole metres)
     cnig.py                      Spain's files the user downloads: what a stage lacks, links to the site's search, their folders
                                  (the project's _cache/terrain/ and lidar/); read by terrain/spain_mdt50.py (50 cm, the 5 m model where no sheet is)
                                  and pointcloud/spain_pnoa.py (LAZ per 1 km tile, a provider per UTM zone)
     pointcloud/icgc_lidar.py     ICGC LiDAR Territorial 2021-2023 (25 pts/m², classified LAZ per 1 km sheet, downloaded whole)
+    treeheight/meta_chm.py      Canopy Height Maps v2 (worldwide, estimated): trees where there is no point cloud
     landcover/icgc_mcsc.py       ICGC Cobertes del Sòl 2024 (1 m land cover COG): the kind of tree ([scenery])
     landuse/outlines.py          what the land use providers share: layers, their classes and which lies on top, layers at once
     landuse/wfs.py, gml_wfs.py, ogc_api.py   the servers they are read from: a WFS with JSON, one with GML only, an OGC API
@@ -311,7 +313,8 @@ breaking changes. The deprecated `acr-map-generator/stage` files are refused wit
 | road_marks | roads, junctions, surface, centreline, road_photos | the painted lines read in those photos: centre and edge lines, arrows, pedestrian crossings, stop and give-way lines, with their wear (`build/road_marks/marks.json`) |
 | scenery | centreline, pointcloud, junctions | trees and buildings within `[scenery] max_distance_m` of the road from a classified point cloud (only with `[scenery]` enabled and a point cloud provider): tree tops, heights, crowns and kinds (land cover), building footprints, grass, shrub and stone samples and bare-rock masks (`cover.json`, `rock_*.npz`); `build/scenery/` |
 | package | terrain, corridor, centreline | stage package |
-| stage_ir | terrain, corridor, vista, imagery, ground_classes, centreline, surface, junctions, pavements, road_marks, scenery | Stage IR, one folder per variant (the ground bake's encoded tiles kept in `build/ground_bake/`, encoded again only when their image or the encoder changes) |
+| tree_heights | terrain, corridor, centreline, junctions | in place of `scenery` where no point cloud covers the stage: trees only, from the country's measured canopy height, else the worldwide estimated one (`process/tree_heights.py`); the same files in `scenery/` |
+| stage_ir | terrain, corridor, vista, imagery, ground_classes, centreline, surface, junctions, pavements, road_marks, scenery or tree_heights | Stage IR, one folder per variant (the ground bake's encoded tiles kept in `build/ground_bake/`, encoded again only when their image or the encoder changes) |
 | replay_cameras | stage_ir | the replay's cameras of each Stage IR, in its folder (`replay/cameras.json`): where they stand and hand over, and how much of the road they see the car on. Its parameters are the stage file's `[replay]` and each variant's own `replay`, so a camera moved by hand makes this step and the stage's install out of date, not the Stage IR |
 
 Each step's **fingerprint** hashes its parameters (stage-file sections and module constants), the fingerprints

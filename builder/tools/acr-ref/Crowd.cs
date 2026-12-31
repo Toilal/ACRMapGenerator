@@ -272,7 +272,7 @@ internal static class Crowd
         var heard = groups.Where(g => g.Count >= MinVoices).ToList();
         List<int> spawners = [spawner, .. RaceSectors.CopyActor(pkg, mappings, Spawner, spawner, groups.Count - 1, n => $"AcrMgCrowd_{n}")];
         List<int> sounds = [sound, .. RaceSectors.CopyActor(pkg, mappings, Sound, sound, heard.Count - 1, n => $"AcrMgCrowdSound_{n}")];
-        if (heard.Count == 0) Marshals.RemoveActors(pkg, sounds);
+        if (heard.Count == 0) Marshals.RemoveActors(pkg, mappings, sounds);
 
         foreach (var (group, k) in groups.Select((g, k) => (g, k)))
         {
@@ -440,7 +440,7 @@ internal static class Crowd
         int withSound = groups.Count(g => g!["sound"] is not null);
         C(voices == withSound, $"crowd: {voices} of {withSound} groups' voices where they stand");
         int level = Marshals.Level(pkg);
-        var others = RaceSectors.Actors(pkg, level, [.. known]).Where(a => !known.Contains(a)).Select(pkg.ExportClass).Where(c => c != "WorldSettings").ToList();
+        var others = RaceSectors.Actors(pkg, mappings, level, [.. known]).Where(a => !known.Contains(a)).Select(pkg.ExportClass).Where(c => c != "WorldSettings").ToList();
         C(others.Count == 0, $"crowd: nothing else in its level{(others.Count > 0 ? ": " + string.Join(", ", others) : "")}");
         var persistent = new LegacyPackage(HostPaths.Resolve(root, Scenery.Persistent));
         int streams = Enumerable.Range(0, persistent.ExportCount).Count(e => persistent.ExportName(e) == LevelName + "Streaming" && persistent.ExportClass(e) == "LevelStreamingAlwaysLoaded");
@@ -462,6 +462,29 @@ internal static class Crowd
         if (longest > LongM) return $"a group {longest:0} m long";
         var crowd = Groups([.. Enumerable.Range(0, 40).Select(k => P(k % 8, k / 8))]);   // 40 in 7 x 4 m
         return crowd.Count == 3 && crowd.Sum(g => g.Count) == 40 && crowd.All(g => g.Count <= Most) ? null : $"40 people in groups of {string.Join(", ", crowd.Select(g => g.Count))}";
+    }
+
+    /// stage-selftest --crowd-cell: the level's actor list has every actor once, however many groups there are (the first
+    /// spawner's and sound's copies in the cell, as Build makes them).
+    public static string? SelfTestList(string path, string usmap)
+    {
+        var mappings = ReplayCameras.Mappings(usmap);
+        foreach (var (groups, heard) in from g in Enumerable.Range(1, 100) from h in new[] { 0, 1, 2, g } where h <= g select (g, h))
+        {
+            var pkg = new LegacyPackage(path);
+            Marshals.AsLevel(pkg, LevelName, HostCell, mappings);
+            int level = Marshals.Level(pkg), spawner = Only(pkg, SpawnerClass), sound = Only(pkg, SoundClass);
+            var had = RaceSectors.Actors(pkg, mappings, level, [spawner, sound]);
+            var made = RaceSectors.CopyActor(pkg, mappings, Spawner, spawner, groups - 1, n => $"AcrMgCrowd_{n}");
+            made.AddRange(RaceSectors.CopyActor(pkg, mappings, Sound, sound, heard - 1, n => $"AcrMgCrowdSound_{n}"));
+            if (heard == 0) { Marshals.RemoveActors(pkg, mappings, [sound]); had.Remove(sound); }
+            try
+            {
+                if (!RaceSectors.Actors(pkg, mappings, level, [spawner]).SequenceEqual([.. had, .. made])) return $"{groups} groups, {heard} with voices: another list";
+            }
+            catch (InvalidDataException x) { return $"{groups} groups, {heard} with voices: {x.Message}"; }
+        }
+        return null;
     }
 
     /// stage-selftest --crowd-cell <a legacy cell of the game with spawners>: its people read and written again are its bytes.

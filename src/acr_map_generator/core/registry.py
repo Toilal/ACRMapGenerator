@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
     from .copc import Points
 
-KINDS = ("terrain", "roads", "imagery", "canopy", "pointcloud", "landcover", "landuse", "groundcover")
+KINDS = ("terrain", "roads", "imagery", "canopy", "pointcloud", "landcover", "landuse", "groundcover", "treeheight")
 
 USER_AGENT = "acr-map-generator/0.1"
 
@@ -162,7 +162,8 @@ class Provider(Protocol):
 
 
 class GridProvider(Provider, Protocol):
-    """terrain (heights above sea level, m) and canopy (height above the ground, m): a float32 GeoTIFF on a grid."""
+    """terrain (heights above sea level, m), canopy (height above the ground, m, measured) and treeheight (the same,
+    estimated: for the trees only, process/tree_heights.py): a float32 GeoTIFF on a grid."""
 
     def fetch_bbox(
         self, bbox: tuple[float, float, float, float], res: float, out: Path, crs: str, quiet: bool = True

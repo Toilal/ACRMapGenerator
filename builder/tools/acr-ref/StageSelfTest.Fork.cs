@@ -52,8 +52,32 @@ internal static partial class StageSelfTest
         var groups = Crowd.SelfTestGroups();
         check(groups is null, "crowd: groups of those near each other, a long one in parts" + (groups is null ? "" : $": {groups}"));
         if (o.Named.GetValueOrDefault("crowd-cell") is not { } cell) return;
+        var list = Crowd.SelfTestList(cell, o.Usmap);
+        check(list is null, "crowd: up to 100 groups, each in the level's actor list" + (list is null ? "" : $": {list}"));
         var baked = Crowd.SelfTest(cell, o.Usmap, out int people);
         check(baked is null, $"crowd: the game's {people} people written again from their values are their bytes" + (baked is null ? "" : $": {baked}"));
+    }
+
+    /// With --pacenote-map <config/pacenote-map.toml>: the distances before and after a call without a corner (a crest on a
+    /// straight) each become a row and are counted so; stage-check refuses a build whose distances are lost (#729).
+    static void NoteDistanceTest(Options o, Action<bool, string> check)
+    {
+        if (o.Named.GetValueOrDefault("pacenote-map") is not { } map) return;
+        Pacenotes.Dr2Token Corner(int call, double at) => new(call, 1, at - 90, "corner", "left", "4", null, [], CornerStartGate: at, CornerEndGate: at + 20);
+        Pacenotes.Dr2Token Note(int call, double at) => new(call, 1, at - 90, "note", null, null, null, [], CornerStartGate: at, CornerEndGate: at + 10, Extras: ["Crest"]);
+        Pacenotes.Dr2Token Dist(int call, double at, double metres) => new(call, 2, at - 90, "distance", null, null, metres, []);
+        // corner 200-220, 100 m, crest 320-330, 60 m, corner 390-410, 80 m, crest 490-500, then the finish at 700
+        List<Pacenotes.Dr2Token> tokens = [Corner(1, 200), Dist(1, 200, 100), Note(2, 320), Dist(2, 320, 60), Corner(3, 390), Dist(3, 390, 80), Note(4, 490),
+                                           new(5, 1, 650, "finish", null, null, null, [])];
+        var line = Curvature.FromPoints(Enumerable.Range(0, 1000).Select(i => ((double)i, 0.0)).ToList());
+        var report = new System.Text.Json.Nodes.JsonObject();
+        var rows = Pacenotes.Generate(tokens, x => x, line, 100, 700, 800, Toml.Load(map), report);
+        var d = report["distance_calls"]!;
+        int used = d["rows_called_with_dr2_value"]!.GetValue<int>(), lost = d["dr2_dropped_corner_not_adjacent"]!.GetValue<int>(), doubled = d["dr2_superseded"]!.GetValue<int>();
+        var said = rows.SelectMany(r => r.Tokens).Where(t => t.StartsWith("Dist")).ToList();
+        bool inOrder = string.Join(" ", said).Contains("Dist100 Dist60 Dist80");
+        check(used == 3 && lost == 0 && doubled == 0 && inOrder,
+              $"pacenotes: the distances round calls without a corner: {used} of 3 a row, {lost} dropped, {doubled} superseded ({string.Join(" ", said)})");
     }
 
     /// A mesh in a texture of its own (VisualObjects.OwnTexture.cs).

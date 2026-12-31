@@ -142,7 +142,7 @@ TREE_MESHES.update(MORE_TREES)
 BYTES_PER_TRIANGLE = 210
 COUNTRY_PALETTE = {"ES": "mediterranean", "PT": "mediterranean", "GR": "mediterranean", "IT": "mediterranean",
                    "HR": "mediterranean", "FR": "temperate", "GB": "temperate", "DE": "temperate",
-                   "CH": "temperate", "RE": "temperate",
+                   "CH": "temperate", "RE": "temperate", "JP": "temperate",
                    "EE": "boreal", "FI": "boreal", "SE": "boreal", "NO": "boreal", "LV": "boreal"}  # fmt: skip
 DEFAULT_PALETTE = "mediterranean"  # palette = "auto" in a country COUNTRY_PALETTE does not list: a guess, shown as one
 BUILDING_TEMPLATE = "acrmg_building"  # a box: a footprint no game house fits
@@ -793,11 +793,13 @@ def load(stage: Stage) -> tuple[list[dict], list[dict]]:
     except (OSError, ValueError, KeyError):
         return [], []
     try:
-        by_shape = json.loads((d / "index.json").read_text(encoding="utf-8"))["landcover"] is None
+        index = json.loads((d / "index.json").read_text(encoding="utf-8"))
+        by_shape = index["landcover"] is None
     except (OSError, ValueError, KeyError):
         by_shape = False
     if by_shape:
-        if palette_name(stage) in LOW_AS_FOREST:
+        # trees from a map of heights (process/tree_heights.py) have the share of conifers asked for already
+        if palette_name(stage) in LOW_AS_FOREST and not index.get("heights"):
             trees = low_as_forest(trees)
         trees = as_mapped(trees, class_lookup(stage.area))
     return trees, blds

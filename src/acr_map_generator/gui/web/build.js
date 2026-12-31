@@ -89,7 +89,7 @@ function showBuildNone() {
   $("build-title").textContent = t("build.title");
   $("build-meta").replaceChildren(el("div", { className: "muted", textContent: t("build.none") }));
   build.ir = null;
-  for (const id of ["build-steps", "build-result", "build-start", "build-errors", "build-ir", "build-roadside"]) $(id).replaceChildren();
+  for (const id of ["build-steps", "build-result", "build-start", "build-errors", "build-ir", "build-roadside", "build-trees"]) $(id).replaceChildren();
   $("build-progress").hidden = !build.job || !build.job.running;
   updateBuildButtons();
 }
@@ -104,6 +104,7 @@ build.select = async function (o, keepView = false) {
   loadSidePreview(o);
   boxes.load(o); // the props and rally items the legend's boxes show
   renderRoadside(o);
+  renderTreesOff(o);
   if (build.view && build.view.stage_id !== o.stage_id) build.view = build.ir = null; // another stage's: never drawn as this one's
   await loadBuilt(o, !keepView);
 };
@@ -187,6 +188,32 @@ function drawRoadside() {
   );
 }
 
+// the stage's data can place trees, and they are off (the default): said, or the bare stage looks like a fault (#731)
+async function treesOff(label) {
+  const s = await api("scenery", label).catch(() => null);
+  return !!s && s.file && s.support.ok && s.support.trees && !(s.config.enabled && s.config.trees);
+}
+async function renderTreesOff(o) {
+  const box = $("build-trees");
+  box.replaceChildren();
+  const off = await treesOff(o.label);
+  if (state.stage !== o || state.stepNo !== STEP.build) return;
+  if (!off) return box.replaceChildren(); // asked twice in a row: the last answer stands
+  const go = el("button", { textContent: t("build.trees.go") });
+  go.onclick = () => {
+    terrain.seekScenery = true;
+    setStep(STEP.terrain);
+  };
+  box.replaceChildren(el("div", { className: "muted", textContent: t("build.trees.off") }), el("div", { className: "row tight" }, go));
+}
+// after a Fetch: the same in the status line, unless something else has been said since
+async function sayTreesOff(stageIds) {
+  const said = $("status").textContent;
+  const off = [];
+  for (const o of state.outlines.filter((x) => stageIds.includes(x.stage_id))) if (await treesOff(o.label)) off.push(shown(o));
+  if (off.length && $("status").textContent === said) setStatus(`${said} · ${t("build.trees.fetched", { stages: off.join(", ") })}`);
+}
+
 async function loadBuilt(o, fit) {
   const run = (build.asked = (build.asked || 0) + 1);
   const drive = variants.name() || null; // a variant picked: its Stage IR (#530)
@@ -224,7 +251,7 @@ function renderBuilt(v, fit) {
 
 // Build lists the build's own steps; the data steps (fetched in Route: pipeline.FETCH_STEPS, the same list) are one row,
 // "data". A step that waits for its server is no reason to fetch
-const FETCH_STEPS = ["terrain", "roads", "route", "reach", "side_candidates", "canopy", "junctions", "corridor", "pointcloud", "vista", "imagery", "landuse", "groundcover", "ground_classes", "centreline", "pavements", "road_photos", "scenery"];
+const FETCH_STEPS = ["terrain", "roads", "route", "reach", "side_candidates", "canopy", "junctions", "corridor", "pointcloud", "vista", "imagery", "landuse", "groundcover", "ground_classes", "centreline", "pavements", "road_photos", "scenery", "tree_heights"];
 function buildRows(rows) {
   const data = rows.filter((r) => FETCH_STEPS.includes(r.step) && r.state !== "n/a");
   const ok = data.every((r) => r.state === "ok" || r.waiting);
@@ -981,6 +1008,7 @@ async function pollBuild() {
     const errs = Object.entries(j.errors);
     const ended = ["done", "failed", "cancelled"].includes(j.state) ? `build.status.${j.fetch ? "fetch" : "build"}.${j.state}` : "build.status.ended";
     setStatus(`${t(ended, { state: j.state, seconds: j.seconds })}${errs.length ? `: ${errs.map(([k, v]) => `${k}: ${v}`).join("; ")}` : ""}`);
+    if (j.fetch && j.state === "done") sayTreesOff(j.stages);
     $("build-errors").replaceChildren(...errs.map(([k, v]) => el("div", { textContent: `${k}: ${v}` })));
     await refreshStates();
     refreshFetch().then(() => {

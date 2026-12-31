@@ -371,7 +371,41 @@ def _centreline(st: Stage):
 def _scenery(st: Stage):
     from .process.scenery import build_scenery
 
-    return build_scenery(st)
+    out = build_scenery(st)
+    for layer in ("tree_heights", "tree_heights_roofs"):  # its trees are gone, its credit with them
+        manifest.drop(st.area, layer)
+    return out
+
+
+def _scenery_outputs(st: Stage, heights: bool) -> list[Path | None]:
+    """The files of the trees and buildings; None (missing) where the other step made them, the point cloud's
+    (scenery) or the map of tree heights' (tree_heights): both write them in the same place."""
+    from .process.tree_heights import made_here
+
+    d = st.area.data_dir / "scenery"
+    files = [d / f for f in ("index.json", "trees.json", "buildings.json", "cover.json")]
+    return files if made_here(st) == heights or not files[0].exists() else [None]
+
+
+def _tree_heights(st: Stage):
+    from .process.tree_heights import build_tree_heights
+
+    return build_tree_heights(st)
+
+
+def _height_source(st: Stage):
+    from .process.tree_heights import source
+
+    return source(st)
+
+
+def _tree_heights_params(st: Stage) -> dict:
+    from .core.road_edges import read_edges
+
+    cfg, p = st.config.scenery, _height_source(st)
+    return {"max_distance_m": cfg.max_distance_m, "far_trees_m": cfg.far_m, "clearance_m": cfg.clearance_m,
+            "conifer_pct": cfg.conifer_pct, "edges": read_edges(st.path),
+            "provider": p.info.id if p else None}  # fmt: skip
 
 
 def _scenery_params(st: Stage) -> dict:
@@ -725,15 +759,26 @@ STEPS: list[Step] = [
         ("centreline", "junctions"),  # reads the point cloud itself ({pointcloud}), not the pointcloud step's output
         _scenery_params,
         _scenery,
-        lambda st: [
-            st.area.data_dir / "scenery" / f for f in ("index.json", "trees.json", "buildings.json", "cover.json")
-        ],
+        lambda st: _scenery_outputs(st, False),
         code=_code(
             ("process/scenery.py", "{pointcloud}", "{landcover}", "core/laz.py", "process/pointcloud.py"),
             CENTRELINE_CODE,
         ),
         doc="trees and buildings beside the road, found in a classified LiDAR point cloud ([scenery])",
         optional=lambda st: st.config.scenery.enabled and _provider(st, "pointcloud") is not None,
+    ),
+    Step(
+        "tree_heights",
+        ("terrain", "corridor", "centreline", "junctions"),
+        _tree_heights_params,
+        _tree_heights,
+        lambda st: _scenery_outputs(st, True),
+        code=_code(
+            ("process/tree_heights.py", "core/warp.py", "process/scenery.py", "core/laz.py", "process/pointcloud.py"),
+            CENTRELINE_CODE,
+        ),
+        doc="trees beside the road from a map of tree heights, where no point cloud covers the stage ([scenery])",
+        optional=lambda st: st.config.scenery.enabled and _height_source(st) is not None,
     ),
     Step(
         "package",
@@ -772,7 +817,8 @@ STEPS: list[Step] = [
             "pavements",
             "road_marks",
             "scenery",
-        ),
+            "tree_heights",
+        ),  # fmt: skip
         lambda st: {
             **_stage_params(st),
             "links": [x.model_dump() for x in st.config.links],
@@ -780,7 +826,8 @@ STEPS: list[Step] = [
             "menu_images": _menu_fingerprint(st),
             "roadside": st.config.roadside.model_dump(),
             "road_lines": st.config.road_lines.model_dump(),
-            "scenery": st.config.scenery.model_dump(),
+            # the conifers' share is the tree_heights step's, which this one waits for
+            "scenery": st.config.scenery.model_dump(exclude={"conifer_pct"}),
             **({"planting": st.config.planting.model_dump()} if st.config.planting.trees else {}),
             "rally": st.config.rally.model_dump(exclude=set(rally_mod.INSTALL_ONLY)),  # the install's
             # the builder places the game's meshes by reference: the scenery's caps (export/scenery.caps)
@@ -872,6 +919,7 @@ FETCH_STEPS = (
     "pavements",
     "road_photos",
     "scenery",
+    "tree_heights",
 )
 
 
@@ -1005,6 +1053,7 @@ KEPT_BY_PLACE = {
     "groundcover": ("groundcover", ("*/cover_*.npz",)),
     "road_photos": ("road_photos", ("*/*.jpg",)),
     "scenery": ("scenery", ("lc_*.tif",)),
+    "tree_heights": ("scenery", ("h_*.tif",)),
 }
 
 

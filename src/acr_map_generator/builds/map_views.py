@@ -851,7 +851,11 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
             a = None
     # the trees and buildings, the pavements: to fetch when never found; out of date (the road's edges drawn since), the
     # build does it
-    todo = [k for k, v in rows.items() if v != "ok" and (k not in ("scenery", "pavements") or v == "missing")]
+    todo = [
+        k
+        for k, v in rows.items()
+        if v != "ok" and (k not in ("scenery", "tree_heights", "pavements") or v == "missing")
+    ]
     fb = _imagery_fallback_view(st)
     if fb and "imagery" in todo:
         fb["answers"] = (answers or {}).get(fb["failed"])
