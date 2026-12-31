@@ -213,7 +213,7 @@ def test_look_keeps_other_roadside_keys():
 
     text = VALID + "\n[roadside]\nenabled = true\nwalls = false\nditch_depth_m = 0.3\n"
     want = {"road_look": {}, "guardrails": True, "parapets": True, "ditches": True, "walls": False, "rockfaces": True}
-    want["pavements"] = True
+    want["pavements"] = want["railings"] = True
     assert read_look(text) == want | {"road_lines": True, "advanced": ADVANCED_DEFAULTS}  # a kind not written: on
     text = set_look(text, {"ditches": False})
     rs = parse_stage(text).roadside

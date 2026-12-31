@@ -426,3 +426,15 @@ def test_a_measurement_is_of_the_centre_line_it_was_made_along(tmp_path, monkeyp
     assert "WARNING" in capsys.readouterr().out
     goes([0, 0, 6], [9, 0, 6], left_m=[3, 3])  # its heights and edges only
     assert pv.load_pavements(None) == {"left": []}
+
+
+def test_a_pavement_on_a_bridge_is_found_and_as_wide_as_its_deck():
+    """No map of the ground nor buildings over a river: the deck's points say it is sealed, and where it ends."""
+    points = _points(_left_pavement)
+    deck = points[(points[:, 1] > -HALF) & (points[:, 1] < KERB + 1.4)]
+    cl = _line()
+    half, none = np.full(len(cl), HALF), np.zeros((0, 3))
+    find = lambda decks: pv.measure(points, none, cl, (half, half), 0.0 * half, None, (), decks=decks)["left"]  # noqa: E731
+    assert find(None) == []
+    (r,) = find(deck)
+    assert r.width_m == pytest.approx(1.4, abs=0.1) and r.from_m == pytest.approx(FROM, abs=0.5)

@@ -227,8 +227,8 @@ def test_a_drive_by_a_bridge_leaves_the_bridges_guardrail():
     drops = [Drop(a, a + 0.5, a + 4.5, a + 5.0, 0.02) for a in (94.0, 106.0)]
     side = [Run(60.0, 170.0, 0.12, 2.0, s, s * 0 + HW, drops=drops)]
     plan = rs.plan_roadside(
-        Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), structures=[{"from_m": 100.0, "to_m": 106.0}],
-        pavements={"left": side, "right": []},
+        Terrain(), cl, hw, cf, RoadsideConfig(enabled=True, railings=False),
+        structures=[{"from_m": 100.0, "to_m": 106.0}], pavements={"left": side, "right": []},
     )  # fmt: skip
     g = plan.guardrail["left"]
     assert g[(plan.s >= 100) & (plan.s <= 106)].all()
@@ -1031,7 +1031,7 @@ def test_generate_places_nothing_while_no_kind_is_turned_on():
     from types import SimpleNamespace
 
     for cfg in (RoadsideConfig(), RoadsideConfig(enabled=True, ditches=False, guardrails=False, parapets=False,
-                                                 walls=False, rockfaces=False, pavements=False)):  # fmt: skip
+                                                 walls=False, rockfaces=False, pavements=False, railings=False)):  # fmt: skip
         stage = SimpleNamespace(name="x_t", config=SimpleNamespace(roadside=cfg))
         with pytest.raises(ValueError, match="no roadside kind"):
             rs.generate_runs(stage)
@@ -1678,3 +1678,113 @@ def test_a_spectator_keeps_its_simple_shape_in_the_3d_view():
     got = ir_roadside({"objects": objects})
     assert len(got["pieces"]) == 2 and list(got["models"]) == ["acrmg_rally_parked_car_sedan_blue"]
     assert got["models"]["acrmg_rally_parked_car_sedan_blue"]["materials"][0].endswith("MI_SedanBMainBlue")
+
+
+def _paved(sides, width=2.0, a=90.0, b=240.0):
+    from acr_map_generator.process.pavements import Run
+
+    s = np.arange(a, b + 1)
+    return {side: [Run(a, b, 0.12, width, s, s * 0 + HW)] if side in sides else [] for side in ("left", "right")}
+
+
+BRIDGE = [{"from_m": 100.0, "to_m": 230.0}]
+
+
+def test_a_bridge_has_a_railing_behind_its_pavement():
+    """On the side with a pavement a railing at its back, over the bridge; a guardrail on the other, or on both with
+    the railings off."""
+    cl, hw, cf = road()
+    cfg = RoadsideConfig(enabled=True)
+    plan = rs.plan_roadside(Terrain(), cl, hw, cf, cfg, structures=BRIDGE, pavements=_paved({"left"}))
+    on = (plan.s >= 100) & (plan.s <= 230)
+    assert (plan.railing["left"] == on).all() and not plan.guardrail["left"].any()
+    assert plan.guardrail["right"][on].all() and not plan.railing["right"].any()
+    obj, meshes, _ = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
+    mine = [i["transform"] for i in obj["instances"] if i["id"].startswith("railing_left")]
+    assert len(mine) == 65 and rs.RAILING_TEMPLATE + "bars" in meshes
+    for t in mine:
+        assert -t["position"][2] == pytest.approx(HW + rs.VERGE - rs.AT_BACK, abs=0.02)  # the deck's edge
+        assert t["position"][1] == pytest.approx(Z0 + 0.12, abs=0.05)  # on the pavement
+    off = cfg.model_copy(update={"railings": False})
+    plan = rs.plan_roadside(Terrain(), cl, hw, cf, off, structures=BRIDGE, pavements=_paved({"left"}))
+    assert plan.guardrail["left"][on].all() and not plan.railing["left"].any()
+
+
+def test_a_narrow_strip_or_a_short_pavement_on_a_bridge_keeps_its_guardrail():
+    cl, hw, cf = road()
+    cfg = RoadsideConfig(enabled=True)
+    for paved in (_paved({"left"}, width=0.8), _paved({"left"}, a=90.0, b=140.0)):
+        plan = rs.plan_roadside(Terrain(), cl, hw, cf, cfg, structures=BRIDGE, pavements=paved)
+        assert not plan.railing["left"].any() and plan.guardrail["left"][(plan.s >= 100) & (plan.s <= 230)].all()
+
+
+def test_a_placed_railing_has_its_own_style_and_height():
+    """Each placed one keeps its own, also side by side; the rules put no guardrail beside it."""
+    cl, hw, cf = road()
+    runs = [
+        {"kind": "railing", "side": "right", "from_m": 100.0, "to_m": 160.0, "style": "rails", "height_m": 1.2},
+        {"kind": "railing", "side": "right", "from_m": 162.0, "to_m": 230.0},
+    ]
+    plan = rs.plan_roadside(
+        Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), structures=BRIDGE, runs=runs, rule_kinds={"guardrail"}
+    )
+    assert not plan.guardrail["right"][(plan.s >= 100) & (plan.s <= 230)].any()
+    placed = [r for r in plan.runs if r["kind"] == "railing"]
+    assert [(r.get("style"), r.get("height_m")) for r in placed] == [("rails", 1.2), (None, None)]
+    obj, _, _ = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
+    high = {i["template"]: (i["transform"]["scale"] or [1, 1, 1])[1] for i in obj["instances"] if "railing" in i["id"]}
+    assert high == {rs.RAILING_TEMPLATE + "rails": 1.2, rs.RAILING_TEMPLATE + "bars": 1.0}
+
+
+def test_a_parapet_on_a_bridge_stands_on_the_deck():
+    """Down to the deck, not to the river: no taller than it stands above it, at the back of the pavement."""
+    cl, hw, cf = road()
+    deep = [{"kind": "parapet", "side": "right", "from_m": 100.0, "to_m": 230.0, "height_m": 1.0}]
+
+    class River(Terrain):
+        def sample(self, e, n):
+            return np.where(np.abs(np.asarray(n) - OY) > HW, Z0 - 10, super().sample(e, n))
+
+    plan = rs.plan_roadside(
+        River(), cl, hw, cf, RoadsideConfig(enabled=True), structures=BRIDGE, runs=deep, pavements=_paved({"right"})
+    )
+    obj, _, _ = rs.build_objects(plan, River(), cl, hw, cf, (OX, OY), 0.0, 400.0)
+    walls = [i["transform"] for i in obj["instances"] if i["id"].startswith("parapet_right")]
+    assert max(t["scale"][1] for t in walls) < 1.0 + rs.PARAPET_SINK + 0.1
+    assert all(t["position"][2] > HW + 0.8 for t in walls)
+
+
+def test_what_a_railing_can_say_in_a_stage_file():
+    from pydantic import ValidationError
+
+    from acr_map_generator.core.stage import RoadsideRun
+
+    at = {"side": "left", "start": (0, 0), "end": (0, 1)}
+    assert RoadsideRun(kind="railing", style="rails", height_m=1.1, **at).style == "rails"
+    for bad in (
+        {"kind": "guardrail", "style": "bars"}, {"kind": "guardrail", "height_m": 1.0}, {"kind": "railing", "height_m": 0.2},
+        {"kind": "pavement", "height_m": 0.4},
+    ):  # fmt: skip
+        with pytest.raises(ValidationError):
+            RoadsideRun(**bad, **at)
+
+
+def test_a_bridge_has_its_railing_while_its_pavement_is_not_placed_yet():
+    cl, hw, cf = road()
+    plan = rs.plan_roadside(
+        Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), structures=BRIDGE, walked=_paved({"right"})
+    )
+    assert {r["kind"] for r in plan.runs if r["side"] == "right" and r["from_m"] < 230 and r["to_m"] > 100} == {
+        "railing"
+    }
+    assert not any(r["kind"] == "pavement" for r in plan.runs)
+
+
+@pytest.mark.parametrize("style", sorted(rs.RAILING_STYLES))
+def test_the_3d_view_draws_the_railings(style):
+    from acr_map_generator.builds.scene3d import ir_roadside
+
+    name = rs.RAILING_TEMPLATE + style
+    at = {"position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": None}
+    ir = {"objects": {"render": {"file": "render/objects.glb"}, "instances": [{"template": name, "transform": at}]}}
+    assert list(ir_roadside(ir)["pieces"]) == [name]
