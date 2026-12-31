@@ -109,7 +109,7 @@ class RemoteInstaller:
             "states",
             timeout=LONG_S,
             project=project.id,
-            stages=[sid for _, sid in project.stages],
+            stages=[sid for _, sid in project.stages if files.is_stage_id(sid)],
             description=project.options(read)["description"],
             lat=project.location.get("lat"),
         )
@@ -121,6 +121,20 @@ class RemoteInstaller:
         if not ids:
             return {}
         return {ids[a]: whose for a, whose in self._link.call("taken", ids=list(ids)).items() if a in ids}
+
+    def recorded(self, project: Project) -> set[str]:
+        """The stages (ids) of the project that the last install there put in the game."""
+        ids = {project.acr_id(k): sid for k, sid in project.stages}
+        return {ids[a] for a in self._link.call("recorded", ids=list(ids)).get("ids") or [] if a in ids}
+
+    def check_link(self) -> None:
+        """Raise when that PC cannot be asked: off, no longer paired or of another version."""
+        try:
+            self._same_version()
+        except NotPaired:
+            raise RuntimeError(self._row(False, "unpaired")["detail"]) from None
+        except NoAnswer:
+            raise RuntimeError(self._row(False, "noAnswer")["detail"]) from None
 
     def _job_there(self) -> bool:
         s = self._link.call("status")
@@ -188,6 +202,8 @@ class RemoteInstaller:
     def install_job(self, project: Project, labels: list[str], log) -> RemoteJob:
         read = project.read()
         todo = project.to_install(labels, read)
+        for sid, _, _ in todo:
+            check_name(sid)
         folder = _saved(project)
         if folder is None:
             raise RuntimeError("save the project first (Ctrl+S): the PC with the game gets a copy of it")
@@ -204,7 +220,7 @@ class RemoteInstaller:
                     "install",
                     project=project.id,
                     stages=[sid for sid, _, _ in todo],
-                    all=[sid for _, sid in project.stages],
+                    all=[sid for _, sid in project.stages if files.is_stage_id(sid)],
                     description=description,
                     lat=project.location.get("lat"),
                 )
@@ -224,6 +240,8 @@ class RemoteInstaller:
 
     def uninstall_job(self, project: Project, labels: list[str], log) -> RemoteJob:
         stages = [project.stage_id(k) for k in labels]
+        for sid in stages:
+            check_name(sid)
         return self._job("uninstall", "uninstall", log, project=project.id, stages=stages)
 
     def uninstall_lost_job(self, ids: list[str], log) -> RemoteJob:
@@ -297,6 +315,7 @@ class RemoteJob(Job):
     and is found again. Cancel stops it there; while that PC does not answer, it stops following only."""
 
     thread_name = "acrmg-remote"
+    patience: float | None = None  # seconds without an answer before it stops following; None: until stopped
 
     def __init__(self, kind: str, link: Link, log, begin: Callable[[RemoteJob], dict], sends: bool = False):
         super().__init__(log)
@@ -360,6 +379,7 @@ class RemoteJob(Job):
     def _follow(self, now: dict) -> str:
         """Its log and its steps, until it ends: how it ended."""
         since, lost, told = 0, False, False
+        silent = 0.0  # since when, once lost
         while True:
             if not self._id or now.get("id") != self._id:
                 raise RuntimeError("remote mode was closed before the end: install again")
@@ -385,16 +405,25 @@ class RemoteJob(Job):
                     if stop:
                         self.log(f"{self._link.machine.name} does not answer: what it was doing goes on there")
                         raise Cancelled() from None
+                    if lost and self.patience is not None and time.monotonic() - silent > self.patience:
+                        raise RuntimeError(
+                            f"{self._link.machine.name} no longer answers: what it was doing may go on there"
+                        ) from None
                     if not lost:
                         self.log(
                             f"the connection to {self._link.machine.name} was lost: it goes on there, trying again"
                         )
-                        lost = True
+                        lost, silent = True, time.monotonic()
                     continue
                 if lost:
                     self.log(f"{self._link.machine.name} answers again")
                     lost = False
                 break
+
+
+def check_name(sid: str) -> None:
+    if not files.is_stage_id(sid):
+        raise RuntimeError(f"{sid}: name its folder with small letters, digits and _ only, for the other PC")
 
 
 def _saved(project: Project | None) -> Path | None:

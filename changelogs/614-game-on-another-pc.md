@@ -6,7 +6,8 @@
   files that changed are sent, and an install goes on if the connection is lost. Test play opens the game there. Pairing is
   done once, and the status bar always shows whether that PC is connected. 8 · Install says on which PC it installs, and
   takes another colour when it is not this one. The app's window is not needed on the PC with
-  the game: remote mode reads the game's mappings and extracts its base files by itself, again after a game update. How: docs/remote-mode.md.
+  the game: remote mode reads the game's mappings and extracts its base files by itself, again after a game update. The command line's
+  `install` and `uninstall` go there too. How: docs/remote-mode.md.
 
 ### Fixed
 

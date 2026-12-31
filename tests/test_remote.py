@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from acr_map_generator import install
+from acr_map_generator import cli, install
 from acr_map_generator.core import paths
 from acr_map_generator.core import stage as stage_mod
 from acr_map_generator.gui.api import Api
@@ -431,6 +431,33 @@ def test_the_connection_lost_does_not_stop_the_install(there, project, server, g
     job.wait(30)
     assert job.snapshot()["state"] == "done"
     assert sum("answers again" in line for line in log) == 1
+
+
+def test_the_command_line_does_not_wait_for_ever(there, project, game_pc, monkeypatch):
+    (game_pc / "hold").touch()
+    job = there.install_job(project, ["T"], lambda line: None)
+    job.patience = 0.1
+    job.start()
+    wait_for(lambda: job.snapshot()["step"] == "build")
+
+    def cut(*args, **kw):
+        raise client.NoAnswer("the cable")
+
+    with monkeypatch.context() as m:
+        m.setattr(client.Link, "call", cut)
+        job.wait(10)
+    (game_pc / "hold").unlink()
+    s = job.snapshot()
+    assert s["state"] == "failed" and "no longer answers" in s["error"]
+
+
+def test_only_the_stage_named_is_taken_out(there, project, game_pc):
+    run(there.install_job(project, ["T"], lambda line: None))
+    (game_pc / "acr/install/state.json").write_text(json.dumps({"ids": ["AcrMgXSS1"]}))
+    both = Project({"id": "x"}, [("a", "x_ss1"), ("b", "x_ss_1")])  # AcrMgXSS1 and AcrMgXSs1
+    assert there.recorded(both) == {"x_ss1"}
+    with pytest.raises(RuntimeError, match="small letters"):
+        there.uninstall_job(Project({"id": "x"}, [("a", "x_SS1")]), ["a"], lambda line: None)
 
 
 def test_a_name_taken_there_is_known_before_anything_is_sent(there, project, game_pc, tmp_path, monkeypatch):
@@ -1022,6 +1049,47 @@ def test_the_page_installs_there_once_paired(server, project, game_pc, monkeypat
     assert "remote" not in api.install_states()  # this PC again
     assert api.remote_forget()["remote"]["name"] is None
     assert identity.paired() == {}
+
+
+def test_the_command_line_installs_there_too(server, project, game_pc, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "migrate_old_work", lambda: None)
+    for name in ("install_job", "uninstall_job"):
+        monkeypatch.setattr(install, name, lambda *a, **kw: pytest.fail("not on this PC"))
+
+    def go(*args):
+        monkeypatch.setattr(sys, "argv", ["acr-map-generator", *args])
+        try:
+            cli.main()
+        except SystemExit as e:
+            return e.code, capsys.readouterr().out
+        return 0, capsys.readouterr().out
+
+    m = client.pair(["127.0.0.1"], server.server_address[1], server.pairer.key)
+    client.use(True)
+    container = install.container(ACR, install.mods_dir(tmp_path / "game"))
+    code, out = go("uninstall", "x_t")
+    assert code == 1 and "not installed: x_t" in out
+    code, out = go("install", "x_t")
+    assert code == 0 and f"on {m.name}" in out and container.is_file(), out
+    odd = stage_mod.project_dir("x") / "SS2" / "SS2.toml"  # a name that the other PC does not take
+    odd.parent.mkdir()
+    odd.write_text("", encoding="utf-8")
+    code, out = go("install", "--all", "x")
+    assert code == 0 and "left out: x_SS2" in out, out
+    whole = Project(project.location, [*project.stages, ("odd", "x_SS2")])
+    assert RemoteInstaller(m).states(whole)["stages"]["T"]["state"] == "installed"
+    container.unlink()  # ~mods emptied by hand: still in the install's record
+    stage_mod.location_file(stage_mod.project_dir("x")).write_text("[location", encoding="utf-8")
+    monkeypatch.setattr(
+        needs, "requirements", lambda: [{"key": "dotnet", "ok": False, "title": ".NET", "detail": "no"}]
+    )
+    state = game_pc / "acr/install/state.json"
+    state.write_text(json.dumps({"ids": [ACR, "AcrMgXSS2"]}))  # SS2 was ss2 when it was installed
+    code, out = go("uninstall", "--all", "x")
+    assert code == 0 and "left out: x_SS2" in out and not install.read_state(game_pc)["ids"], out
+    stop(server)
+    code, out = go("uninstall", "x_t")
+    assert code == 1 and "does not answer" in out
 
 
 def test_the_projects_of_a_copy_are_apart(tmp_path, example_location):
