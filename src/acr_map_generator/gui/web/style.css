@@ -793,8 +793,13 @@ body.replay-tv :is(#v3-legend, #v3-mode-orbit, #v3-mode-drive) { display: none; 
 #v3-layers #v3-roadside::after { height: 6px; background: #cfd8dc; border: 1px solid #37474f; }
 #v3-layers #v3-rally::after { height: 6px; background: repeating-linear-gradient(90deg, #d50000 0 4px, #fff 4px 8px); border: 1px solid #888; }
 /* the ground: its own group above the layers' boxes, two buttons (the aerial imagery or the game's Ground look) */
+#v3-sky { font-size: 12px; display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: 4px 8px; padding-bottom: 6px; }
+#v3-sky select { font-size: 12px; grid-column: 1 / -1; }
+#v3-sky input { width: 100%; min-width: 0; margin: 0; }
 #v3-ground { font-size: 12px; display: flex; align-items: center; gap: 8px; padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }
 #v3-ground[hidden] { display: none; }
+#v3-ground-note, #v3-models-note { font-size: 11px; max-width: 220px; opacity: .8; }
+#v3-ground-note[hidden], #v3-models-note[hidden] { display: none; }
 #v3-ground .v3-seg { display: flex; margin-left: auto; border: 1px solid var(--line); overflow: hidden; }
 #v3-ground .v3-seg button { font-size: 12px; padding: 2px 8px; border: 0; background: transparent; color: var(--text); cursor: pointer; }
 #v3-ground .v3-seg button + button { border-left: 1px solid var(--line); }
@@ -1136,6 +1141,10 @@ button.todo:hover { background: var(--todo-hover); border-color: var(--todo-hove
 .st-cols > section { min-width: 0; }
 .st-cols > section + section { border-left: 1px solid var(--line); padding-left: 28px; }
 .st-cols h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+#st-view3d { display: grid; grid-template-columns: 1fr 90px; gap: 4px 8px; align-items: center; }
+#st-view3d label { margin: 0; font-weight: normal; }
+#st-view3d input:disabled, #st-view3d label:has(+ input:disabled) { opacity: .45; }
+#st-view3d .wide { grid-column: 1 / -1; }
 .st-cols code { word-break: break-all; }
 .st-cols .actions { flex-wrap: wrap; } /* a narrow window: a button goes to the next line whole */
 .st-cols .actions button { white-space: nowrap; }

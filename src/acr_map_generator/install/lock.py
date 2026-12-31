@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import os
 import sys
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -15,21 +16,37 @@ TAKEN = "another app (ACR Map Generator or ACRMG Hub) is installing: try again o
 @contextlib.contextmanager
 def held(work: Path) -> Iterator[None]:
     """RuntimeError when another job has it."""
-    path = Path(work) / "acr" / "install" / "running.lock"
+    with waited(Path(work) / "acr" / "install" / "running.lock", TAKEN, wait=0):
+        yield
+
+
+@contextlib.contextmanager
+def waited(path: Path, taken: str, wait: float) -> Iterator[None]:
+    """The lock of this file, between processes and threads; RuntimeError(taken) when another still has it after `wait`
+    seconds."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    until = time.monotonic() + wait
     fd = os.open(path, os.O_RDWR | os.O_CREAT)
     try:
-        try:
-            if sys.platform == "win32":
-                import msvcrt
-
-                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise RuntimeError(TAKEN) from None
+        while not _locked(fd):
+            if time.monotonic() >= until:
+                raise RuntimeError(taken)
+            time.sleep(0.05)
         yield
     finally:
         os.close(fd)  # and with it the lock
+
+
+def _locked(fd: int) -> bool:
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
