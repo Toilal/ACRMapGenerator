@@ -44,7 +44,7 @@ step();
 camera.rotation.y = Math.PI;
 camera.position.z = -1900;
 step();
-camera.fov = 170; // no nearer, but wider
+camera.fov = 170; // no nearer, but wider: smaller too
 camera.position.z = -1950;
 camera.rotation.y = 0;
 step();

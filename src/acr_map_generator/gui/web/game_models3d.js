@@ -7,12 +7,13 @@ const AROUND_M = 40; // m from the camera: drawn wherever it looks
 // how far the camera goes (m) or turns (radians) before they are chosen again
 const STEP_M = 15,
   TURN = 0.17;
-// a tree far away is a picture of it, taken from YAWS sides at each of PITCHES heights (0 to 90 degrees), PICTURE_PX wide
+// a tree far away is a picture of it, taken from YAWS sides at each of PITCHES heights (0 to 90 degrees)
 const YAWS = 8,
   PITCHES = 4,
-  PICTURE_PX = 128,
   PICTURE = 0.11, // the share of the view under which it is one, when the model does not say the game's
   MARGIN = 1.04; // around the tree in its picture
+// how wide each is: about what the tree takes of a view 700 pixels high when it becomes one
+const pixelsOf = (screen) => 64 * Math.min(4, Math.ceil((700 * screen) / 64));
 const COLOURS = ["Tex Color", "ColorOpacity", "Texture Color/Opacity"]; // what each of the game's base materials calls it
 const GLASS = 0x26323a;
 
@@ -67,15 +68,22 @@ export const texturesOf = (models) => [
 // a lighter one when they would have more than `triangles`, those that look largest first
 export function nearest(places, from, to, half, zoom, triangles) {
   const near = [],
+    far = [], // the trees to draw as pictures, in any order
     seen = Math.cos(Math.min(Math.PI, half + 2 * TURN));
+  const pictured = (p) => p.levels.at(-1).triangles <= 2;
   for (const p of places) {
     const x = p.x - from.x,
       y = p.y - from.y,
       z = p.z - from.z,
       d = Math.hypot(x, y, z);
-    if (d < AROUND_M || x * to.x + y * to.y + z * to.z > seen * d) near.push([d / p.radius, p]);
+    if (d >= AROUND_M && x * to.x + y * to.y + z * to.z <= seen * d) continue;
+    const away = d / p.radius;
+    let level = 0;
+    while (zoom < p.levels[level + 1]?.screen * away) level++;
+    if (pictured(p) && level === p.levels.length - 1) far.push(p);
+    else near.push({ p, away, level });
   }
-  near.sort((a, b) => a[0] - b[0]);
+  near.sort((a, b) => a.away - b.away);
   const chosen = new Map(),
     cost = (p) => (chosen.has(p) ? p.levels[chosen.get(p)].triangles : 0);
   const take = (p, level) => {
@@ -83,10 +91,11 @@ export function nearest(places, from, to, half, zoom, triangles) {
     chosen.set(p, level);
   };
   // a picture costs next to nothing: every tree in view has at least that
-  for (const [, p] of near) if (p.levels.at(-1).triangles <= Math.min(2, triangles)) take(p, p.levels.length - 1);
-  for (const [away, p] of near) {
-    const level = p.levels.findIndex((l, i) => l.triangles <= triangles + cost(p) && !(zoom < p.levels[i + 1]?.screen * away));
-    if (level >= 0) take(p, level);
+  for (const { p } of near) if (pictured(p) && triangles >= 2) take(p, p.levels.length - 1);
+  for (const p of far) if (triangles >= 2) take(p, p.levels.length - 1);
+  for (const { p, level } of near) {
+    const fits = p.levels.findIndex((l, i) => i >= level && l.triangles <= triangles + cost(p));
+    if (fits >= 0) take(p, fits);
   }
   return chosen;
 }
@@ -125,7 +134,7 @@ function depthFromCorners(shader) {
   shader.fragmentShader = shader.fragmentShader.replace("#include <logdepthbuf_fragment>", "");
 }
 
-function materialOf(look, pictures, tree) {
+function materialOf(look, pictures) {
   const material = new THREE.MeshLambertMaterial({ side: look.twoSided ? THREE.DoubleSide : THREE.FrontSide });
   if (!look.texture) {
     material.color.set(GLASS);
@@ -143,10 +152,11 @@ function materialOf(look, pictures, tree) {
       .replace("void main() {", "uniform float tiling;\nvoid main() {")
       .replace("#include <uv_vertex>", "#include <uv_vertex>\n  vMapUv *= tiling;");
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", LEAVES);
-    if (look.leaves) shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", LEAF_NORMAL);
-    if (tree) depthFromCorners(shader);
+    if (!look.leaves) return;
+    shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", LEAF_NORMAL);
+    depthFromCorners(shader);
   };
-  material.customProgramCacheKey = () => (look.leaves ? "leaves" : "walls") + (tree ? " tree" : "");
+  material.customProgramCacheKey = () => (look.leaves ? "leaves" : "walls");
   return material;
 }
 
@@ -155,18 +165,19 @@ const SIDE = `
   vec3 up = vec3(-sin(pitch) * sin(yaw), cos(pitch), -sin(pitch) * cos(yaw));`;
 
 // The pictures of a tree, all in one texture: its colours without light, their square roots (8 bits are few for the dark
-// ones) times the coverage, as the smaller mips mix them with nothing; or
-// (of: "normal") which way they face
-function takePictures(geometry, looks, pictures, renderer, of, px) {
+// ones) times the coverage, as the smaller mips mix them with nothing; or (of: "normal") which way they face. `strength`:
+// what its colours are divided by, for none to be above 1. They are taken into `film`, whose four samples a pixel and
+// depth would be a waste to keep for each
+function takePictures(geometry, looks, pictures, renderer, of, film, strength) {
   const { center, radius } = geometry.boundingSphere;
-  const target = new THREE.WebGLRenderTarget(YAWS * px, PITCHES * px, {
+  const target = new THREE.WebGLRenderTarget(film.width, film.height, {
     generateMipmaps: true,
     minFilter: THREE.LinearMipmapLinearFilter,
-    samples: 4,
+    depthBuffer: false,
   });
   const materials = looks.map((look) => {
     const lit = materialOf(look, pictures);
-    const material = new THREE.MeshBasicMaterial({ map: lit.map, color: lit.color, side: lit.side, alphaTest: lit.alphaTest, toneMapped: false });
+    const material = new THREE.MeshBasicMaterial({ map: lit.map, color: lit.color.clone().multiplyScalar(1 / strength), side: lit.side, alphaTest: lit.alphaTest, toneMapped: false });
     material.onBeforeCompile = (shader) => {
       lit.onBeforeCompile(shader);
       const says = of === "colour" ? "sqrt(gl_FragColor.rgb)" : "0.5 + 0.5 * normalize(vFacing)";
@@ -194,11 +205,24 @@ function takePictures(geometry, looks, pictures, renderer, of, px) {
     camera = new THREE.OrthographicCamera(0, 2 * YAWS, 2 * PITCHES, 0, -2, 2);
   const clear = renderer.getClearColor(new THREE.Color()),
     alpha = renderer.getClearAlpha();
-  renderer.setRenderTarget(target);
+  const print = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      uniforms: { film: { value: film.texture } },
+      vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: "uniform sampler2D film; void main() { gl_FragColor = texelFetch(film, ivec2(gl_FragCoord.xy), 0); }",
+    }),
+  );
+  print.frustumCulled = false;
+  renderer.setRenderTarget(film);
   renderer.setClearColor(0, 0);
   renderer.clear();
   renderer.render(scene, camera);
+  renderer.setRenderTarget(target);
+  renderer.render(new THREE.Scene().add(print), camera);
   renderer.setRenderTarget(null);
+  print.geometry.dispose();
+  print.material.dispose();
   renderer.setClearColor(clear, alpha);
   mesh.dispose();
   for (const m of materials) m.dispose();
@@ -206,8 +230,9 @@ function takePictures(geometry, looks, pictures, renderer, of, px) {
 }
 
 // a square turned to the camera, with the tree's picture from the nearest side, lit as what is in it
-function pictureMaterial(colours, normals, { center, radius }) {
+function pictureMaterial(colours, normals, strength, { center, radius }) {
   const material = new THREE.MeshLambertMaterial({ map: colours, alphaTest: 0.4, alphaToCoverage: true });
+  material.color.setScalar(strength);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.normals = { value: normals };
     shader.uniforms.ball = { value: new THREE.Vector4(center.x, center.y, center.z, radius * MARGIN) };
@@ -220,7 +245,7 @@ function pictureMaterial(colours, normals, { center, radius }) {
     ? cameraPosition - (place * vec4(ball.xyz, 1.0)).xyz
     : vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
   seen = normalize(inverse(mat3(place)) * seen);
-  float yaw = atan(seen.x, seen.z), pitch = asin(clamp(seen.y, 0.0, 1.0));
+  float yaw = abs(seen.x) + abs(seen.z) < 0.0001 ? 0.0 : atan(seen.x, seen.z), pitch = asin(clamp(seen.y, 0.0, 1.0));
   ${SIDE}
   vec2 cell = vec2(mod(floor(yaw / ${((2 * Math.PI) / YAWS).toFixed(6)} + 0.5), ${YAWS}.0), floor(pitch / ${(Math.PI / 2 / (PITCHES - 1)).toFixed(6)} + 0.5));
   vMapUv = (cell + 0.5 + 0.5 * position.xy) / vec2(${YAWS}.0, ${PITCHES}.0);`,
@@ -228,7 +253,7 @@ function pictureMaterial(colours, normals, { center, radius }) {
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = seen;\n  mat3 grown = mat3(instanceMatrix);\n  for (int i = 0; i < 3; i++) grown[i] /= dot(grown[i], grown[i]);\n  vToView = normalMatrix * grown;")
       .replace("#include <begin_vertex>", "vec3 transformed = ball.xyz + ball.w * (position.x * right + position.y * up);");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <map_fragment>", `${LEAVES}\n  diffuseColor.rgb = sampledDiffuseColor.rgb / max(sampledDiffuseColor.a, 0.01);\n  diffuseColor.rgb *= diffuseColor.rgb;`)
+      .replace("#include <map_fragment>", `${LEAVES}\n  vec3 root = sampledDiffuseColor.rgb / max(sampledDiffuseColor.a, 0.01);\n  diffuseColor.rgb = diffuse * root * root;`)
       .replace("void main() {", "uniform sampler2D normals;\nvarying mat3 vToView;\nvoid main() {")
       .replace("#include <normal_fragment_begin>", `vec4 facing = texture2D(normals, vMapUv);
   vec3 normal = normalize(vToView * (2.0 * facing.rgb / max(facing.a, 0.01) - 1.0));
@@ -247,16 +272,31 @@ function geometryOf(level) {
   geometry.setIndex(new THREE.BufferAttribute(level.index, 1));
   for (const s of level.sections) geometry.addGroup(s.first, s.count, s.material);
   geometry.computeBoundingSphere();
+  geometry.computeBoundingBox();
   return geometry;
 }
 
-// a click on one is a click on its box: thousands of triangles each would take too long
+// from a box's origin to its farthest corner
+const farthest = ({ min, max }) => Math.hypot(...["x", "y", "z"].map((k) => Math.max(Math.abs(min[k]), Math.abs(max[k]))));
+
+// a click on one is a click on its box: thousands of triangles each would take too long. Tens of thousands can be drawn:
+// those the ray passes far from are told by their place alone (reach: how far from it the mesh goes)
 function hitBoxes(raycaster, hits) {
-  if (!this.geometry.boundingBox) this.geometry.computeBoundingBox();
+  const { boundingBox: box } = this.geometry,
+    { reach } = this.userData,
+    at = this.instanceMatrix.array,
+    near = raycaster.ray.clone().applyMatrix4(this.matrixWorld.clone().invert()),
+    { origin: o, direction: v } = near;
   const matrix = new THREE.Matrix4(),
-    ray = new THREE.Ray(),
-    box = this.geometry.boundingBox;
+    ray = new THREE.Ray();
   for (let i = 0; i < this.count; i++) {
+    const k = 16 * i,
+      x = at[k + 12] - o.x,
+      y = at[k + 13] - o.y,
+      z = at[k + 14] - o.z,
+      along = Math.max(0, x * v.x + y * v.y + z * v.z),
+      grown = Math.max(Math.hypot(at[k], at[k + 1], at[k + 2]), Math.hypot(at[k + 4], at[k + 5], at[k + 6]), Math.hypot(at[k + 8], at[k + 9], at[k + 10]));
+    if (Math.hypot(x - along * v.x, y - along * v.y, z - along * v.z) > reach * grown) continue;
     this.getMatrixAt(i, matrix);
     matrix.premultiply(this.matrixWorld);
     ray.copy(raycaster.ray).applyMatrix4(matrix.clone().invert());
@@ -280,6 +320,11 @@ export function gameModels(models, pictures, places, parent, renderer) {
   parent.add(group);
   const count = new Map();
   for (const p of places) count.set(p.path, (count.get(p.path) || 0) + 1);
+  const films = new Map();
+  const filmOf = (px) => {
+    if (!films.has(px)) films.set(px, new THREE.WebGLRenderTarget(YAWS * px, PITCHES * px, { samples: 4 }));
+    return films.get(px);
+  };
   const trees = new Set(places.filter((p) => !p.house).map((p) => p.path));
   for (const [path, m] of models) {
     const looks = m.materials.map(lookOf),
@@ -287,8 +332,8 @@ export function gameModels(models, pictures, places, parent, renderer) {
     if (!count.get(path) || drawn.some((l) => !l || (l.texture ? !pictures.has(l.texture) : !l.glass))) continue;
     const tree = trees.has(path);
     const used = looks.map((look) => {
-      const key = JSON.stringify([look, tree]);
-      if (!materials.has(key)) materials.set(key, materialOf(look, pictures, tree));
+      const key = JSON.stringify(look);
+      if (!materials.has(key)) materials.set(key, materialOf(look, pictures));
       return materials.get(key);
     });
     const levels = [];
@@ -297,24 +342,28 @@ export function gameModels(models, pictures, places, parent, renderer) {
       mesh.count = 0;
       mesh.frustumCulled = false; // they are all around the camera
       mesh.raycast = hitBoxes;
+      mesh.userData.reach = farthest(geometry.boundingBox);
       group.add(mesh);
       levels.push({ mesh, screen, triangles: geometry.index.count / 3 });
     };
     for (const level of [m, ...m.lighter]) add(geometryOf(level), used, level.screen);
     if (tree && renderer) {
       const { geometry } = levels[0].mesh,
-        colours = takePictures(geometry, looks, pictures, renderer, "colour", PICTURE_PX),
-        normals = takePictures(geometry, looks, pictures, renderer, "normal", PICTURE_PX / 2),
+        screen = m.picture || PICTURE,
+        px = pixelsOf(screen),
+        strength = Math.max(1, ...drawn.flatMap((l) => l.tint.map((c) => c * LEAF_LIGHT))),
+        colours = takePictures(geometry, looks, pictures, renderer, "colour", filmOf(px), strength),
+        normals = takePictures(geometry, looks, pictures, renderer, "normal", filmOf(px / 2), 1),
         square = new THREE.PlaneGeometry(2, 2);
       targets.push(colours, normals);
-      geometry.computeBoundingBox();
       square.boundingBox = geometry.boundingBox; // what a click finds
-      const material = pictureMaterial(colours.texture, normals.texture, geometry.boundingSphere);
+      const material = pictureMaterial(colours.texture, normals.texture, strength, geometry.boundingSphere);
       materials.set(path, material);
-      add(square, material, m.picture || PICTURE);
+      add(square, material, screen);
     }
     meshes.set(path, levels);
   }
+  for (const film of films.values()) film.dispose();
   const ready = places.filter((p) => meshes.has(p.path));
   for (const p of ready) {
     p.levels = meshes.get(p.path);
@@ -349,10 +398,11 @@ export function gameModels(models, pictures, places, parent, renderer) {
       const from = camera.getWorldPosition(new THREE.Vector3()),
         to = camera.getWorldDirection(new THREE.Vector3());
       const up = Math.tan((camera.fov * Math.PI) / 360),
-        half = Math.atan(Math.hypot(up, up * camera.aspect));
-      if (was && was.options === options && was.from.distanceTo(from) < STEP_M && was.to.angleTo(to) < TURN && Math.abs(half - was.half) < TURN) return;
-      was = { from, to, half, options };
-      const now = nearest(ready, from, to, half, Math.max(1, 1 / camera.aspect) / up, options.triangles);
+        half = Math.atan(Math.hypot(up, up * camera.aspect)),
+        zoom = Math.max(1, 1 / camera.aspect) / up;
+      if (was && was.options === options && was.from.distanceTo(from) < STEP_M && was.to.angleTo(to) < TURN && Math.abs(half - was.half) < TURN && Math.abs(Math.log(zoom / was.zoom)) < 0.1) return;
+      was = { from, to, half, zoom, options };
+      const now = nearest(ready, from, to, half, zoom, options.triangles);
       for (const p of before.keys()) if (!now.has(p)) shape(p, true);
       for (const p of now.keys()) if (!before.has(p)) shape(p, false);
       drawShapes();
@@ -361,6 +411,11 @@ export function gameModels(models, pictures, places, parent, renderer) {
       for (const [p, level] of now) {
         const { mesh } = p.levels[level];
         mesh.setMatrixAt(mesh.count++, p.matrix);
+      }
+      for (const { mesh } of [...meshes.values()].flat()) {
+        if (!mesh.count) continue;
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.addUpdateRange(0, 16 * mesh.count); // the rest is not drawn
         mesh.instanceMatrix.needsUpdate = true;
       }
     },
