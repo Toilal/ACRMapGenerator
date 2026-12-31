@@ -260,6 +260,7 @@ folder, never in the repository ([docs/menu-images.md](docs/menu-images.md)).
 - [docs/projects.md](docs/projects.md): projects, the projects folder and what is in it, moving a project
 - [docs/stage-format.md](docs/stage-format.md): the stage file (`acrmg/stage`), modelled on ACR's tables
 - [docs/route-import.md](docs/route-import.md): a stage's route, timing and surfaces from a GPX / KML / KMZ / GeoJSON file
+- [docs/remote-mode.md](docs/remote-mode.md): the game on another PC than the one you draw on
 - [docs/how-it-works.md](docs/how-it-works.md): centreline, road width and profile, bridges, terrain mesh, vista
 - [docs/stage-ir.md](docs/stage-ir.md): the Stage IR export and building it with acr-extrastages
 - [docs/acrmgpack.md](docs/acrmgpack.md): the stage pack (`.acrmgpack`), a location's stages in one file to share
