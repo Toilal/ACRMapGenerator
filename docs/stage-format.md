@@ -560,7 +560,8 @@ The road's painted lines. Only the stage IR uses them. Two ways:
   lines, pedestrian crossings band by band, stop and give-way lines, on the stage's road and its side roads, each as worn
   as the photo shows it. Fetch downloads the photos (`build/road_photos/`), the build reads them (`process/road_paint.py`,
   a few minutes for 20 km, once) into `build/road_marks/marks.json`. Where the photo hides a line (trees, cars, shadows)
-  it is carried on from where it is sure. Edge lines are looked for as dashes only, as France's rules have them on
+  it is carried on from where it is sure: as it is when it is solid at both ends; else its kind is not known, and the
+  rules' centre line is laid on its path. 12 m of asphalt seen bare end it, and no edge line is added under trees. Edge lines are looked for as dashes only, as France's rules have them on
   roads: a continuous pale streak along the edge is most often gravel. Roundabout rings, islands, hatched areas and
   lettering are not read. What a country needs for it: [data-sources.md](data-sources.md#painted-lines). The search was set on one French stage and tried on a second: expect some lines missed, and a few that are not there.
 - **By the rules**, elsewhere or with `from_photos = false`: plausible, not surveyed, on the `TarmacSmooth` stretches. A
@@ -591,7 +592,7 @@ above it, partly worn, on asphalt, concrete and cobblestones only, drawn by the 
 material. The road's mesh and how it drives do not change with them.
 
 `marks.json`: `schema` (`road_marks/1`), `crs` (the stage's), `read` (whether there were photos), `unseen` (points of the road no photo
-shows: the rules' lines are drawn there), `lines` (`kind`,
+shows: the rules' lines are drawn there), `hidden` (`points`, `wear`: paths under trees that take the rules' centre line), `lines` (`kind`,
 `points` [[E, N], ...], `width` in m, at most 0.95, `wear` from 1 clear to 5 nearly gone) and `shapes` (arrows: `kind`,
 `triangles` [[[E, N] x 3], ...], `along` [E, N], `wear`).
 

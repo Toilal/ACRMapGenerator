@@ -1182,7 +1182,7 @@ class Session:
         row = dict(stage_mod.LOOK_DEFAULTS)
         has = stage_exists(st.stage_id)
         surfaces: list[str] = []
-        placed = named = None
+        placed = cfg = None
         error = None
         if has:
             f = stage_file_for(st.stage_id)
@@ -1194,7 +1194,6 @@ class Session:
                 except StageError:
                     cfg = None
                 surfaces, placed = self._categories(cfg), self._placed(cfg)
-                named = cfg.terrain.sources.get("imagery") if cfg is not None else None
             except (OSError, ValueError, StageError) as e:  # tomllib's error is a ValueError
                 error = f"{f.name}: {e}"
         with self._lock:
@@ -1207,20 +1206,24 @@ class Session:
             "file": has,
             "surfaces": surfaces,
             "placed": placed,
-            "lines_read": self._lines_read(st.label, named),
+            "lines_read": self._lines_read(st, cfg),
             "error": error,
         }
 
-    def _lines_read(self, label: str, named: str | None) -> bool | None:
-        """Whether the painted lines can be read in aerial photos where the stage is (named: the imagery provider its
-        stage file names); None while it has no line."""
-        from .process.road_photos import served
+    def _lines_read(self, st, cfg) -> bool | None:
+        """Whether the painted lines can be read in aerial photos where the stage is (cfg: its stage file as read, None
+        without one); None while that cannot be told."""
+        from .core.route_store import read_line
+        from .process.road_photos import served, source_of
 
         try:
-            line = self._lines.get(label) or self._trace(label).coords
-        except StageError:
+            if cfg is not None:
+                path = stage_file_for(st.stage_id)
+                return source_of(stage_mod.area_of(st.stage_id, path, cfg, read_line(path.parent))[0]) is not None
+            line = self._lines.get(st.label) or self._trace(st.label).coords
+        except (OSError, ValueError):  # StageError and TraceError are ValueErrors
             return None
-        return served(line, named) if line else None
+        return served(line) if line else None
 
     @staticmethod
     def _placed(cfg) -> dict[str, int] | None:

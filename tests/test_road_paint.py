@@ -99,18 +99,18 @@ def test_a_give_way_line_is_told_from_a_stop_line(town):
     assert 5 <= len(blocks) <= 7 and not of(town[0], "stop")
     assert np.mean(blocks, axis=(0, 1)) == pytest.approx([MOUTH - 0.25, 3.7], abs=0.6)
     stop = [(MOUTH - 3, MOUTH + 3, 3.45, 3.95)]
-    lines, _ = road_paint.read(the_road(), Drawn(dashes() + stop))
+    lines, _, _ = road_paint.read(the_road(), Drawn(dashes() + stop))
     assert len(of(lines, "stop")) == 1 and not of(lines, "give way")
     assert np.ptp(of(lines, "stop")[0][:, 0]) == pytest.approx(6, abs=0.8)
 
 
 def test_a_bare_road_has_no_line():
-    lines, shapes = road_paint.read(the_road(), Drawn([]))
+    lines, shapes, _ = road_paint.read(the_road(), Drawn([]))
     assert not lines and not shapes
 
 
 def test_nothing_is_read_on_loose_ground():
-    lines, _ = road_paint.read(the_road(paved=False), Drawn(dashes()))
+    lines, _, _ = road_paint.read(the_road(paved=False), Drawn(dashes()))
     assert not [p for p in of(lines, "centre") if np.abs(p[:, 1]).max() < 0.5]
 
 
@@ -118,7 +118,7 @@ def test_a_solid_line_goes_on_under_what_hides_it():
     photo = Drawn([(2, LONG - 2, -0.07, 0.07)])
     a = int((180 - photo.x0) / road_photos.RES)
     photo.picture[:, a : a + 60] = 40 + np.random.default_rng(2).normal(0, 12, (photo.picture.shape[0], 60))
-    lines, _ = road_paint.read(the_road(), photo)
+    lines, _, _ = road_paint.read(the_road(), photo)
     along = np.concatenate([np.arange(p[:, 0].min(), p[:, 0].max(), 0.5) for p in of(lines, "centre") if len(p) > 1])
     assert np.isin(np.arange(185, 190), np.round(along)).all()
 
@@ -312,13 +312,100 @@ def test_a_track_that_jumps_to_another_line_is_put_back():
     straight, x = np.zeros(400), np.arange(400)
     jump = np.interp(x, [150, 170, 230, 250], [0, 3, 3, 0])
     aside = np.interp(x, [150, 170, 230, 250], [0, 0.5, 0.5, 0])
-    assert np.abs(paint_lines._without_jumps(jump, straight)).max() <= 0.1
-    assert (paint_lines._without_jumps(aside, straight) == aside).all()
+    painted, bare = np.zeros(400, bool), np.ones(400, bool)
+    assert np.abs(paint_lines._without_jumps(jump, straight, painted)).max() <= 0.1
+    assert (paint_lines._without_jumps(aside, straight, painted) == aside).all()
+    assert (paint_lines._without_jumps(jump, straight, bare) == jump).all()
 
 
 def test_a_pale_verge_or_a_few_marks_are_no_edge_line():
     assert not len(edges([GRAVEL]))
     assert not len(edges([(a, a + 3, -3.4, -3.2) for a in 100 + 6.5 * np.arange(5)]))
+
+
+def edge_row(ridge, ref=3.0, centre=0.0):
+    n = len(ridge)
+    return paint_lines._edge_row(ridge, np.full(n, ref), np.broadcast_to(np.asarray(centre, float), (n,)))
+
+
+def ridge_with(starts, off, light, n=2000, ground=0.0):
+    """How much brighter than beside (0-255), with 3 m dashes from these metres on."""
+    ridge = np.full((n, len(paint_lines.OFF)), ground)
+    j = int(paint_lines.column(np.array([off]))[0])
+    for at in starts:
+        a = int(at / paint_lines.STEP)
+        ridge[a : a + 15, j - 1 : j + 2] = light
+    return ridge
+
+
+def test_dashes_filled_in_do_not_make_a_row():
+    beat = 100 + 6.5 * np.arange(12)
+    assert len(edge_row(ridge_with(beat, 3.0, 40.0))) == 12
+    assert not edge_row(ridge_with(beat[[0, 1, 3, 4, 6, 8]], 3.0, 40.0))
+
+
+def test_clean_dashes_are_taken_before_a_brighter_verge():
+    beat = 100 + 6.5 * np.arange(12)
+    both = np.maximum(ridge_with(beat, 3.0, 20.0), ridge_with(beat, 3.8, 40.0))
+    j = int(paint_lines.column(np.array([3.8]))[0])
+    both[:, j - 1 : j + 2] = np.maximum(both[:, j - 1 : j + 2], 18.0)
+    assert {round(off, 1) for _, off in edge_row(both)} <= {2.9, 3.0, 3.1}
+
+
+def test_a_row_does_not_go_on_over_the_centre_line_or_fainter_ground():
+    beat = 100 + 6.5 * np.arange(10)
+    more = beat[-1] + 6.5 * np.arange(1, 8)
+    at = [(m + 1.5) / paint_lines.STEP for m in beat]
+    n = 2000
+    walk = lambda ridge, centre, floor: paint_lines._to_its_ends(  # noqa: E731
+        ridge, np.full(n, 3.0), np.full(n, centre), [(m, 3.0, floor) for m in at]
+    )
+    ridge = np.maximum(ridge_with(beat, 3.0, 40.0), ridge_with(more, 3.0, 14.0))
+    assert len(walk(ridge, 0.0, 8.0)) == 17
+    assert len(walk(ridge, 0.0, 20.0)) == 10
+    assert len(walk(ridge, 1.5, 8.0)) == 10
+
+
+def carried(paint):
+    """The runs and the hidden paths, m along."""
+    road = the_road()
+    strip = paint_lines.unroll(road.cl, Drawn(paint), *road_paint._main_road(road))
+    line, seen = paint_lines.main_centre(strip, lambda p: np.zeros(len(p), bool))
+    line, paths = paint_lines.under_trees(strip, line, seen)
+    return line, [(p[0, 0], p[-1, 0], np.abs(p[:, 1]).max()) for p, _ in paths]
+
+
+SOLID, TREES = (0, LONG, -0.07, 0.07), (110, 270, -9.0, 9.0, 40)
+
+
+def test_a_solid_line_goes_on_under_a_long_row_of_trees():
+    line, paths = carried([SOLID, TREES])
+    assert not paths and sum(b - a for a, b, *_ in line.runs) * paint_lines.STEP > 380
+
+
+def test_a_line_goes_on_under_trees_untold_when_its_ends_differ():
+    _, paths = carried([(0, 111, -0.07, 0.07), *[(a, a + 3, -0.07, 0.07) for a in np.arange(272, 397, 13.0)], TREES])
+    assert len(paths) == 1
+    a, b, aside = paths[0]
+    assert abs(a - 110) < 6 and abs(b - 272) < 14 and aside < 0.3
+
+
+def test_no_line_goes_on_past_bare_asphalt():
+    clearing = [(0, 111, -0.07, 0.07), (110, 170, -9.0, 9.0, 40), (210, 270, -9.0, 9.0, 40)]
+    _, paths = carried(clearing)
+    assert len(paths) == 1 and paths[0][1] < 180
+    assert not carried([(150, 210, -9.0, 9.0, 40)])[1]
+
+
+def test_the_rules_centre_line_takes_the_path_hidden_under_trees():
+    x = np.arange(0, 101, 1.0)
+    line = lambda y: np.column_stack([x, np.full(len(x), y)])  # noqa: E731
+    read = rm.Marks([("centre", line(0.8)[:31], 0.12, 3)], hidden=[(line(0.8)[30:71], 3)])
+    rules = rm.Marks([("centre", line(0), 0.12, 1), ("edge", line(3), 0.12, 1)])
+    got = rm.chosen(read, rules, RoadLinesConfig()).lines
+    assert [(k, wear) for k, _, _, wear in got] == [("centre", 3), ("centre", 3)]
+    assert np.allclose(got[1][1][:, 1], 0.8) and 30 <= got[1][1][0, 0] <= 32 and 68 <= got[1][1][-1, 0] <= 70
+    assert not rm.chosen(read, rules, RoadLinesConfig(centre="none")).lines
 
 
 @pytest.mark.parametrize("side", [1, -1])
@@ -383,4 +470,3 @@ def test_lines_are_said_to_be_read_only_where_they_are():
     france, reunion, swiss, usa = [(2.3, 47.8), (2.4, 47.9)], [(55.5, -21.1)], [(8.2, 46.9)], [(-105.0, 39.0)]
     assert road_photos.served(france) and road_photos.served(reunion)
     assert not road_photos.served(swiss) and not road_photos.served(usa) and not road_photos.served([])
-    assert road_photos.served(france, "ign_bdortho") and not road_photos.served(france, "sentinel2")
