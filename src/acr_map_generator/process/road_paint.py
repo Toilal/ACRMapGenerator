@@ -34,7 +34,7 @@ def read_paint(stage: Stage) -> Path:
     if photos:
         road = Road.of(stage)
         lines, shapes = read(road, photos)
-        unseen = road.cl[~photos.has(road.cl)]
+        unseen = road.cl[~photos.has(road.cl, paint_lines.SEEN)]
     out = stage.area.data_dir / "road_marks" / "marks.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     marks = {

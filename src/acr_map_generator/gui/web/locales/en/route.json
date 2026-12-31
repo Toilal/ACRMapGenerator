@@ -121,6 +121,7 @@
   "route.site.beside": "beside the road",
   "route.site.search": "Search on the site",
   "route.site.searchPart": "Search on the site ({{n}} of {{total}})",
+  "route.roadPhotos.failed": "Some aerial photos of the road are missing: {{server}} failed at the last Fetch. The painted lines there are placed by the rules; Fetch asks for the photos again.",
   "route.landuse.failed": "The land cover (fields, meadows, forest) is not complete: {{server}} failed at the last Fetch. Everything else is there.",
   "route.groundcover.failed": "The map of a town's tarmac and gravel is not complete: {{server}} failed at the last Fetch. Streets may be drawn as grass and pavements be missing. Fetch asks for the rest again.",
   "route.landuse.again": "It answers, but failed again at that Fetch: the app offers it again after a day.",
