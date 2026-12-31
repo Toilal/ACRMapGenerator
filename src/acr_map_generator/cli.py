@@ -17,6 +17,8 @@ acr-map-generator pack <project> [stage ...] [--out DIR]   a stage pack to share
 acr-map-generator stage-ir <id> [--fit-host | --from-m A --to-m B] [--id ID]   one-off IR export
 acr-map-generator preview <id>               hillshade PNG with roads, route and centreline
 acr-map-generator sources [kind]             data providers
+acr-map-generator --remote [--port N] [--regenerate-pairing-key] [--refresh-game-data] [--game DIR] [--work DIR]
+                                             remote mode: installs the stages of an app on another PC (remote/)
 """
 
 from __future__ import annotations
@@ -378,7 +380,32 @@ def cmd_tts_voice(args: argparse.Namespace) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(prog="acr-map-generator", description="Rally stages for ACR from open geodata.")
-    sub = ap.add_subparsers(dest="command", required=True)
+    ap.add_argument(
+        "--remote",
+        action="store_true",
+        help="remote mode, on the PC with the game: installs the stages that the app on another PC sends",
+    )
+    ap.add_argument("--port", type=int, help="with --remote: the port it listens on")
+    ap.add_argument(
+        "--regenerate-pairing-key",
+        action="store_true",
+        help="with --remote: a new pairing key in place of the one kept; the apps already paired stay paired",
+    )
+    ap.add_argument(
+        "--refresh-game-data",
+        action="store_true",
+        help="with --remote: read the game's mappings and extract its base files again, even when they look up to date",
+    )
+    ap.add_argument(
+        "--game", dest="game_dir", metavar="DIR", help="with --remote: the game's folder, kept for the next times"
+    )
+    ap.add_argument(
+        "--work",
+        dest="work_dir",
+        metavar="DIR",
+        help="with --remote: the builder's work folder, on the game's drive, kept as well",
+    )
+    sub = ap.add_subparsers(dest="command")
     steps = [s.name for s in pipeline.STEPS]
 
     p = sub.add_parser("new", help="a new project (with --name and --country), or an empty stage in one")
@@ -507,6 +534,34 @@ def main() -> None:
     p.set_defaults(func=cmd_sources)
 
     args = ap.parse_args()
+    if args.remote:
+        from . import remote
+        from .remote import server
+
+        if args.command:
+            ap.error("--remote goes alone")
+        from .install import folders
+
+        try:
+            if args.game_dir:
+                folders.set_game_dir(args.game_dir)
+            if args.work_dir:
+                folders.set_work_dir(args.work_dir)
+        except ValueError as e:
+            ap.error(str(e))
+        return server.main(
+            args.port or remote.PORT, new_key=args.regenerate_pairing_key, refresh=args.refresh_game_data
+        )
+    for option, given in (
+        ("--regenerate-pairing-key", args.regenerate_pairing_key),
+        ("--refresh-game-data", args.refresh_game_data),
+        ("--game", args.game_dir),
+        ("--work", args.work_dir),
+    ):
+        if given:
+            ap.error(f"{option} goes with --remote")
+    if not args.command:
+        ap.error("a command is needed, or --remote")
     migrate_old_work()
     args.func(args)
 
