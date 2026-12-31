@@ -104,6 +104,7 @@ src/acr_map_generator/
     road_structures.py where the line is on, or under, a bridge or a tunnel of the map (OSM)
   export/
     terrain_mesh.py  road-adaptive, tiled, crack-free terrain mesh
+    bridge_gap.py    the open space under a bridge in it: the deck as a slab, the ground below
     road_outline.py  the smooth outline of the road found as an area (side roads, widenings), for the terrain mesh
     banks.py         the ground beside the road averaged along it (BankGround), and where the mesh takes rows along a bank
     stage_ir.py      Stage IR (stage.json, collision.glb), sections, start rule
