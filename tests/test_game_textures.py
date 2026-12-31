@@ -38,7 +38,7 @@ for n, (p, most) in enumerate(wanted):
     out = Path(said["--out"])
     if (here / f"no-{name}").exists():
         print((here / f"no-{name}").read_text().replace("P", p))
-    elif name.startswith("SM_"):
+    elif name.startswith(("SM_", "MI_")):
         h = json.dumps({"materials": [{"textures": {"Bark": "/Game/Foliage/T_Bark", "Odd": "/Engine/T_White"}}]}).encode()
         (out / f"{n}.model").write_bytes(b"ACRM" + struct.pack("<I", len(h)) + h + b"arrays")
     else:
@@ -357,3 +357,24 @@ def test_what_was_read_before_a_failure_is_kept(pc, monkeypatch):
     got = gt.read([GRASS, SOIL])
     assert set(got.files) == {GRASS} and got.why == "failed"
     assert set(gt.read([GRASS, SOIL]).files) == {GRASS, SOIL}
+
+
+def test_every_model_a_stage_can_place_is_one_the_tool_reads():
+    from acr_map_generator.builds import ground_look
+    from acr_map_generator.export import pebbles, rally_objects
+
+    assert all(p.rsplit("/", 1)[-1].startswith("SM_") for p in gt.MODELS)
+    assert all(p.rsplit("/", 1)[-1].startswith("MI_") for p in gt.MATERIALS)
+    assert {p.mesh for p in rally_objects.PIECES.values()} <= gt.MODELS
+    assert pebbles.materials() <= gt.MATERIALS
+    styles = ground_look.road_styles(ground_look._builder_config("visuals.toml"))
+    assert styles["tarmac"]["road"] in gt.MATERIALS and styles["tarmac"]["road_uv0_along_m"] == 3.84
+    assert styles["gravel_dirt"]["soil_texture_1"] in gt.TEXTURES
+    assert styles["gravel_dirt"]["soil_Layer1Tile"] == [1.5, 1.5]
+
+
+def test_a_material_is_kept_as_a_model_is(pc):
+    road = sorted(gt.MATERIALS)[0]
+    files = gt.read([road]).files
+    assert files[road].suffix == ".model"
+    assert gt.model_materials(files[road])[0]["textures"]["Bark"] == "/Game/Foliage/T_Bark"

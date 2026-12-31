@@ -74,6 +74,42 @@ def _edge_styles(path: Path) -> tuple[frozenset[str], tuple[str, ...]]:
     return frozenset(styles), codes
 
 
+@cache
+def road_styles(path: Path) -> dict[str, dict[str, str | float | list[float]]]:
+    """The keys of the builder's road styles ([textured.<style>] in its config/visuals.toml, read as _edge_styles): {style:
+    {key: text, number or numbers}}, those of [textured] itself, which a style takes the others from, as ""."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return {}
+    table, out = None, {}
+    for line in lines:
+        if m := re.match(r"\s*\[([^\]]+)\]", line):
+            table = m.group(1).strip()
+        elif table and re.match(r"textured(\.|$)", table):
+            keys = out.setdefault(table.removeprefix("textured").removeprefix("."), {})
+            if m := re.match(r'\s*(\w+)\s*=\s*"([^"]*)"', line):
+                keys[m.group(1)] = m.group(2)
+            elif m := re.match(r"\s*(\w+)\s*=\s*(-?[\d.]+)\s*(#.*)?$", line):
+                keys[m.group(1)] = float(m.group(2))
+            elif m := re.match(r"\s*(\w+)\s*=\s*\[([-\d., ]+)\]", line):
+                keys[m.group(1)] = [float(v) for v in m.group(2).split(",") if v.strip()]
+    return out
+
+
+def road_files(path: Path | None = None) -> tuple[set[str], set[str]]:
+    """The game's materials the roads and their worn edges are drawn in, and the textures the builder puts in them."""
+    materials, textures = set(), set()
+    for keys in road_styles(path or _builder_config("visuals.toml")).values():
+        for k, v in keys.items():
+            if isinstance(v, str) and v.startswith("/Game/"):
+                if k in ("road", "road_edge"):
+                    materials.add(v)
+                elif k == "road_edge_ground" or k.startswith("soil_texture_"):
+                    textures.add(v)
+    return materials, textures
+
+
 def worn_edges(ir: dict, main_style: str | None, visuals: Path | None = None) -> dict:
     """Where the road's edge is worn into the ground (a Stage IR's surface_segments, each with its look's style): `worn`
     [[from, to], ...] on the line's distances (the gates' scale), and `open`, the codes drawn as the ground there.

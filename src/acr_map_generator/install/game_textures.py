@@ -1,10 +1,10 @@
-"""The game's own ground textures, and its trees and houses, for the app's 3D view: read from the user's installed game with the builder's acr-textures
+"""The game's own ground and road textures, and its models, for the app's 3D view: read from the user's installed game with the builder's acr-textures
 into the app data folder, game-textures/: .dds files the page gives to the graphics card as they are, and .model ones, a
 mesh with what its materials are (model_materials).
 Nothing of the game is in this repository, a project, a Stage IR or a stage pack.
 
-Only the textures a Ground look can have (native_terrain_texturing.TEXTURES), the models a stage can place (MODELS) and the
-textures their materials name are read, each when it is first asked for,
+Only the textures a Ground look (native_terrain_texturing.TEXTURES) or a road can have, the models a stage can place
+(MODELS), the materials the builder gives them and the roads (MATERIALS) and the textures those name are read, each when it is first asked for,
 and again when the game's build changes. The game is never started for it: until an install, or remote mode, made the
 usmap of this build, the ones kept are all there is, and `why` says what is missing. It takes none of an install's locks: it
 writes only its own tool's folder, and an install can run meanwhile."""
@@ -24,14 +24,35 @@ from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
+from ..builds.ground_look import road_files
 from ..core import paths
 from ..core.files import run_text, write_atomic
-from ..export.game_assets import HOUSES
-from ..export.scenery import TREE_MESHES
-from ..native_terrain_texturing import TEXTURES
+from ..export import pebbles, rally_objects, roadside
+from ..export.game_assets import HOUSES, STONES
+from ..export.scenery import GROUND_COVER, TREE_MESHES
+from ..native_terrain_texturing import TEXTURES as GROUND_TEXTURES
 from . import folders, needs, prebuilt, work_lock
 
-MODELS: frozenset[str] = frozenset(m.path for m in (*HOUSES.values(), *TREE_MESHES.values()))
+
+def _placed() -> tuple[set[str], set[str]]:
+    """The game's meshes a stage can place, and the materials the generator gives them in place of their own."""
+    kinds = {*rally_objects.PIECES, *rally_objects.POLES, *rally_objects.LIGHTS}
+    drawn = [t["acr_render"] for t in rally_objects.templates(kinds, rally_objects.everyone()).values()]
+    drawn.append(roadside.GUARD_GAME)
+    meshes = {r["mesh"] for r in drawn}
+    meshes |= {m.path for by in (HOUSES, TREE_MESHES, GROUND_COVER, STONES, roadside.ROCKS) for m in by.values()}
+    meshes |= {m for p in roadside.LINE_PROPS.values() for m in (p.mesh, p.post) if m}
+    materials = {m for r in drawn for m in (r.get("material"), *(r.get("materials") or ())) if m}
+    materials |= {m.material for m in GROUND_COVER.values() if m.material} | pebbles.materials()
+    return meshes, materials
+
+
+_meshes, _materials_given = _placed()
+_roads, _road_textures = road_files()
+MODELS: frozenset[str] = frozenset(_meshes)
+MATERIALS: frozenset[str] = frozenset(_materials_given | _roads)
+TEXTURES: frozenset[str] = frozenset(GROUND_TEXTURES | _road_textures)
+DESCRIBED = MODELS | MATERIALS  # kept as .model files
 MODEL_PX = 1024  # the largest side of a model's texture: a stage has some hundred of them
 MAGIC = b"ACRM"
 MODEL_FORMAT = "models 2"  # what a .model file holds (Model.cs): those kept with another are read again
@@ -88,7 +109,7 @@ def _file(path: str, sha: str) -> Path:
 
 
 def _suffix(path: str) -> str:
-    return ".model" if path in MODELS else ".dds"
+    return ".model" if path in DESCRIBED else ".dds"
 
 
 def _there(path: str, entry: list) -> bool:
@@ -100,15 +121,15 @@ def _there(path: str, entry: list) -> bool:
 
 def _known(wanted: Iterable[str]) -> list[str]:
     wanted = list(dict.fromkeys(wanted))
-    allowed = TEXTURES | MODELS
+    allowed = TEXTURES | DESCRIBED
     if not allowed.issuperset(wanted):
         allowed |= _model_textures()
     return [p for p in wanted if p in allowed]
 
 
 def _model_textures() -> set[str]:
-    """The textures the materials of the models kept here name."""
-    files = (_file(p, v[0]) for p, v in _index().items() if p in MODELS and _there(p, v))
+    """The textures the models and materials kept here name."""
+    files = (_file(p, v[0]) for p, v in _index().items() if p in DESCRIBED and _there(p, v))
     return {t for f in files for m in model_materials(f) for t in m["textures"].values() if PATH.fullmatch(t)}
 
 
@@ -174,7 +195,7 @@ def missing(wanted: Iterable[str], game: str) -> list[str]:
 
 def _of(path: str, game: str) -> str:
     """What a file read from this build of the game is kept as."""
-    return f"{game} {MODEL_FORMAT}" if path in MODELS else game
+    return f"{game} {MODEL_FORMAT}" if path in DESCRIBED else game
 
 
 def keep(new: dict[str, tuple[Path, str]]) -> None:
