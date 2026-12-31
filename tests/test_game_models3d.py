@@ -15,6 +15,7 @@ RUN = """
 import fs from "node:fs";
 import * as THREE from "THREE_URL";
 import * as g from "./game_models3d.mjs";
+import * as c from "./ground_cover3d.mjs";
 const read = (f) => { const b = fs.readFileSync(f); return g.parseModel(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
 const tried = (f) => { try { read(f); return "read"; } catch (e) { return e.message; } };
 const model = read("house.model"), tree = read("tree.model"), old = read("old.model");
@@ -35,7 +36,7 @@ const models = new Map([["/Game/H", model], ["/Game/T", tree], ["/Game/U", read(
 const drawn = g.gameModels(models, new Map([["/Game/T_Wall", new THREE.Texture()]]), places, parent); // no picture of the tree's
 const steps = [shown()];
 let now = options;
-const step = () => { camera.updateMatrixWorld(); drawn.choose(camera, now); steps.push(shown()); };
+const step = () => { camera.updateMatrixWorld(); drawn.choose(camera, now.triangles); steps.push(shown()); };
 step();
 camera.position.z = -1950;
 step();
@@ -50,6 +51,24 @@ camera.rotation.y = 0;
 step();
 const hit = (x) => new THREE.Raycaster(new THREE.Vector3(x, 2, -1900), new THREE.Vector3(0, 0, -1)).intersectObjects(parent.children).map((h) => h.distance);
 const hits = [hit(3), hit(500)];
+parent.children[0].visible = true;
+const simpleBefore = boxes.count, back = drawn.above({ x: 0, z: 0 }, 180), above = parent.children[0].children;
+const map = { simple: shown(), seen: above.filter((m) => m.isMesh && m.visible).length, drawn: above.filter((m) => m.isGroup && m.visible).flatMap((m) => m.children.map((x) => [x.geometry.index.count, x.count])) };
+back();
+map.after = [boxes.count === simpleBefore, above.filter((m) => m.isMesh && m.visible).length, above.some((m) => m.isGroup && m.visible)];
+
+const files = new Map([["/Game/Car", read("car.model")], ["/Game/Blue", read("blue.model")], ["/Game/Stone", read("tree.model")], ["/Game/Leaf", read("blue.model")]]);
+const wanted = [{ mesh: "/Game/Car", materials: [null, "/Game/Blue"] }, { mesh: "/Game/Car", materials: [null] }, { mesh: "/Game/Stone", materials: ["/Game/Leaf"] }, { mesh: "/Game/Car", materials: ["/Game/NotThere"] }];
+const dressed = Object.fromEntries([...g.dressed(wanted, files)].map(([k, m]) => [k, m.materials.map((x) => x.name)]));
+
+const rows = Float32Array.from([[0, 10], [0, 100], [0, 400], [1, 10]].flatMap(([mesh, z]) => [mesh, 0, 0, z, 0, 0, 0, 1, 1, 1, 1]));
+const offset = new THREE.Vector3(0, 0, 0), eye = new THREE.PerspectiveCamera(60, 1.5, 0.3, 20000), field = new THREE.Group();
+const grass = c.groundCover(new Map([["/Game/H|", model], ["/Game/T|", tree]]), new Map([["/Game/T_Wall", new THREE.Texture()]]), [{ meshes: [{ mesh: "/Game/H", materials: [null] }, { mesh: "/Game/T", materials: [null] }], rows, offset }], field);
+const near = [];
+for (const [z, most] of [[0, 1e6], [3, 1e6], [390, 1e6], [0, 2]]) { eye.position.z = z; eye.updateMatrixWorld(); near.push([grass.choose(eye, most), grass.group.children[0].count]); }
+const cover = { drawn: grass.drawn, near, meshes: grass.group.children.length };
+grass.dispose();
+cover.left = field.children.length;
 const levels = [...models.keys()].map((k) => places.find((p) => p.path === k).levels?.map((l) => [l.triangles, l.screen ?? null]) ?? null);
 now = { triangles: 0 };
 const inView0 = parent.children[0].children.map((m) => m.count);
@@ -61,12 +80,13 @@ console.log(JSON.stringify({
   model: [model.name, [...model.position], [...model.normal], [...model.uv], [...model.index]],
   bad: [tried("cut.model"), tried("html.model")],
   looks: [...model.materials, ...tree.materials].map(g.lookOf),
+  more: [...read("car.model").materials, ...read("stone.model").materials, ...read("grass.model").materials].map(g.lookOf),
   textures: g.texturesOf(models),
   view: xs([at(0, -30), at(0, 100), at(5, 30), at(0, -49), at(0, -51), at(0, -149), at(0, -151), at(0, -9000), at(0, -300, 40)]),
   most: [1500, 1300, 5, 0].map((n) => xs([at(0, -47), at(0, -45), at(0, -46)], n)),
   heavy: xs([at(0, -45, 10, [{ triangles: 900 }]), at(0, -900)], 500),
   old: [old.lighter.length, old.index.length], lighter: model.lighter.map((l) => [l.screen, [...l.position], [...l.index]]), levels,
-  drawn: drawn.drawn, steps, inView: [...inView0, ...inView], hits, left: parent.children.length,
+  map, dressed, cover, drawn: drawn.drawn, steps, inView: [...inView0, ...inView], hits, left: parent.children.length,
 }));
 """
 
@@ -89,6 +109,44 @@ LEAF = {
     "textures": {"ColorOpacity": "/Game/T_Leaf"},
     "scalars": {"BaseColorIntensity": 2},
     "colours": {},
+}
+
+
+PAINT = {
+    "name": "MI_White",
+    "parents": ["/Game/M_Main"],
+    "blend": "BLEND_Opaque",
+    "textures": {
+        "Color_UDIM_1001": "/Game/T_Car",
+        "Masks_UDIM_1001": "/Game/T_Car_ID",
+        "Color_UDIM_1002": "/Game/T_Car2",
+        "Masks_UDIM_1002": "/Game/T_Car2_ID",
+    },
+    "scalars": {},
+    "colours": {"BodyColor(R)": [0.5, 0, 0, 0]},
+}
+BLUE = PAINT | {"name": "MI_Blue", "colours": {"BodyColor(R)": [0, 0, 1, 0]}}
+WINDOW = {
+    "name": "MI_Window",
+    "parents": ["/Game/M_Glass"],
+    "blend": "BLEND_Translucent",
+    "textures": {"BaseColor": "/Game/T_Misc"},
+    "scalars": {},
+}
+STONE = {
+    "name": "MI_Stone",
+    "blend": "BLEND_Opaque",
+    "textures": {"Simple_BaseColor_Texture": "/Game/T_Rock"},
+    "scalars": {"Simple_Tile_U": 3},
+    "colours": {"Simple_AlbedoControls": [0.5, 0.25, 2, 0], "Simple_BaseColorTintMultiply": [1, 0.5, 1, 1]},
+}
+GREY = {
+    "name": "MI_Grass",
+    "parents": ["/Game/M_GrassNew"],
+    "blend": "BLEND_Masked",
+    "textures": {"ColorOpacity": "/Game/T_Grey", "ColorVariation": "/Game/T_Green"},
+    "scalars": {"ColorVariation Tile": 750},
+    "switches": {"Use Color Variation": True},
 }
 
 
@@ -117,9 +175,12 @@ def got(tmp_path_factory):
         pytest.skip("needs Node.js")
     at = tmp_path_factory.mktemp("js")
     three = (WEB / "vendor" / "three" / "three.module.min.js").as_uri()
-    for name in ("ground_textures3d", "game_models3d"):
+    for name in ("ground_textures3d", "game_models3d", "ground_cover3d"):
         js = (WEB / f"{name}.js").read_text(encoding="utf-8")
-        js = js.replace('from "three"', f'from "{three}"').replace("./ground_textures3d.js", "./ground_textures3d.mjs")
+        js = js.replace('from "three"', f'from "{three}"')
+        js = js.replace("./ground_textures3d.js", "./ground_textures3d.mjs").replace(
+            "./game_models3d.js", "./game_models3d.mjs"
+        )
         (at / f"{name}.mjs").write_text(js, encoding="utf-8")
     house = model("SM_House", [WALL, GLASS])
     for name, data in {
@@ -127,6 +188,10 @@ def got(tmp_path_factory):
         "tree": model("SM_Tree", [LEAF], lighter=False),
         "old": model("SM_Old", [WALL], lighter=None),
         "unread": model("SM_Unread", [UNREAD]),
+        "car": model("SM_Car", [WINDOW, PAINT]),
+        "blue": model("MI_Blue", [BLUE]),
+        "stone": model("SM_Stone", [STONE]),
+        "grass": model("SM_Grass", [GREY, GREY | {"switches": {"Use Color Variation": False}}]),
         "cut": house[:-4],
         "html": b"<!doctype html>" * 20,
     }.items():
@@ -178,9 +243,10 @@ def test_a_simple_shape_goes_only_where_the_game_model_is(got):
     # not the tree, one of its textures is not there, nor the one whose material could not be read
     assert got["drawn"] == 2
     start, first, there, same, behind, back, off, end = got["steps"]
-    assert start == off == end == [-10, -2000, -20]
-    assert behind == [-2000, -20]  # it looks the other way
-    assert first == [-20] and there == same == back == [-10, -20]
+    assert end == [-10, -2000, -20]  # as they were made
+    assert start == off == [-20, -10, -2000]  # the one that has no model first
+    assert behind == [-20, -2000]  # it looks the other way
+    assert first == [-20] and there == same == back == [-20, -10]
     assert got["inView"] == [0, 1, 0, 0]  # the lighter one, then no triangle left for any
     assert got["levels"] == [[[2, None], [1, 0.25]], None, None] and got["left"] == 0
 
@@ -188,3 +254,36 @@ def test_a_simple_shape_goes_only_where_the_game_model_is(got):
 def test_a_click_finds_a_model_by_its_box(got):
     (near, *_), missed = got["hits"]
     assert near == pytest.approx(92) and missed == []
+
+
+def test_each_of_the_games_base_materials_gives_its_colours(got):
+    window, car, stone, grass, plain = got["more"]
+    assert window["glass"] and window["texture"] is None
+    assert [car[k] for k in ("texture", "mask", "next", "nextMask")] == [
+        f"/Game/T_Car{n}" for n in ("", "_ID", "2", "2_ID")
+    ]
+    assert car["paint"] == [[0.5, 0, 0]] + [[1, 1, 1]] * 5
+    assert stone["texture"] == "/Game/T_Rock" and stone["tiling"] == 3
+    assert stone["tint"] == [0.5, 0.25, 0.5] and (stone["saturation"], stone["power"]) == (0.25, 2)
+    assert (grass["hue"], grass["across"]) == ("/Game/T_Green", 7.5) and "hue" not in plain
+
+
+def test_a_model_takes_the_materials_it_is_placed_with(got):
+    # the one of its kind, whatever its slot; not drawn as long as one is not there
+    assert got["dressed"] == {
+        "/Game/Car||/Game/Blue": ["MI_Window", "MI_Blue"],
+        "/Game/Car|": ["MI_Window", "MI_White"],
+        "/Game/Stone|/Game/Leaf": ["MI_Blue"],
+    }
+
+
+def test_the_map_from_above_has_the_models_and_not_their_simple_shapes(got):
+    # the house in its square at its lightest, and the tree that has no model as its shape
+    assert got["map"] == {"simple": [-20], "seen": 0, "drawn": [[3, 1]], "after": [True, 2, False]}
+
+
+def test_grass_and_stones_are_drawn_around_the_camera_only(got):
+    cover = got["cover"]
+    assert cover["near"] == [[4, 2], [4, 2], [2, 1], [2, 1]]
+    assert cover["meshes"] == 1 and cover["drawn"] == 0  # one of its meshes has no picture
+    assert cover["left"] == 0

@@ -19,14 +19,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   done once, and the status bar always shows whether that PC is connected. 8 · Install says on which PC it installs, and
   takes another colour when it is not this one. The app's window is not needed on the PC with
   the game: remote mode reads the game's mappings and extracts its base files by itself, again after a game update. How: docs/remote-mode.md.
-- **3D view: the ground in the game's own textures** (#704): with a Ground look, the "game" ground shows the grass, banks, rock, verge
-  and land cover in the textures the game draws them in, no longer in plain colours. They are read from your installed game
+- **3D view: the ground in the game's own textures** (#704): with a Ground look, the "game" ground shows the grass, banks, rock, verge,
+  land cover and roads (asphalt, gravel, snow, with their wheel tracks and worn edges) in the textures the game draws them
+  in, no longer in plain colours. They are read from your installed game
   the first time, or from the PC that has it (remote mode), and kept on this PC. Until 8 · Install has got the builder ready,
   or without the game, the plain colours stay, and a line in the legend says why.
-- **3D view: the game's own trees and houses** (#704): those of the stage are drawn with the game's
-  models and textures, read and kept as the ground's; farther away the houses are the game's lighter versions of them, at the
+- **3D view: the game's own trees, houses and objects** (#704): the trees, houses, guardrails, fences, rocks and rally
+  items (vehicles, signs, bales, barriers) of the stage are drawn with the game's models and textures, read and kept as the ground's; farther away the houses are the game's lighter versions of them, at the
   distances the game changes to them, and the trees pictures of themselves. The simple shapes stay where a model is
-  missing, and a line in the legend says why. The far trees and the shrubs, which had no shape, show up too. Settings, The
+  missing, and a line in the legend says why. The far trees and the shrubs, which had no shape, show up too, and around the camera the grass, flowers and
+  stones. The small map of the drive has the same models. Spectators, tapes and nets keep their simple shapes. Settings, The
   3D view: whether the game's are used at all, how far the ground has its textures, how many triangles at most, and whether
   the view may be less sharp while it moves on a slow graphics card.
 

@@ -7,6 +7,7 @@ const AROUND_M = 40; // m from the camera: drawn wherever it looks
 // how far the camera goes (m) or turns (radians) before they are chosen again
 const STEP_M = 15,
   TURN = 0.17;
+const MAP_LEAST = 0.004; // of the map's half width: the smallest drawn there, half a pixel
 // a tree far away is a picture of it, taken from YAWS sides at each of PITCHES heights (0 to 90 degrees)
 const YAWS = 8,
   PITCHES = 4,
@@ -14,7 +15,8 @@ const YAWS = 8,
   MARGIN = 1.04; // around the tree in its picture
 // how wide each is: about what the tree takes of a view 700 pixels high when it becomes one
 const pixelsOf = (screen) => 64 * Math.min(4, Math.ceil((700 * screen) / 64));
-const COLOURS = ["Tex Color", "ColorOpacity", "Texture Color/Opacity"]; // what each of the game's base materials calls it
+const COLOURS = ["Tex Color", "ColorOpacity", "Texture Color/Opacity", "Simple_BaseColor_Texture", "Color_UDIM_1001", "BaseColor", "Param_2"]; // what each of the game's base materials calls it
+const PAINTS = ["R", "G", "B", "C", "M", "Y"]; // the colours of a vehicle's mask, each a part painted in the material's own
 const GLASS = 0x26323a;
 
 // a .model file (the builder's acr-textures, Model.cs): its header, with position, normal, uv (the first) and index, and the
@@ -46,21 +48,56 @@ export function parseModel(buffer) {
 export function lookOf(m) {
   const key = COLOURS.find((k) => m.textures[k]);
   const bright = m.scalars.Global_ColorIntensity ?? m.scalars.BaseColorIntensity ?? 1;
-  const tint = (m.colours["Color Mult"] || [1, 1, 1]).slice(0, 3).map((c) => c * bright);
+  const grass = m.parents?.at(-1).endsWith("/M_GrassNew"),
+    glass = m.blend === "BLEND_Translucent" && (!key || key === "BaseColor");
+  const [gain, saturation, power] = m.colours.Simple_AlbedoControls || [1, 1, 1];
+  const tints = ["Color Mult", "Simple_BaseColorTintMultiply", ...(grass ? ["Color Modulate"] : [])].map((k) => m.colours[k] || [1, 1, 1]);
+  const tint = [0, 1, 2].map((i) => tints.reduce((c, t) => c * t[i], bright * gain * ((grass && m.scalars["Color Intensity"]) || 1)));
+  const hue = grass && m.switches?.["Use Color Variation"] !== false && m.textures.ColorVariation;
+  const udim = key === "Color_UDIM_1001", // a vehicle: the texture beside the first (u from 1) is a second one
+    mask = udim && m.textures.Masks_UDIM_1001,
+    next = udim && m.textures.Color_UDIM_1002,
+    nextMask = next && mask && m.textures.Masks_UDIM_1002;
   return {
-    texture: key ? m.textures[key] : null,
-    tiling: (key === "Tex Color" ? m.scalars["Tiling M"] : m.scalars.Tiling) || 1,
+    texture: key && !glass ? m.textures[key] : null,
+    tiling: (key === "Tex Color" ? m.scalars["Tiling M"] : key === "Simple_BaseColor_Texture" ? m.scalars.Simple_Tile_U : m.scalars.Tiling) || 1,
     tint,
+    ...(saturation !== 1 || power !== 1 ? { saturation, power } : {}),
+    ...(hue ? { hue, across: (m.scalars["ColorVariation Tile"] || 500) / 100 } : {}),
+    ...(next ? { next } : {}),
+    ...(nextMask ? { nextMask } : {}),
+    ...(mask ? { mask, paint: PAINTS.map((k) => (m.colours[`BodyColor(${k})`] || [1, 1, 1]).slice(0, 3)) } : {}),
     clip: m.blend === "BLEND_Masked" ? m.clip || 0.333 : 0,
-    glass: !key && m.blend === "BLEND_Translucent",
+    glass,
     twoSided: !!m.twoSided,
     leaves: key === "ColorOpacity",
   };
 }
 
+const picturesOf = (look) => [look.texture, look.mask, look.next, look.nextMask, look.hue].filter(Boolean);
 export const texturesOf = (models) => [
-  ...new Set([...models.values()].flatMap((m) => m.sections.map((s) => m.materials[s.material] && lookOf(m.materials[s.material]).texture)).filter(Boolean)),
+  ...new Set([...models.values()].flatMap((m) => m.sections.flatMap((s) => (m.materials[s.material] ? picturesOf(lookOf(m.materials[s.material])) : [])))),
 ];
+
+// a model by the materials it is drawn in place of its own ones with (acr_render: one per slot, null its own)
+export const modelKey = ({ mesh, materials }) => [mesh, ...(materials || []).map((m) => m || "")].join("|");
+
+// the model of each place ({mesh, materials}) from the files loaded, by its modelKey. The file does not say its slots: a
+// material takes the place of the one of its kind
+export function dressed(places, files) {
+  const out = new Map();
+  const kind = (m) => `${m?.parents?.at(-1)} ${m?.blend}`;
+  for (const place of places) {
+    const key = modelKey(place),
+      model = files.get(place.mesh);
+    if (out.has(key) || !model) continue;
+    const given = (place.materials || []).filter(Boolean).map((m) => files.get(m)?.materials[0]);
+    if (given.includes(undefined)) continue;
+    const materials = model.materials.map((m) => given.find((g) => kind(g) === kind(m)) || (model.materials.length === 1 && given[0]) || m);
+    out.set(key, { ...model, materials });
+  }
+  return out;
+}
 
 // which of the places ({x, y, z, radius, levels: [{triangles, screen}]}) are drawn as the game's from `from`, looking along
 // `to` (a unit vector) with a view `half` radians wide on each side, and at which of their levels: {place: its index}. A
@@ -112,7 +149,34 @@ export async function loadPictures(urls, renderer) {
 }
 
 // a leaf's holes grow with its smaller mips: its alpha is raised as much, or a tree goes bare a few metres away
-const LEAVES = `#include <map_fragment>
+const TEXEL = `
+#ifdef TONED
+  vec4 texel4 = texture2D(map, vMapUv);
+  texel4.rgb = pow(max(mix(vec3(dot(texel4.rgb, vec3(0.2126, 0.7152, 0.0722))), texel4.rgb, toned.x), 0.0), vec3(toned.y));
+  diffuseColor *= texel4;
+#else
+  #include <map_fragment>
+#endif
+#ifdef BESIDE
+  if (vMapUv.x >= 1.0) diffuseColor.rgb = diffuse * texture2D(nextMap, vMapUv).rgb;
+#endif
+#ifdef HUED // a plant whose texture is grey: the details of a colour that goes by the place
+  vec3 plant = texture2D(map, vMapUv).rgb;
+  float most = max(plant.r, max(plant.g, plant.b)), least = min(plant.r, min(plant.g, plant.b));
+  float grey = 1.0 - smoothstep(0.05, 0.25, (most - least) / max(most, 0.001));
+  diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(hues, vHueUv).rgb * most / GREY, grey);
+#endif
+#ifdef PAINTED
+  vec3 part = texture2D(paintMask, vMapUv).rgb;
+  #ifdef BESIDE
+    if (vMapUv.x >= 1.0) part = texture2D(nextMask, vMapUv).rgb;
+  #endif
+  const vec3 parts[6] = vec3[6](vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1), vec3(0, 1, 1), vec3(1, 0, 1), vec3(1, 1, 0));
+  vec4 painted = vec4(1.0) * pow(max(0.0, 1.0 - length(part)), 4.0) + 0.0001; // black: left as it is
+  for (int i = 0; i < 6; i++) painted += vec4(paint[i], 1.0) * pow(max(0.0, 1.0 - distance(part, parts[i])), 4.0);
+  diffuseColor.rgb *= painted.rgb / painted.a;
+#endif`;
+const LEAVES = `${TEXEL}
 #ifdef USE_ALPHATEST
   vec2 texel = vMapUv * vec2(textureSize(map, 0));
   float mip = max(0.0, 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))));
@@ -134,7 +198,17 @@ function depthFromCorners(shader) {
   shader.fragmentShader = shader.fragmentShader.replace("#include <logdepthbuf_fragment>", "");
 }
 
-function materialOf(look, pictures) {
+const UNPAINTED = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+UNPAINTED.needsUpdate = true;
+
+// a small thing shrinks into the ground before FADE_M, where it is no longer drawn (ground_cover3d.js)
+const SHRINK = `#include <begin_vertex>
+  transformed *= 1.0 - smoothstep(0.75, 1.0, distance(cameraPosition, (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz) / fadeAt);`;
+
+export const drawable = (look, pictures) => !!look && (look.texture ? picturesOf(look).every((p) => pictures.has(p)) : look.glass);
+
+// fade: metres from the camera at which it has shrunk to nothing (0: never)
+export function materialOf(look, pictures, fade = 0) {
   const material = new THREE.MeshLambertMaterial({ side: look.twoSided ? THREE.DoubleSide : THREE.FrontSide });
   if (!look.texture) {
     material.color.set(GLASS);
@@ -146,17 +220,38 @@ function materialOf(look, pictures) {
     material.alphaTest = look.clip;
     material.alphaToCoverage = true;
   }
+  material.defines = { ...(look.power ? { TONED: "" } : {}), ...(look.mask ? { PAINTED: "" } : {}), ...(look.next ? { BESIDE: "" } : {}), ...(look.hue ? { HUED: "", GREY: "0.15" } : {}) };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.tiling = { value: look.tiling };
+    if (look.power) shader.uniforms.toned = { value: new THREE.Vector2(look.saturation, look.power) };
+    if (look.next) {
+      shader.uniforms.nextMap = { value: pictures.get(look.next) };
+      shader.uniforms.nextMask = { value: pictures.get(look.nextMask) || UNPAINTED };
+    }
+    if (look.mask) {
+      shader.uniforms.paintMask = { value: pictures.get(look.mask) };
+      shader.uniforms.paint = { value: look.paint.map((c) => new THREE.Vector3(...c)) };
+    }
+    if (look.hue) {
+      shader.uniforms.hues = { value: pictures.get(look.hue) };
+      shader.uniforms.across = { value: look.across };
+      shader.vertexShader = shader.vertexShader
+        .replace("void main() {", "uniform float across;\nvarying vec2 vHueUv;\nvoid main() {")
+        .replace("#include <uv_vertex>", "#include <uv_vertex>\n  vHueUv = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz / across;");
+    }
+    if (fade) {
+      shader.uniforms.fadeAt = { value: fade };
+      shader.vertexShader = shader.vertexShader.replace("void main() {", "uniform float fadeAt;\nvoid main() {").replace("#include <begin_vertex>", SHRINK);
+    }
     shader.vertexShader = shader.vertexShader
       .replace("void main() {", "uniform float tiling;\nvoid main() {")
       .replace("#include <uv_vertex>", "#include <uv_vertex>\n  vMapUv *= tiling;");
-    shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", LEAVES);
+    shader.fragmentShader = `uniform vec2 toned;\nuniform sampler2D paintMask;\nuniform sampler2D nextMap;\nuniform sampler2D nextMask;\nuniform sampler2D hues;\n${look.hue ? "varying vec2 vHueUv;" : ""}\nuniform vec3 paint[6];\n${shader.fragmentShader.replace("#include <map_fragment>", LEAVES)}`;
     if (!look.leaves) return;
     shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", LEAF_NORMAL);
     depthFromCorners(shader);
   };
-  material.customProgramCacheKey = () => (look.leaves ? "leaves" : "walls");
+  material.customProgramCacheKey = () => `${look.leaves ? "leaves" : "walls"} ${fade > 0}`;
   return material;
 }
 
@@ -264,7 +359,7 @@ function pictureMaterial(colours, normals, strength, { center, radius }) {
   return material;
 }
 
-function geometryOf(level) {
+export function geometryOf(level) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(level.position, 3));
   geometry.setAttribute("normal", new THREE.BufferAttribute(level.normal, 3));
@@ -307,16 +402,16 @@ function hitBoxes(raycaster, hits) {
   }
 }
 
-// The models at their places ({path, x, y, z, matrix, house, shapes: [{mesh, i}] the simple ones it stands for}), into
+// The models at their places ({path: its modelKey, x, y, z, matrix, house, shapes: [{mesh, i}] the simple ones it stands for}), into
 // `parent`: {drawn: how many of the places can be, choose(camera, options): draw the nearest it sees, dispose()}. A model
 // lacking one of its textures is left out: its simple shapes stay. renderer: takes the pictures of the trees (none: no
-// pictures).
-export function gameModels(models, pictures, places, parent, renderer) {
+// pictures). name: the group's
+export function gameModels(models, pictures, places, parent, renderer, name = "scenery") {
   const materials = new Map(),
     meshes = new Map(), // {path: [{mesh, screen, triangles}]}, the finest first
     targets = [],
     group = new THREE.Group();
-  group.name = "scenery";
+  group.name = name;
   parent.add(group);
   const count = new Map();
   for (const p of places) count.set(p.path, (count.get(p.path) || 0) + 1);
@@ -329,9 +424,9 @@ export function gameModels(models, pictures, places, parent, renderer) {
   for (const [path, m] of models) {
     const looks = m.materials.map(lookOf),
       drawn = m.sections.map((s) => looks[s.material]);
-    if (!count.get(path) || drawn.some((l) => !l || (l.texture ? !pictures.has(l.texture) : !l.glass))) continue;
+    if (!count.get(path) || drawn.some((l) => !drawable(l, pictures))) continue;
     const tree = trees.has(path);
-    const used = looks.map((look) => {
+    const dress = looks.map((look) => {
       const key = JSON.stringify(look);
       if (!materials.has(key)) materials.set(key, materialOf(look, pictures));
       return materials.get(key);
@@ -346,7 +441,7 @@ export function gameModels(models, pictures, places, parent, renderer) {
       group.add(mesh);
       levels.push({ mesh, screen, triangles: geometry.index.count / 3 });
     };
-    for (const level of [m, ...m.lighter]) add(geometryOf(level), used, level.screen);
+    for (const level of [m, ...m.lighter]) add(geometryOf(level), dress, level.screen);
     if (tree && renderer) {
       const { geometry } = levels[0].mesh,
         screen = m.picture || PICTURE,
@@ -370,46 +465,108 @@ export function gameModels(models, pictures, places, parent, renderer) {
     p.radius = p.levels[0].mesh.geometry.boundingSphere.radius * p.matrix.getMaxScaleOnAxis();
   }
   let before = new Map(),
-    was = null; // where the camera was and looked, how wide, and the options
-  // the simple shapes: {mesh: {matrices, hidden: which of them}}, those shown kept first in the mesh
+    used = 0, // triangles
+    was = null; // where the camera was and looked, how wide, and the triangles it could have
+  // the simple shapes: {mesh: {matrices, hidden: which of them, order: the one they are kept in}}, those shown first in the mesh
   const simple = new Map(),
     changed = new Set();
+  for (const p of ready)
+    for (const { mesh, i } of p.shapes) {
+      if (!simple.has(mesh)) simple.set(mesh, { matrices: mesh.instanceMatrix.array.slice(), hidden: new Set(), modelled: new Set() });
+      simple.get(mesh).modelled.add(i);
+    }
+  for (const [mesh, s] of simple) {
+    const all = Array.from({ length: s.matrices.length / 16 }, (_, i) => i);
+    s.alone = all.filter((i) => !s.modelled.has(i)); // those with no model, always shown
+    s.order = [...s.alone, ...all.filter((i) => s.modelled.has(i))];
+    changed.add(mesh);
+  }
   const shape = (p, shown) => {
     for (const { mesh, i } of p.shapes) {
-      if (!simple.has(mesh)) simple.set(mesh, { matrices: mesh.instanceMatrix.array.slice(), hidden: new Set() });
       simple.get(mesh).hidden[shown ? "delete" : "add"](i);
       changed.add(mesh);
     }
   };
   const drawShapes = () => {
     for (const mesh of changed) {
-      const { matrices, hidden } = simple.get(mesh);
+      const { matrices, hidden, order } = simple.get(mesh);
       mesh.count = 0;
-      for (let i = 0; i < matrices.length / 16; i++)
+      for (const i of order)
         if (!hidden.has(i)) mesh.instanceMatrix.array.set(matrices.subarray(16 * i, 16 * i + 16), 16 * mesh.count++);
       mesh.instanceMatrix.needsUpdate = true;
     }
     changed.clear();
   };
+  drawShapes();
+  // the same for a camera high above (the map in the corner): each model at its lightest
+  const overhead = new Map(), // {path: its mesh}
+    map = new THREE.Group();
+  map.visible = false;
+  group.add(map);
+  let mapped = null; // the square they were chosen for
+  const chooseAbove = ({ x, z }, half) => {
+    if (mapped && mapped.half === half && Math.max(Math.abs(x - mapped.x), Math.abs(z - mapped.z)) < 0.2 * half) return;
+    mapped = { x, z, half };
+    for (const mesh of overhead.values()) mesh.count = 0;
+    const reach = 1.7 * half; // the square turns with the car, and moves before they are chosen again
+    for (const p of ready) {
+      if (p.radius < half * MAP_LEAST || Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) > reach + p.radius) continue;
+      if (!overhead.has(p.path)) {
+        const { geometry, material } = p.levels.at(-1).mesh;
+        const mesh = new THREE.InstancedMesh(geometry, material, count.get(p.path));
+        mesh.count = 0;
+        mesh.frustumCulled = false;
+        mesh.raycast = () => {};
+        map.add(mesh);
+        overhead.set(p.path, mesh);
+      }
+      const mesh = overhead.get(p.path);
+      mesh.setMatrixAt(mesh.count++, p.matrix);
+    }
+    for (const mesh of overhead.values()) {
+      mesh.instanceMatrix.clearUpdateRanges();
+      mesh.instanceMatrix.addUpdateRange(0, 16 * mesh.count);
+      mesh.instanceMatrix.needsUpdate = mesh.count > 0;
+    }
+  };
   return {
     group,
+    // sets the models up for a map centred on a point, half its width in metres, with none of the simple shapes they stand
+    // for; returns what puts the view back
+    above(centre, half) {
+      if (!group.visible) return () => {};
+      chooseAbove(centre, half);
+      const seen = [...meshes.values()].flat().map(({ mesh }) => mesh),
+        shapes = [...simple].map(([mesh, { alone }]) => [mesh, mesh.count, alone.length]);
+      for (const mesh of seen) mesh.visible = false;
+      for (const [mesh, , alone] of shapes) mesh.count = alone;
+      map.visible = true;
+      return () => {
+        for (const mesh of seen) mesh.visible = true;
+        for (const [mesh, n] of shapes) mesh.count = n;
+        map.visible = false;
+      };
+    },
     drawn: ready.length,
-    choose(camera, options) {
+    // returns how many triangles it draws
+    choose(camera, triangles) {
       const from = camera.getWorldPosition(new THREE.Vector3()),
         to = camera.getWorldDirection(new THREE.Vector3());
       const up = Math.tan((camera.fov * Math.PI) / 360),
         half = Math.atan(Math.hypot(up, up * camera.aspect)),
         zoom = Math.max(1, 1 / camera.aspect) / up;
-      if (was && was.options === options && was.from.distanceTo(from) < STEP_M && was.to.angleTo(to) < TURN && Math.abs(half - was.half) < TURN && Math.abs(Math.log(zoom / was.zoom)) < 0.1) return;
-      was = { from, to, half, zoom, options };
-      const now = nearest(ready, from, to, half, zoom, options.triangles);
+      if (was && was.triangles === triangles && was.from.distanceTo(from) < STEP_M && was.to.angleTo(to) < TURN && Math.abs(half - was.half) < TURN && Math.abs(Math.log(zoom / was.zoom)) < 0.1) return used;
+      was = { from, to, half, zoom, triangles };
+      const now = nearest(ready, from, to, half, zoom, triangles);
       for (const p of before.keys()) if (!now.has(p)) shape(p, true);
       for (const p of now.keys()) if (!before.has(p)) shape(p, false);
       drawShapes();
       before = now;
       for (const levels of meshes.values()) for (const { mesh } of levels) mesh.count = 0;
+      used = 0;
       for (const [p, level] of now) {
         const { mesh } = p.levels[level];
+        used += p.levels[level].triangles;
         mesh.setMatrixAt(mesh.count++, p.matrix);
       }
       for (const { mesh } of [...meshes.values()].flat()) {
@@ -418,10 +575,15 @@ export function gameModels(models, pictures, places, parent, renderer) {
         mesh.instanceMatrix.addUpdateRange(0, 16 * mesh.count); // the rest is not drawn
         mesh.instanceMatrix.needsUpdate = true;
       }
+      return used;
     },
     dispose() {
-      for (const p of before.keys()) shape(p, true);
-      drawShapes();
+      for (const [mesh, { matrices }] of simple) {
+        mesh.instanceMatrix.array.set(matrices); // in their own order: the next models count on it
+        mesh.count = matrices.length / 16;
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+      for (const mesh of overhead.values()) mesh.dispose();
       for (const { mesh } of [...meshes.values()].flat()) {
         mesh.geometry.dispose();
         mesh.dispose();

@@ -125,3 +125,46 @@ def test_the_games_models_where_the_ir_places_them(tmp_path):
         [1, 10.0, 2.0, -20.0, 0.0, 1, 1, 1, 0, -1],
         [1, 90.0, 3.0, -20.0, 0.0, 1, 1, 1, -1, -1],
     ]
+
+
+def test_the_grass_and_stones_go_to_the_view_in_a_file_of_numbers(tmp_path):
+    import numpy as np
+
+    from acr_map_generator.builds.scene3d import ir_cover
+    from acr_map_generator.export import pebbles
+    from acr_map_generator.export.game_assets import STONES
+    from acr_map_generator.export.scenery import GROUND_COVER
+
+    def drawn(mesh, **more):
+        return {
+            "acr_render": {"mesh": mesh, "transform": {"position": [0, 0, 0], "rotation": None, "scale": None}} | more
+        }
+
+    grass, stone = next(iter(GROUND_COVER.values())).path, next(iter(STONES.values())).path
+    loose = sorted(pebbles.materials())[0]
+    templates = {
+        "grass": drawn(grass),
+        "stone": drawn(stone, material=loose),
+        "house": drawn("/Game/SM_House"),
+        "plain": {},
+    }
+
+    def at(template, x, scale=None):
+        return {"template": template, "transform": {"position": [x, 1, 2], "rotation": [0, 0, 0, 1], "scale": scale}}
+
+    instances = [at("grass", 5), at("house", 6), at("stone", 7, [2, 3, 4]), at("plain", 8)]
+    file = tmp_path / "viewer" / "cover.f32"
+    got = ir_cover({"objects": {"templates": templates, "instances": instances}}, file)
+    whole = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1]
+    assert got == {
+        "file": "cover.f32",
+        "meshes": [
+            {"mesh": grass, "materials": [None], "at": whole},
+            {"mesh": stone, "materials": [loose], "at": whole},
+        ],
+    }
+    assert np.fromfile(file, "<f4").reshape(-1, 11).tolist() == [
+        [0, 5, 1, 2, 0, 0, 0, 1, 1, 1, 1],
+        [1, 7, 1, 2, 0, 0, 0, 1, 2, 3, 4],
+    ]
+    assert ir_cover({"objects": None}, file) is None

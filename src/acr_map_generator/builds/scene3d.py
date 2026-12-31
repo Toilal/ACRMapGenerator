@@ -19,6 +19,7 @@ SCENE_CODE = (
     "builds/scene3d.py",
     "builds/map_views.py",
     "export/game_assets.py",
+    "export/pebbles.py",
     "export/scenery.py",
     "install/stage_spec.py",
 )
@@ -129,7 +130,49 @@ def ir_roadside(ir: dict, drive: dict | None = None) -> dict | None:
             [round(float(v), 4) for v in (*tr["position"], *tr["rotation"], *sc)]
         )
     file = (obj.get("render") or {}).get("file")
-    return {"file": file, "pieces": pieces} if pieces and file else None
+    if not pieces or not file:
+        return None
+    drawn = {k: _drawn_as(t) for k, t in obj.get("templates", {}).items() if k in pieces}
+    return {"file": file, "pieces": pieces, "models": {k: m for k, m in drawn.items() if m}}
+
+
+def _drawn_as(template: dict) -> dict | None:
+    """The game's mesh a template is drawn with, for the 3D view: {mesh, materials (one per slot, None: its own), at: its
+    place in the template's frame, as a piece's}. None without one, and for a spectator: the pose is an animation's."""
+    r = template.get("acr_render")
+    if not r or any(m and "/DA_" in m for m in r.get("materials") or ()):
+        return None
+    tr = r["transform"]
+    at = [*tr["position"], *(tr["rotation"] or (0, 0, 0, 1)), *(tr["scale"] or (1, 1, 1))]
+    return {"mesh": r["mesh"], "materials": r.get("materials") or [r.get("material")], "at": at}
+
+
+def ir_cover(ir: dict, file: Path) -> dict | None:
+    """The grass, flowers and stones a Stage IR places, for the 3D view: `meshes` [_drawn_as's], and in `file` 11 numbers
+    (float32) for each: its mesh, then its place as ir_roadside's pieces. None when there are none."""
+    from ..export import pebbles
+    from ..export.game_assets import STONES
+    from ..export.scenery import GROUND_COVER
+
+    small = {m.path for m in (*GROUND_COVER.values(), *STONES.values())}
+    given = pebbles.materials()
+    obj = ir.get("objects") or {}
+    drawn, number = [], {}
+    for k, t in obj.get("templates", {}).items():
+        m = _drawn_as(t)
+        if m and (m["mesh"] in small or not given.isdisjoint(m["materials"])):
+            number[k] = len(drawn)
+            drawn.append(m)
+    rows = []
+    for i in obj.get("instances", []):
+        if (n := number.get(i["template"])) is not None:
+            tr = i["transform"]
+            rows.append((n, *tr["position"], *tr["rotation"], *(tr.get("scale") or (1, 1, 1))))
+    if not rows:
+        return None
+    file.parent.mkdir(parents=True, exist_ok=True)
+    np.asarray(rows, "<f4").tofile(file)
+    return {"file": file.name, "meshes": drawn}
 
 
 def ir_scene(stage_id: str, variant: str | None = None, drive: str | None = None) -> dict:
@@ -157,6 +200,8 @@ def ir_scene(stage_id: str, variant: str | None = None, drive: str | None = None
         o["easting"] + b["max"][0],
         o["northing"] - b["min"][2],
     ]
+    if sc.get("ground_cover"):
+        sc["ground_cover"]["path"] = str(st.area.data_dir / "viewer" / sc["ground_cover"].pop("file"))
     ground = _ground_texture(st, area, st.area.data_dir / "viewer" / f"{ir_dir.name}_ground.jpg", path)
     return {
         "stage_id": stage_id,
@@ -215,6 +260,12 @@ def _kept_scene(st, path: Path, drive: str | None) -> dict | None:
             return None
         dj = read(file)
     scene = _read_scene(st, path.parent, j, dj, by_hand)
+    cover = kept.with_name(kept.name.replace("_scene.json", "_cover.f32"))
+    try:
+        scene["ground_cover"] = ir_cover(j, cover)
+        files[cover.name] = stamp(cover.name)
+    except OSError:
+        scene["ground_cover"] = None  # the disk is full: without them
     try:
         folder.mkdir(parents=True, exist_ok=True)
         write_atomic(kept, json.dumps({**made, "files": files, "scene": scene}))

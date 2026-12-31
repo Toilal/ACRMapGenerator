@@ -2335,6 +2335,8 @@ class Api(AppApi):
             sc["roadside"]["file"] = base + sc["roadside"]["file"]
         if sc["ground"]:
             sc["ground"]["url"] = self._file_server().file_url(sc["ground"].pop("path"))
+        if sc.get("ground_cover"):
+            sc["ground_cover"]["url"] = self._file_server().file_url(sc["ground_cover"].pop("path"))
         if (sc.get("native_ground") or {}).get("cover"):
             cover = sc["native_ground"]["cover"]
             cover["url"] = self._file_server().file_url(cover.pop("path"))
