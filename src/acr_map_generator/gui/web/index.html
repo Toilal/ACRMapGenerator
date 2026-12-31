@@ -319,6 +319,9 @@
           <label class="field" data-i18n-title="terrain.scenery.clearance.title" title="No tree or building nearer the road's edge than this (never under 0.30 m)"><span data-i18n="terrain.scenery.clearance">Clearance from the road (m)</span>
             <input type="number" id="scenery-clearance" min="0.30" max="5" step="0.05">
           </label>
+          <label class="field" id="scenery-conifers-row" hidden data-i18n-title="terrain.scenery.conifers.title" title="How many of the trees are conifers, the rest broadleaf: a map of tree heights does not tell them apart. Where a land use map knows the wood, its word is taken"><span data-i18n="terrain.scenery.conifers">Conifers</span>
+            <span class="row tight"><input type="range" id="scenery-conifers" min="0" max="100" step="10"><output id="scenery-conifers-out"></output></span>
+          </label>
           <label class="field" data-i18n-title="terrain.scenery.palette.title" title="Which of the game's trees, grasses and houses they are drawn with: mediterranean (Monte Carlo, Greece, Spain), temperate (France, Wales, Livigno) or boreal (Sweden); Auto: by the location's country"><span data-i18n="terrain.scenery.palette">Look</span>
             <select id="scenery-palette"></select>
           </label>

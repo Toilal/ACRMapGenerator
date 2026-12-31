@@ -543,7 +543,7 @@ class SceneryConfig(_Strict):
     """Trees and buildings beside the road, detected in a classified LiDAR point cloud (process/scenery.py) and placed
     as objects in the Stage IR: trees as the game's own foliage meshes, buildings as boxes. Off unless enabled; built
     only where the data is good enough (process/scenery.data_support: a classified point cloud with vegetation and
-    building classes); otherwise the build says why and places none."""
+    building classes); without a point cloud, trees only, from a map of tree heights (process/tree_heights.py)."""
 
     enabled: bool = False
     trees: bool = True
@@ -557,6 +557,9 @@ class SceneryConfig(_Strict):
     far_trees_m: float = Field(default=100.0, ge=0.0, le=240.0)
     # m: no tree (its crown) or building (its walls) nearer the road's edge than this; never under 0.30 m
     clearance_m: float = Field(default=SCENERY_CLEARANCE_M, ge=SCENERY_CLEARANCE_M, le=5.0)
+    # % of the trees that are conifers where they come from a map of tree heights, which does not tell the kind
+    # (process/tree_heights.py); a point cloud's are told by their shape
+    conifer_pct: float = Field(default=50.0, ge=0.0, le=100.0)
     # the game's trees, grasses and houses to draw them with (export/scenery.PALETTES, HOUSE_STYLES, GRASS_MIX); auto:
     # by the stage's country
     palette: Literal["auto", "mediterranean", "temperate", "boreal"] = "auto"
