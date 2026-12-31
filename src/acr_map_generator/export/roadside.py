@@ -1093,7 +1093,7 @@ def templates() -> dict:
                     "sArmco",
                     GUARD_WALL,
                 ),
-                "acr_texture": railings.TEXTURE,
+                **railings.dress(k),
             }
             for k in railings.templates()
         },
@@ -1295,7 +1295,7 @@ def _parts(r: dict, bridge: bool = False) -> list[dict]:
     if r["kind"] != "railing":
         return [r]
     style, high = r.get("style") or "bars", r.get("height_m") or railings.HEIGHT
-    r = {**r, "game": railings.pick("bars" if style == "guarded" else style, high, r.get("color"))}
+    r = {**r, "game": railings.pick(style, high, r.get("color"))}
     if style == "guarded":
         return [r, {**r, "kind": "guardrail", "game": None}]
     if style != "wall_bars" or r["game"]:
@@ -1593,7 +1593,7 @@ def build_objects(
         if RAILING_TEMPLATE + k in used:
             shape, colour = k.split("_")
             mesh = _merge(*(box(*b, bottom=True) for b in railings.boxes(shape)))
-            meshes[RAILING_TEMPLATE + k] = (*mesh, f"railing_{colour}", railings.uv(colour, len(mesh[0])))
+            meshes[RAILING_TEMPLATE + k] = (*mesh, f"railing_{colour}", railings.uv(shape, colour, *mesh[:2]))
     for k in game_assets.BRIDGE_GUARDS:  # previews only: the builder draws the game's
         if RAILING_TEMPLATE + k in used:
             mesh, mat = railings.stand_in(k)

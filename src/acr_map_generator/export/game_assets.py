@@ -35,8 +35,7 @@ class TreeMesh(NamedTuple):
 class GuardMesh(NamedTuple):
     """A piece of the game's for a bridge's edge, repeated along it: package; the styles of guard it is like
     (railings.STYLES, "wall"); where it begins along its length and the length it is repeated at (m); its top above what
-    it stands on; its bounds across (m); how much of that depth is kept; whether its length is the
-    mesh's y; LOD0 triangles."""
+    it stands on; its bounds across (m); how much of that depth is kept; LOD0 triangles."""
 
     path: str
     styles: tuple[str, ...]
@@ -45,7 +44,6 @@ class GuardMesh(NamedTuple):
     top: float
     depth: tuple[float, float]
     squeeze: float
-    along_y: bool
     tris: int
 
 
@@ -1889,23 +1887,19 @@ STONES = {n: GameMesh(*v) for n, v in STONES.items()}
 
 
 # m, read with mesh-uv; the game has no railing made for a bridge: these are the nearest of its pieces that repeat.
-# None is like a heavy barrier (`rails`): its guardrails' beam is 0.3 m too low
+# None has plain upright bars (`bars`: a welded wire panel, a garden gate, a crowd barrier on feet) nor is like a heavy
+# barrier (`rails`: its guardrails' beam is 0.3 m too low)
 BRIDGE_GUARDS = {
-    # a panel of welded wire, its uprights 4 cm apart: no piece of the game's has plain bars and repeats without feet
-    "fencemodular": GuardMesh(
-        "/Game/Props/GreeceProps/GreLouGateB/SM_GreLouFenceModularA",
-        ("bars",), -0.94, 1.88, 1.52, (-0.02, 0.02), 1.0, True, 80,
-    ),
     "residentialwall": GuardMesh(
         "/Game/Props/Walls/ResidentialWallA/SM_ResidentialWallA2",
-        ("wall_bars",), 0.0, 2.89, 1.25, (-0.47, 0.47), 0.45, False, 230,
+        ("wall_bars",), 0.0, 2.89, 1.25, (-0.47, 0.47), 0.45, 230,
     ),
     "concretewall": GuardMesh(
         "/Game/Props/Walls/ConcreteWallA/SM_ConcreteWallA1",
-        ("wall",), 0.0, 2.998, 1.20, (-0.15, 0.15), 1.0, False, 884,
+        ("wall",), 0.0, 2.998, 1.20, (-0.15, 0.15), 1.0, 884,
     ),
     "smallwall": GuardMesh(
         "/Game/Props/Walls/ConcreteWallA/SM_SweVarSmallWall1",
-        ("wall",), -2.56, 5.12, 0.89, (-0.11, 0.11), 1.0, False, 2146,
+        ("wall",), -2.56, 5.12, 0.89, (-0.11, 0.11), 1.0, 2146,
     ),
 }  # fmt: skip

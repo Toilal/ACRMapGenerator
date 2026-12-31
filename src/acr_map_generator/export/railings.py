@@ -1,5 +1,6 @@
-"""What stands at a bridge's edge: the game's nearest piece (pick, of game_assets.BRIDGE_GUARDS), else meshes of our own
-in the colours of one small picture (a template's acr_texture): where a colour is asked for, or nothing is near.
+"""What stands at a bridge's edge: the game's nearest piece (pick, of game_assets.BRIDGE_GUARDS), else meshes of our own,
+in a metal of the game's (METAL, a template's acr_material) or in the colours of one small picture (its acr_texture).
+The game has no upright bars nor heavy barrier that repeat along a bridge: those are always our own.
 
 A mesh of our own is 1 m high and SEG long, x along it, the road at -z; a piece is stretched to its height. The styles a run can
 have (core.stage.RoadsideRun): `bars` and `rails` are meshes of their own; `guarded` is bars behind the game's
@@ -19,9 +20,10 @@ THICK = 0.12  # m
 HEIGHT = 1.0  # m above what it stands on: 1 to 1.1 m on most large bridges in the point cloud
 LOW_WALL = 0.45  # m: the wall under `wall_bars`
 STYLES = {"bars": "bars", "rails": "rails", "guarded": "bars", "wall_bars": "bars"}  # style -> its mesh
-# sRGB, as the viewer's railing_<colour> (viewer3d.js)
+METAL = "/Game/Props/AlsaceProps/SaverneCityGuardrailA/MI_SaverneCityGuardrailA"  # a town railing's light grey
+METAL_SCALE = 1 / 4.41  # of its UV0 per m, as on the game's railing; its cleanest strip: u 0.01 to 0.14, v from 0.2
+# sRGB, as the viewer's railing_<colour> (viewer3d.js); without a colour: METAL
 COLOURS = {
-    "grey": (139, 146, 152),
     "white": (226, 226, 220),
     "green": (62, 98, 78),
     "blue": (44, 92, 160),
@@ -52,18 +54,14 @@ def game_piece(name: str) -> dict:
     middle of its depth at z = 0, the road at -z."""
     m = BRIDGE_GUARDS[name]
     across = m.squeeze * sum(m.depth) / 2
-    quarter = float(np.sqrt(0.5))
-    rotation = [0.0, quarter, 0.0, quarter] if m.along_y else [0.0, 0.0, 0.0, 1.0]
-    size = [m.squeeze, 1 / m.top, 1.0] if m.along_y else [1.0, 1 / m.top, m.squeeze]
-    x, z = -m.start, across if m.along_y else -across
     return {
         "mesh": m.path,
         "material": None,
         "lod": 0,
         "transform": {
-            "position": [round(x, 4), 0.0, round(z, 4)],
-            "rotation": [round(q, 6) for q in rotation],
-            "scale": [round(v, 5) for v in size],
+            "position": [round(-m.start, 4), 0.0, round(-across, 4)],
+            "rotation": [0.0, 0.0, 0.0, 1.0],
+            "scale": [1.0, round(1 / m.top, 5), m.squeeze],
             "matrix": None,
         },
     }
@@ -81,29 +79,21 @@ def stand_in(name: str) -> tuple[list[tuple], str]:
     d = depth(name) / 2
     if "wall" in m.styles:
         return [(0, m.seg, 0.0, 1.0, -d, d)], "parapet_stone"
-    if "wall_bars" in m.styles:
-        bars = np.arange(0.1, m.seg, 0.13)
-        return [
-            (0, m.seg, 0.0, 0.4, -d, d),
-            (0, m.seg, 0.95, 1.0, -0.03, 0.03),
-            *((x - 0.01, x + 0.01, 0.4, 0.96, -0.01, 0.01) for x in bars),
-        ], "parapet_stone"
-    wires = np.arange(0.088, m.seg - 0.05, 0.088)  # every other one of the panel's
+    bars = np.arange(0.1, m.seg, 0.13)
     return [
-        *((x - 0.02, x + 0.02, 0.0, 1.0, -d, d) for x in (0.02, m.seg / 2, m.seg - 0.02)),
-        *((0, m.seg, y - 0.012, y + 0.012, -d, d) for y in (0.03, 0.985)),
-        *((0, m.seg, y - 0.003, y + 0.003, -0.003, 0.003) for y in np.arange(0.11, 0.95, 0.077)),
-        *((x - 0.004, x + 0.004, 0.0, 1.0, -0.004, 0.004) for x in wires),
-    ], "railing_dark"
+        (0, m.seg, 0.0, 0.4, -d, d),
+        (0, m.seg, 0.95, 1.0, -0.03, 0.03),
+        *((x - 0.01, x + 0.01, 0.4, 0.96, -0.01, 0.01) for x in bars),
+    ], "parapet_stone"
 
 
 def template(style: str | None, colour: str | None) -> str:
     """The name of the pieces of a railing, after roadside.RAILING_TEMPLATE."""
-    return f"{STYLES[style or 'bars']}_{colour or 'grey'}"
+    return f"{STYLES[style or 'bars']}_{colour or 'metal'}"
 
 
 def templates() -> list[str]:
-    return [f"{m}_{c}" for m in ("bars", "rails") for c in COLOURS]
+    return [f"{m}_{c}" for m in ("bars", "rails") for c in ("metal", *COLOURS)]
 
 
 def boxes(mesh: str) -> list[tuple]:
@@ -122,9 +112,25 @@ def boxes(mesh: str) -> list[tuple]:
     ]
 
 
-def uv(colour: str, n: int) -> np.ndarray:
-    """The middle of a colour's band, for n vertices."""
-    return np.tile([0.5, (list(COLOURS).index(colour) + 0.5) * BAND / SIZE], (n, 1))
+def dress(name: str) -> dict:
+    """What the builder draws that template's mesh in."""
+    return {"acr_material": METAL} if name.endswith("_metal") else {"acr_texture": TEXTURE}
+
+
+def uv(mesh: str, colour: str, pos: np.ndarray, nrm: np.ndarray) -> np.ndarray:
+    """Of `boxes(mesh)` as one mesh: the middle of the colour's band; the metal at the game's own scale, along each part's
+    length, each from another place of the picture's cleanest strip."""
+    if colour != "metal":
+        return np.tile([0.5, (list(COLOURS).index(colour) + 0.5) * BAND / SIZE], (len(pos), 1))
+    parts = pos.reshape(len(boxes(mesh)), -1, 3)
+    low, size = parts.min(axis=1, keepdims=True), np.ptp(parts, axis=1)
+    along = np.repeat(size.argmax(axis=1), parts.shape[1])
+    out = np.abs(nrm).argmax(axis=1)
+    across = np.where(out == along, (along + 2) % 3, 3 - along - out)  # an end's: either of its sides
+    at = ((parts - low) * METAL_SCALE).reshape(-1, 3)
+    row = np.arange(len(pos))
+    shift = np.repeat(np.arange(len(parts)) * 0.618 % 1, parts.shape[1])
+    return np.column_stack([0.015 + 0.09 * shift + at[row, across], 0.25 + 0.25 * shift + at[row, along]])
 
 
 def write_texture(ir_dir: Path) -> int:

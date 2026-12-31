@@ -1701,11 +1701,10 @@ def test_a_bridge_has_a_railing_behind_its_pavement():
     assert plan.guardrail["right"][on].all() and not plan.railing["right"].any()
     obj, meshes, _ = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
     mine = [i["transform"] for i in obj["instances"] if i["id"].startswith("railing_left")]
-    piece = rs.railings.pick("bars", 1.0)
-    assert len(mine) == round(130 / rs.game_assets.BRIDGE_GUARDS[piece].seg)  # whole pieces
+    assert len(mine) == 130 / rs.railings.SEG
     assert all(t["scale"] is None or t["scale"][0] == pytest.approx(1, abs=0.05) for t in mine)
-    assert rs.RAILING_TEMPLATE + piece in meshes
-    at = HW + rs.VERGE - rs.AT_BACK - rs.railings.depth(piece) / 2
+    assert rs.RAILING_TEMPLATE + "bars_metal" in meshes
+    at = HW + rs.VERGE - rs.AT_BACK
     for t in mine:
         assert -t["position"][2] == pytest.approx(at, abs=0.01)  # the deck's edge
         assert t["position"][1] == pytest.approx(Z0 + 0.12, abs=0.05)  # on the pavement
@@ -1745,7 +1744,7 @@ def test_a_placed_railing_has_its_own_style_and_height():
     assert [(r.get("style"), r.get("height_m")) for r in placed] == [("rails", 1.2), (None, None)]
     obj, _, _ = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
     high = {i["template"]: (i["transform"]["scale"] or [1, 1, 1])[1] for i in obj["instances"] if "railing" in i["id"]}
-    assert high == {rs.RAILING_TEMPLATE + "rails_blue": 1.2, rs.RAILING_TEMPLATE + rs.railings.pick("bars", 1.0): 1.0}
+    assert high == {rs.RAILING_TEMPLATE + "rails_blue": 1.2, rs.RAILING_TEMPLATE + "bars_metal": 1.0}
 
 
 def test_a_parapet_on_a_bridge_stands_on_the_deck():
@@ -1815,35 +1814,59 @@ def test_the_3d_views_railing_colours_are_the_pictures():
 
 @pytest.mark.parametrize("name", rs.game_assets.BRIDGE_GUARDS)
 def test_a_piece_of_the_games_fills_its_template(name):
-    """Turned, moved and stretched as the builder does it: from 0 to its length, 1 m high, across the middle."""
+    """Moved and stretched as the builder does it: from 0 to its length, 1 m high, across the middle."""
     m = rs.game_assets.BRIDGE_GUARDS[name]
     tf = rs.railings.game_piece(name)["transform"]
     along, across = np.array([m.start, m.start + m.seg]), np.array(m.depth)
-    x, z = (across, along) if m.along_y else (along, across)
-    corners = np.array([[a, b, c] for a in x for b in (0.0, m.top) for c in z]) * tf["scale"]
-    q = np.array(tf["rotation"])
-    turned = corners + 2 * np.cross(q[:3], np.cross(q[:3], corners) + q[3] * corners) + tf["position"]
+    corners = np.array([[a, b, c] for a in along for b in (0.0, m.top) for c in across])
+    placed = corners * tf["scale"] + tf["position"]
     half = rs.railings.depth(name) / 2
-    assert turned.min(axis=0) == pytest.approx([0, 0, -half], abs=2e-3)
-    assert turned.max(axis=0) == pytest.approx([m.seg, 1, half], abs=2e-3)
+    assert placed.min(axis=0) == pytest.approx([0, 0, -half], abs=2e-3)
+    assert placed.max(axis=0) == pytest.approx([m.seg, 1, half], abs=2e-3)
+
+
+def test_a_railing_of_ours_is_in_the_games_metal_or_its_colour():
+    from acr_map_generator.builds.scene3d import _drawn_as
+    from acr_map_generator.install.game_textures import MATERIALS
+
+    cl, hw, cf = road()
+    for color, dress in ((None, {"acr_material": rs.railings.METAL}), ("green", {"acr_texture": rs.railings.TEXTURE})):
+        for style in ("bars", "rails"):
+            run = {"kind": "railing", "side": "right", "from_m": 100.0, "to_m": 230.0, "style": style, "color": color}
+            plan = rs.plan_roadside(Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), structures=BRIDGE, runs=[run])
+            obj, meshes, _ = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
+            name = f"{rs.RAILING_TEMPLATE}{style}_{color or 'metal'}"
+            tpl = obj["templates"][name]
+            assert {k: tpl[k] for k in tpl if k in ("acr_material", "acr_texture")} == dress
+            pos, _, _, _, uv = meshes[name]
+            if color is None:  # along each part at the game's scale, within the picture's clean strip
+                assert (uv.min(axis=0) > (0.01, 0.2)).all() and (uv.max(axis=0) < (0.14, 1.0)).all()
+                parts = len(rs.railings.boxes(style))
+                size = np.ptp(pos.reshape(parts, -1, 3), axis=1).max(axis=1)
+                assert np.allclose(np.ptp(uv.reshape(parts, -1, 2), axis=1)[:, 1], size * rs.railings.METAL_SCALE)
+                assert _drawn_as(tpl)["mesh"] is None and _drawn_as(tpl)["materials"] == [rs.railings.METAL]
+            else:
+                assert len(np.unique(uv, axis=0)) == 1 and _drawn_as(tpl) is None
+    assert rs.railings.METAL in MATERIALS
 
 
 def test_the_games_nearest_piece_is_picked():
     """Of the guard's style, the nearest in height; ours for a colour, or where the game has nothing near."""
     pick, pieces = rs.railings.pick, rs.game_assets.BRIDGE_GUARDS
-    for style in ("bars", "wall_bars", "wall"):
+    for style in ("wall_bars", "wall"):
         assert style in pieces[pick(style, 1.0)].styles
     assert pick("wall", 0.85) == "smallwall" and pick("wall", 1.15) == "concretewall"
-    assert pick("bars", 1.0, "green") is None and pick("bars", 0.5) is None and pick("rails", 1.0) is None
+    assert pick("wall_bars", 1.0, "green") is None and pick("wall_bars", 0.5) is None
+    assert not any(pick(style, 1.0) for style in ("bars", "rails", "guarded"))
 
 
-def test_a_bridges_railing_is_the_games_piece():
+def test_a_bridges_wall_is_the_games_piece():
     cl, hw, cf = road()
     at = {"side": "right", "from_m": 100.0, "to_m": 230.0, "height_m": 1.1}
-    for run in ({"kind": "railing"}, {"kind": "railing", "style": "wall_bars"}, {"kind": "parapet"}):
+    for run in ({"kind": "railing", "style": "wall_bars"}, {"kind": "parapet"}):
         plan = rs.plan_roadside(Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), structures=BRIDGE, runs=[run | at])
         obj, meshes, _ = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
-        name = rs.railings.pick("wall" if run["kind"] == "parapet" else run.get("style", "bars"), 1.1)
+        name = rs.railings.pick("wall" if run["kind"] == "parapet" else run["style"], 1.1)
         mine = [i for i in obj["instances"] if i["template"] == rs.RAILING_TEMPLATE + name]
         assert mine and {round(i["transform"]["scale"][1], 2) for i in mine} == {1.1}
         assert obj["templates"][rs.RAILING_TEMPLATE + name]["acr_render"]["mesh"].startswith("/Game/")

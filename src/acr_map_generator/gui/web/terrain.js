@@ -1554,7 +1554,7 @@ $("terrain-pavement-surface").onchange = (e) =>
 // what a bridge's side can have: a click on one of them changes it for another
 const BARRIERS = ["guardrail", "railing", "parapet"];
 const BARRIER_STYLES = [["guardrail"], ["railing", "bars"], ["railing", "guarded"], ["railing", "rails"], ["railing", "wall_bars"], ["parapet"]];
-const RAILING_COLOURS = { "": "#8b9298", white: "#e2e2dc", green: "#3e624e", blue: "#2c5ca0", turquoise: "#3496a0", red: "#9e342e", yellow: "#ceb04e" }; // export/railings.py COLOURS; none: the game's piece
+const RAILING_COLOURS = { "": "#b2b0ad", white: "#e2e2dc", green: "#3e624e", blue: "#2c5ca0", turquoise: "#3496a0", red: "#9e342e", yellow: "#ceb04e" }; // export/railings.py COLOURS; none: the game's own
 terrain.gap = {
   last: {}, // kind -> m, as last set: the next one put on the map has it too
   color: "", // a tape's, as last chosen ("": red and white)

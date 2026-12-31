@@ -465,7 +465,7 @@ class RoadsideRun(_Strict):
     width_m: float | None = Field(default=None, ge=0.8, le=4.3)
     # what a pavement is made of (None: as told from the aerial photo there, else asphalt)
     surface: Literal["slabs", "asphalt", "beige", "cobbles", "gravel", "grass"] | None = None
-    # the tape: all of it red or green (None: red and white); a railing: any of these (None: the game's piece's own)
+    # the tape: all of it red or green (None: red and white); a railing: any of these (None: the game's own)
     color: Literal["red", "green", "white", "blue", "turquoise", "yellow"] | None = None
     # a railing only: upright bars (None), a heavy barrier of three rails, bars behind a guardrail or on a low wall
     style: Literal["bars", "rails", "guarded", "wall_bars"] | None = None

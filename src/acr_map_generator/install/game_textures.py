@@ -27,7 +27,7 @@ from pathlib import Path
 from ..builds.ground_look import road_files
 from ..core import paths
 from ..core.files import run_text, write_atomic
-from ..export import pebbles, rally_objects, roadside
+from ..export import pebbles, railings, rally_objects, roadside
 from ..export.game_assets import BRIDGE_GUARDS, HOUSES, STONES
 from ..export.scenery import GROUND_COVER, TREE_MESHES
 from ..native_terrain_texturing import TEXTURES as GROUND_TEXTURES
@@ -46,6 +46,7 @@ def _placed() -> tuple[set[str], set[str]]:
     meshes |= {m for p in roadside.LINE_PROPS.values() for m in (p.mesh, p.post) if m}
     materials = {m for r in drawn for m in (r.get("material"), *(r.get("materials") or ())) if m}
     materials |= {m.material for m in GROUND_COVER.values() if m.material} | pebbles.materials()
+    materials.add(railings.METAL)
     return meshes, materials
 
 
