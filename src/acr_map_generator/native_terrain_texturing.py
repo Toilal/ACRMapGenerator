@@ -10,7 +10,7 @@ for the rest (the build's ground bake: the menu's top-down view, the app's 3D vi
 shows it.
 
 With `land_cover` the default class is parted by the land cover map the build puts in the Stage IR (export/land_cover.py,
-where a country's map is read): fields, meadows, forest floor, yards, each in its own textures (LAND_COVER).
+where a country's map is read): fields, meadows, forest floor, yards, a town's tarmac, each in its own textures (LAND_COVER).
 
 Only the look changes: heights, triangles and each triangle's surface code (what the car drives on) stay as the
 Stage IR has them, so nothing here needs the stage built again (only installed again; a stage built before its land
@@ -91,6 +91,8 @@ LAND_COVER: dict[str, tuple[tuple[str, ...], float]] = {
     "scrub": ((_AL + "T_AlsaceDriedGrass1_C",), 3),
     "yard": ((_AL + "T_AlsaceGreenGrass2_C",), 3),
     "wetland": ((_W + "T_MossyGround_00_BC",), 4),
+    "sealed": (("/Game/Environments/AlsaceShared/AsphaltTextures/T_AlsaceAsphalt1_C",), 3),
+    "unsealed": (("/Game/Environments/GreeceShared/GravelTextures/T_SoilAndGravel_01_BC",), 3),
 }
 # where a regional style has others, from the region's own stages
 LAND_COVER_STYLES: dict[str, dict[str, tuple[tuple[str, ...], float]]] = {
