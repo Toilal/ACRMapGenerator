@@ -256,6 +256,8 @@ async function show(keys, drive = null, now = false) {
       status("map.v3.terrainError", { error: e.message });
       if (scs.length === 1) return;
     }
+    if (sc.road_marks) await addRoadMarks(sc.road_marks, groups[i], loader);
+    if (run !== v3.loading) return;
   }
   for (let i = 0; i < scs.length; i++) {
     if (!scs[i].roadside) continue;
@@ -296,6 +298,25 @@ async function show(keys, drive = null, now = false) {
   v3.groundsReady = run;
   applyGround();
   gameScenery();
+}
+
+// the painted lines: thin meshes just above the road, in the paint the game gets too (its alpha: what is left of it)
+async function addRoadMarks({ file, picture }, group, loader) {
+  try {
+    const [gl, map] = await Promise.all([loader.loadAsync(file), new THREE.TextureLoader().loadAsync(picture)]);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapT = THREE.RepeatWrapping;
+    map.flipY = false;
+    map.anisotropy = v3.renderer.capabilities.getMaxAnisotropy();
+    for (const o of meshesOf(gl.scene)) {
+      o.material = new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+      o.receiveShadow = true;
+      inPieces(o);
+    }
+    group.add(gl.scene);
+  } catch (e) {
+    console.warn(e); // the road without its lines
+  }
 }
 
 function clear() {
@@ -714,7 +735,7 @@ async function gameSet(name) {
     if (set.models?.drawn === places.length) return note(null);
     const r = files.why ? files : textures;
     const lacking = Object.keys(files.urls).length < paths.length || r.why;
-    note(`map.v3.models.why.${r.why || (lacking ? "failed" : "undrawable")}`, { error: r.detail || "" });
+    note(`map.v3.models.why.${r.why || (lacking ? "failed" : "undrawable")}`, { name: r.name, error: r.detail || "" });
     set.asked = 0;
   }
 }
@@ -781,7 +802,7 @@ async function gameTextures() {
   const left = lacking();
   if (!left.length) return groundNote(null);
   const undrawn = left.some((p) => p in r.urls);
-  groundNote(`map.v3.ground.why.${undrawn ? "undrawable" : r.why || "failed"}`, { error: r.detail || left[0] });
+  groundNote(`map.v3.ground.why.${undrawn ? "undrawable" : r.why || "failed"}`, { name: r.name, error: r.detail || left[0] });
   v3.mapsFor = 0;
 }
 

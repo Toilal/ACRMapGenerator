@@ -2,7 +2,8 @@
 what it does; closing it stops it.
 
 HTTPS, by the certificate of identity.py. GET /hello and POST /pair are for anyone; POST /call/<name> (JSON in and out,
-service.CALLS) and PUT /file/<SHA-256> are for the apps paired, by their token."""
+service.CALLS) and PUT /file/<SHA-256> are for the apps paired, by their token, as
+GET /texture/<SHA-256> is."""
 
 from __future__ import annotations
 
@@ -113,6 +114,8 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self) -> None:  # noqa: N802 - http.server's name
+        if self.path.startswith("/texture/"):
+            return self._texture(self.path.removeprefix("/texture/"))
         if self.path != "/hello":
             return self._refuse(404, "not found")
         self._answer({"app": APP, "protocol": PROTOCOL, "version": paths.app_version(),
@@ -152,6 +155,19 @@ class _Handler(BaseHTTPRequestHandler):
             return {}
 
         self._do(take)
+
+    def _texture(self, sha: str) -> None:
+        """One of the game's ground textures kept here, by its content; nothing else has an address."""
+        if self._app() is None:
+            return self._refuse(401, "not paired with this PC")
+        file = self.server.service.texture(sha) if SHA.fullmatch(sha) else None
+        try:
+            data = file.read_bytes() if file else None
+        except OSError:
+            data = None
+        if data is None:
+            return self._refuse(404, "not a texture kept here")
+        self._send(data, "application/octet-stream")
 
     def _pair(self, args: dict) -> None:
         nonce = args.get("nonce")
@@ -218,9 +234,11 @@ class _Handler(BaseHTTPRequestHandler):
         self._refuse(code, why)
 
     def _answer(self, data: dict, code: int = 200, close: bool = False) -> None:
-        body = json.dumps(data).encode()
+        self._send(json.dumps(data).encode(), "application/json", code, close)
+
+    def _send(self, body: bytes, kind: str, code: int = 200, close: bool = False) -> None:
         self.send_response(code)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         if close:
             self.send_header("Connection", "close")

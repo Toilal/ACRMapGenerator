@@ -297,6 +297,12 @@ class Api(AppApi):
 
     # --- the game on another PC (remote/) ---
 
+    @_safe
+    def set_view3d(self, new: dict | None) -> dict:
+        """Settings, The 3D view: these options changed ({name: value}, gui/view3d.py), or every one as at first (None)."""
+        view3d.change(new)
+        return self.settings()
+
     def _remote_settings(self) -> dict:
         """Whether step 8 is done by another PC, and the one paired with: {on, name, where} (name None: none)."""
         from ..remote import client
@@ -404,12 +410,6 @@ class Api(AppApi):
             raise RuntimeError("none of its stages is in the game")
         self._install = install.uninstall_job(ids, log=self._log()).start()
         return self._install.snapshot()
-
-    @_safe
-    def set_view3d(self, new: dict | None) -> dict:
-        """Settings, The 3D view: these options changed ({name: value}, gui/view3d.py), or every one as at first (None)."""
-        view3d.change(new)
-        return self.settings()
 
     @_safe
     def choose_work_dir(self) -> dict | None:
@@ -2331,6 +2331,8 @@ class Api(AppApi):
         base = self._file_server().url(sc.pop("dir"))
         sc["collision"] = base + sc["collision"]
         sc["vista"] = base + sc["vista"] if sc["vista"] else None
+        if sc.get("road_marks"):
+            sc["road_marks"] = {k: base + f for k, f in sc["road_marks"].items()}
         if sc.get("roadside"):
             sc["roadside"]["file"] = base + sc["roadside"]["file"]
         if sc["ground"]:
@@ -2345,17 +2347,19 @@ class Api(AppApi):
     @_safe
     def ground_textures(self, wanted: list[str], read: bool = False) -> dict:
         """The game's own textures for the 3D view's ground (install/game_textures.py), of those wanted: `urls` {its /Game/
-        path: the file's address}. Those kept, at once; read: first read from the game when they are not there or it has
-        changed, with `why` some are not there (game_textures.Found)."""
+        path: the file's address}. Those kept, at once; read: first read from the game, or from the PC that has it, when they
+        are not there or the game has changed, with `why` some are not there (game_textures.Found) and that PC's name."""
         from ..install import game_textures
 
         if read:
-            found = game_textures.read(wanted)
+            installer = self._installer()
+            found = installer.game_textures(wanted)
+            name = installer.machine.name if installer.remote else ""
         else:
             game_textures.drop_damaged(wanted)
-            found = game_textures.Found(game_textures.kept(wanted))
+            found, name = game_textures.Found(game_textures.kept(wanted)), ""
         urls = {p: self._file_server().file_url(f) for p, f in found.files.items()}
-        return {"urls": urls, "why": found.why, "detail": found.detail}
+        return {"urls": urls, "why": found.why, "detail": found.detail, "name": name}
 
     @_safe
     def codriver_voices(self) -> dict:

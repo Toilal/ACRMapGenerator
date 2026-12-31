@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from ..core import stage as stage_mod
-from ..install import folders, jobs, needs, status
+from ..install import folders, game_textures, jobs, needs, status
 from ..install.installer import Installer, Project
 from ..install.jobs import InstallJob
 from ..install.project import location as located
@@ -231,6 +231,19 @@ class Service:
     def cars(self, app: dict, args: dict) -> dict:
         return {"cars": self._installer.read_cars()}
 
+    def textures(self, app: dict, args: dict) -> dict:
+        """The game's files for the 3D view (those game_textures reads; any other file of the game asked for is left out), read from it when they are not
+        kept here: each as game_textures.entries has it, to ask for its content (texture); and `why`, as game_textures.Found."""
+        wanted = args.get("wanted")
+        if not isinstance(wanted, list) or not all(isinstance(p, str) for p in wanted):
+            raise ValueError("wanted: not a list of files")
+        found = self._installer.game_textures(wanted)
+        return {"textures": game_textures.entries(wanted), "why": found.why, "detail": found.detail}
+
+    def texture(self, sha: str) -> Path | None:
+        """The kept file of the 3D view with this content: for GET /texture/<SHA-256>."""
+        return game_textures.by_sha(sha)
+
     def play(self, app: dict, args: dict) -> dict:
         """Open the game here at a stage of the app's. The choice is cleaned as the window's is (play.clean_choice)."""
         choice = args.get("choice")
@@ -324,6 +337,7 @@ CALLS = {
     "check": Service.check,
     "play_offered": Service.play_offered,
     "cars": Service.cars,
+    "textures": Service.textures,
     "play": Service.play,
     "here": Service.here,
     "status": Service.status,

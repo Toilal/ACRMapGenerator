@@ -40,6 +40,9 @@ paired or has another version of the app. Closing the console stops remote mode,
 - A stage of the PC with the game, or of another paired app, that has the same name in the game is never replaced.
 - **Test play** opens the game on the other PC, at the stage. The cars and the variants are those of the game there; what
   you choose is kept on the PC you draw on. Steam must be installed there, and someone signed in to Windows.
+- The 3D view's ground in the game's own textures ([stage-format.md](stage-format.md), Ground look), and its trees,
+  houses, plants, stones, roadside and rally items: the PC with the game reads them from it when the view first asks for them, and they are copied to the PC you draw on, where they stay for when
+  the other one is off. After an update of the game they are read and copied again.
 - After an update of the game, its mappings are of another version and its base files changed: remote mode sees it as it
   starts and before each install, and makes them again. To have them made again anyway: `acr-map-generator --remote
   --refresh-game-data`.
@@ -66,4 +69,5 @@ internet.
   kept on the PC with the game, for its user only, and pairs any app until it is regenerated. After Unpair, regenerate it
   too when someone else knows it. An app not paired can only read the version and try to pair.
 - A paired app can send a project's files, install, take out and check its own stages, open the game at one of them, take out
-  stages whose Stage IR is gone, and nothing else: no command, no other folder. Still, the builder runs on what it sends: pair only your own PCs.
+  stages whose Stage IR is gone, read the ground textures the 3D view shows (a fixed list, no other file of the game), and
+  nothing else: no command, no other folder. Still, the builder runs on what it sends: pair only your own PCs.

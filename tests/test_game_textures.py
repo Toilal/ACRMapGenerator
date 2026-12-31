@@ -7,7 +7,6 @@ import shutil
 import subprocess
 import sys
 import threading
-import time
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -18,6 +17,7 @@ from acr_map_generator.core.files import run_text
 from acr_map_generator.gui.api import Api
 from acr_map_generator.install import game_textures as gt
 from acr_map_generator.install import lock, needs, status
+from acr_map_generator.install.work_lock import WorkLock
 from acr_map_generator.native_terrain_texturing import TEXTURES
 
 GRASS, SOIL, ROCK = sorted(TEXTURES)[:3]
@@ -171,28 +171,8 @@ def test_the_windows_packages_tool_is_run_from_the_package(pc, tmp_path, monkeyp
 
 
 def test_an_install_can_run_meanwhile(pc):
-    with lock.held(pc):
+    with lock.held(pc), WorkLock(pc):
         assert gt.read([GRASS]).why == ""
-
-
-def test_a_lock_waits_for_the_other_app(tmp_path):
-    file, order, taken = tmp_path / "a" / "x.lock", [], threading.Event()
-
-    def other():
-        with lock.waited(file, "taken", wait=0):
-            taken.set()
-            time.sleep(0.3)
-            order.append("other")
-
-    t = threading.Thread(target=other)
-    t.start()
-    assert taken.wait(5)
-    with pytest.raises(RuntimeError, match="taken"), lock.waited(file, "taken", wait=0):
-        pass
-    with lock.waited(file, "taken", wait=20):
-        order.append("this one")
-    t.join()
-    assert order == ["other", "this one"]
 
 
 def test_the_tool_makes_no_stage_out_of_date():
@@ -254,7 +234,7 @@ def test_the_window_gets_an_address_for_each(pc):
     api = Api()
     assert api.ground_textures([GRASS])["urls"] == {} and calls(pc) == []  # nothing is read before it is asked for
     got = api.ground_textures([GRASS], True)
-    assert set(got["urls"]) == {GRASS} and got["why"] == ""
+    assert set(got["urls"]) == {GRASS} and got["why"] == "" and got["name"] == ""
     assert api.ground_textures([GRASS])["urls"] == got["urls"]
     with urlopen(got["urls"][GRASS]) as r:
         assert r.read() == gt.kept([GRASS])[GRASS].read_bytes()
@@ -283,6 +263,7 @@ def test_a_damaged_file_is_read_again(pc):
     right = file.read_bytes()
     file.write_bytes(right[::-1])
     os.utime(file, ns=(1, 1))
+    assert gt.by_sha(gt.entries([GRASS])[GRASS][0]) is None  # another PC does not get it either
     assert gt.read([GRASS]).files[GRASS].read_bytes() == right
 
 
@@ -356,8 +337,9 @@ def test_two_files_with_the_same_content(pc, tmp_path):
     for t in (GRASS, SOIL):
         (tmp_path / "f").write_text("same")
         gt.keep({t: (tmp_path / "f", "1")})
+    sha = gt.entries([SOIL])[SOIL][0]
     gt.kept([GRASS])[GRASS].unlink()
-    assert gt.kept([GRASS, SOIL])[SOIL].read_text() == "same"
+    assert gt.by_sha(sha) == gt.kept([SOIL])[SOIL]
 
 
 def test_what_was_read_before_a_failure_is_kept(pc, monkeypatch):

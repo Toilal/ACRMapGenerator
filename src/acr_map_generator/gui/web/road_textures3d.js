@@ -6,6 +6,7 @@ import { fetched } from "./ground_textures3d.js";
 // a road has three layers: the wheel tracks (or all of the asphalt), the loose middle and sides, the edge
 const SIDE_ROAD_M = 1.5; // past the road's edge: another road, with no tracks of this one
 const CELL = 20; // m
+const KERB = "Kerb"; // the kerbs' surface code
 const LINES = "RoadLine"; // the painted lines' surface code: they lie on the road, not beside it
 // how far from the road's border it is looked for: past what is worn, and past half of a wide road's half, where the mesh has
 // its next points (the distance is drawn straight from one point to the next)
@@ -33,7 +34,8 @@ export function roadLayers(style, material) {
 }
 
 // (x, z) => metres to where the roads' surface ends, BORDER_M at most: the sides that one of their triangles has and no
-// other, of the parts [{code, position, index}] (the collision mesh's, by surface code). So a side road's mouth has none.
+// other, nor a kerb, of the parts [{code, position, index}] (the collision mesh's, by surface code). So a side road's mouth
+// has none.
 export function roadBorder(parts, codes) {
   const ids = new Map(),
     points = [],
@@ -50,6 +52,15 @@ export function roadBorder(parts, codes) {
     for (let t = 0; t + 2 < index.length; t += 3) {
       const v = [id(position, index[t]), id(position, index[t + 1]), id(position, index[t + 2])];
       for (let i = 0; i < 3; i++) if (!sides.delete(pair(v[(i + 1) % 3], v[i]))) sides.set(pair(v[i], v[(i + 1) % 3]), 1);
+    }
+  }
+  // after the roads' own: a kerb's upright face has the same side twice on the map
+  for (const { code, position, index } of parts) {
+    if (code !== KERB) continue;
+    for (let t = 0; t < index.length; t++) {
+      const [a, b] = [id(position, index[t]), id(position, index[t % 3 === 2 ? t - 2 : t + 1])];
+      sides.delete(pair(a, b));
+      sides.delete(pair(b, a));
     }
   }
   const cells = new Map(),

@@ -5,7 +5,7 @@ Nothing of the game is in this repository, a project, a Stage IR or a stage pack
 
 Only the textures a Ground look (native_terrain_texturing.TEXTURES) or a road can have, the models a stage can place
 (MODELS), the materials the builder gives them and the roads (MATERIALS) and the textures those name are read, each when it is first asked for,
-and again when the game's build changes. The game is never started for it: until an install made the
+and again when the game's build changes. The game is never started for it: until an install, or remote mode, made the
 usmap of this build, the ones kept are all there is, and `why` says what is missing. It takes none of an install's locks: it
 writes only its own tool's folder, and an install can run meanwhile."""
 
@@ -31,7 +31,7 @@ from ..export import pebbles, rally_objects, roadside
 from ..export.game_assets import HOUSES, STONES
 from ..export.scenery import GROUND_COVER, TREE_MESHES
 from ..native_terrain_texturing import TEXTURES as GROUND_TEXTURES
-from . import folders, lock, needs, prebuilt
+from . import folders, needs, prebuilt, work_lock
 
 
 def _placed() -> tuple[set[str], set[str]]:
@@ -74,7 +74,7 @@ BUILD_S = (
 @dataclass
 class Found:
     """The textures there are, by their /Game/ path, and why some are not there or may be of an older game: "" (nothing to
-    say), "game", "prepare" or "failed" (`detail`)."""
+    say), "game", "prepare" or "failed" (`detail`); from another PC also "noAnswer", "unpaired", "version"."""
 
     files: dict[str, Path] = field(default_factory=dict)
     why: str = ""
@@ -91,10 +91,10 @@ def _index() -> dict[str, list]:
         kept = json.loads((folder() / "index.json").read_text(encoding="utf-8")).items()
     except (OSError, ValueError, AttributeError):
         return {}
-    return {p: v for p, v in kept if PATH.fullmatch(p) and _is_entry(v)}
+    return {p: v for p, v in kept if PATH.fullmatch(p) and is_entry(v)}
 
 
-def _is_entry(v) -> bool:
+def is_entry(v) -> bool:
     return (
         isinstance(v, list)
         and [type(x) for x in v] == [str, int, str]
@@ -154,7 +154,7 @@ def _materials(file: Path, written: int) -> list[dict]:
 
 
 def entries(wanted: Iterable[str]) -> dict[str, list]:
-    """Those of the wanted textures that are there already, as _index has them."""
+    """Those of the wanted textures that are there already, as _index has them: what another PC has to know of them."""
     have = _index()
     return {p: have[p] for p in _known(wanted) if p in have and _there(p, have[p])}
 
@@ -180,6 +180,13 @@ def drop_damaged(wanted: Iterable[str]) -> None:
             continue
 
 
+def by_sha(sha: str) -> Path | None:
+    """The kept file with this content, None without one."""
+    same = [p for p, v in _index().items() if v[0] == sha]
+    drop_damaged(same)
+    return next(iter(kept(same).values()), None)
+
+
 def missing(wanted: Iterable[str], game: str) -> list[str]:
     """The wanted textures not kept from this build of the game."""
     have = entries(wanted)
@@ -194,7 +201,7 @@ def _of(path: str, game: str) -> str:
 def keep(new: dict[str, tuple[Path, str]]) -> None:
     """Take in the textures read ({path: its file, moved from there, and the game's build}), each in place of the one
     kept before: one that could not be read again stays."""
-    with lock.waited(folder() / "index.lock", "another app is keeping textures", wait=30):
+    with work_lock.FileLock(folder() / "index.lock", "another app is keeping textures", wait=30):
         have = _index()
         for path, (file, game) in new.items():
             sha = _sha(file)
@@ -304,7 +311,7 @@ def _tool(work: Path, log: Callable[[str], None]) -> Path | None:
         tools / "Directory.Build.props",
     ]
     now = "\n".join(f"{f.name} {hashlib.sha256(f.read_bytes()).hexdigest()}" for f in sources)
-    with lock.waited(work / "bin" / f"{TOOL}.lock", "another app is building acr-textures", wait=BUILD_S):
+    with work_lock.FileLock(work / "bin" / f"{TOOL}.lock", "another app is building acr-textures", wait=BUILD_S):
         if exe.is_file() and built.is_file() and built.read_text(encoding="utf-8") == now:
             return exe
         if needs.dotnet_sdk() is None:

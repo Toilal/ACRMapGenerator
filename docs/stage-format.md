@@ -564,16 +564,35 @@ parked cars, is not found; tracks that are not in
 
 ### `[road_lines]` (optional, on by default)
 
-White lines painted on the road's `TarmacSmooth` stretches (not on gravel, snow, concrete or cobbles), plausible, not
-surveyed: a continuous line along each edge, broken where a side road leaves, and, where the road is 5 m wide or
-more (evened out over 20 m), a centre line, dashed, solid through bends tighter than `solid_radius_m` and 30 m
-either side of them. Only the stage IR uses it. The app's Terrain step (2) turns it on and off (Painted lines)
-and sets `centre`, `solid_radius_m`, `centre_min_width_m` and `edges` (Advanced settings; a table left with no key
+The road's painted lines. Only the stage IR uses them. Two ways:
+
+- **Read in the aerial photos** (`from_photos`, on by default), in France, whose IGN BD ORTHO has 20 cm per pixel (other
+  countries' lines have other lengths and colours, which the search does not know): the centre line with its kind (dashed, solid, mixed) and its arrows, dashed edge
+  lines, pedestrian crossings band by band, islands (hatched, or a small wedge painted all over), stop and give-way lines, on the stage's road and its side roads, each as worn
+  as the photo shows it. Fetch downloads the photos (`build/road_photos/`), the build reads them (`process/road_paint.py`,
+  a few minutes for 20 km, once) into `build/road_marks/marks.json`. Where the photo hides a line (trees, cars, shadows)
+  it is carried on from where it is sure. A hole of up to 150 m between two pieces of the centre line is filled from both
+  ends, each as its own kind, up to where the photo shows the other begin; it is left out on crossings and arrows, and
+  asphalt seen bare (some 12 m) ends it. Longer, under trees, a line is carried on as it is when it is solid at both ends; else its kind is
+  not known, and the rules' centre line is laid on its path. The centre line is drawn on the middle of the road built, without the
+  swings of its reading. It keeps its place, evened out, where it meets an island, or where it is painted 1 m or more beside
+  the middle for some 30 m (in the photo too, and with a lane left on both sides); so does a side road's. The other paint
+  is drawn where it was read. No edge line is added under trees. Edge lines are looked for
+  as dashes only, as France's rules have them on roads: a continuous pale streak along the edge is most often gravel. Roundabout rings, hatched
+  areas beside the road, islands on the side roads and lettering are not read. What a country needs for it: [data-sources.md](data-sources.md#painted-lines). The search was set on one French stage and tried on a second: expect some lines missed, and a few that are not there.
+- **By the rules**, elsewhere or with `from_photos = false`: plausible, not surveyed, on the `TarmacSmooth` stretches. A
+  continuous line along each edge, broken where a side road leaves, and, where the road is 5 m wide or more (evened out
+  over 20 m), a centre line, dashed, solid through bends tighter than `solid_radius_m` and 30 m either side of them.
+
+`edges = false` and `centre = "none"` leave those lines out either way; `centre` as `dashed` or `solid` is the rules'
+line. The app's Terrain step (2) has one list for `enabled` and `from_photos` (Painted lines: real, automatic or
+none) and sets `centre`, `solid_radius_m`, `centre_min_width_m` and `edges` (Advanced settings; a table left with no key
 goes); the other keys are set in the file.
 
 ```toml
 [road_lines]
 enabled = true
+# from_photos = true           # read in the aerial photos where they are sharp enough; else, by the rules:
 # edges = true                 # the edge lines
 # centre = "auto"              # auto (dashed, solid through tight bends), dashed, solid or none
 # centre_min_width_m = 5.0     # a centre line only on a road this wide or wider
@@ -584,10 +603,14 @@ enabled = true
 # gap_m = 9.0                  # then not this long
 ```
 
-The lines are part of the terrain mesh: its road ribbon gets rows along both sides of every line (the road
-triangles between them have the surface code `RoadLine`, physical material `PM_SurfaceTarmacSmooth`, as the
-road's), drawn by the builder in a paint texture (`[textured] ground_look_RoadLine`, or as the road without it).
-Where the road crosses one of the mesh's 1,024 m tiles' edges, a line can have a gap about a metre long.
+The lines are road paint laid on the asphalt (`render/road_marks.glb`, [stage-ir.md](stage-ir.md)): thin meshes 8 mm
+above it, partly worn, on asphalt, concrete and cobblestones only, drawn by the builder in the game's own decal
+material. The road's mesh and how it drives do not change with them.
+
+`marks.json`: `schema` (`road_marks/1`), `crs` (the stage's), `read` (whether there were photos), `unseen` (points of the road no photo
+shows: the rules' lines are drawn there), `hidden` (`points`, `wear`: paths under trees that take the rules' centre line), `lines` (`kind`,
+`points` [[E, N], ...], `width` in m, at most 0.95, `wear` from 1 clear to 5 nearly gone) and `shapes` (arrows: `kind`,
+`triangles` [[[E, N] x 3], ...], `along` [E, N], `wear`).
 
 ### `[scenery]` (optional, off unless enabled)
 
@@ -886,9 +909,10 @@ sorted as the builder sorts it: the road, the verge and the ditches by their sur
 steep faces by `dirt_slope_deg` and `rock_slope_deg`, then the land cover map (with `land_cover`), then `grass`. Each
 is in the game's own texture, at the builder's size, saturation and tint (`config/native-ground.toml`;
 `builds/ground_look.py`), two of a kind in patches; the patches and the borders are not at the same places as in the game,
-and the ground has no relief or gloss. The textures are read from the installed game the first time the view needs them,
-once 8 · Install has got the builder ready for this version of the game, and kept in the app data folder
-(`game-textures/`); nothing of the game is in a project, a Stage IR or a stage pack. Without them a kind is in the plain colour the game draws its texture in, and a line under the buttons says
+and there is no relief or gloss. The road keeps a plain colour. The textures are read from the installed game
+([remote-mode.md](remote-mode.md): from the PC that has it) the first time the view needs them, once 8 · Install
+has got the builder ready for this version of the game, and kept in the app data folder (`game-textures/`); nothing of the game is in a project, a Stage IR
+or a stage pack. Without them a kind is in the plain colour the game draws its texture in, and a line under the buttons says
 why. Beside an asphalt look with a worn edge (the builder's
 `road_edge`), the verge, the edge strip and the unlined ditches are drawn as the ground around them, as the game draws
 them. It follows the Terrain step's settings as they are, before a new build; untick it for the aerial imagery.
