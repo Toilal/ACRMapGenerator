@@ -377,3 +377,10 @@ def test_lines_are_read_only_where_the_photos_are_sharp_enough(stage, monkeypatc
     assert road_photos.wanted(stage)
     stage.config.road_lines = RoadLinesConfig(from_photos=False)
     assert not road_photos.wanted(stage)
+
+
+def test_lines_are_said_to_be_read_only_where_they_are():
+    france, reunion, swiss, usa = [(2.3, 47.8), (2.4, 47.9)], [(55.5, -21.1)], [(8.2, 46.9)], [(-105.0, 39.0)]
+    assert road_photos.served(france) and road_photos.served(reunion)
+    assert not road_photos.served(swiss) and not road_photos.served(usa) and not road_photos.served([])
+    assert road_photos.served(france, "ign_bdortho") and not road_photos.served(france, "sentinel2")

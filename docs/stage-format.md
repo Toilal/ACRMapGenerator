@@ -568,9 +568,9 @@ The road's painted lines. Only the stage IR uses them. Two ways:
   over 20 m), a centre line, dashed, solid through bends tighter than `solid_radius_m` and 30 m either side of them.
 
 `edges = false` and `centre = "none"` leave those lines out either way; `centre` as `dashed` or `solid` is the rules'
-line. The app's Terrain step (2) turns the lines on and off (Painted lines) and sets `from_photos`, `centre`,
-`solid_radius_m`, `centre_min_width_m` and `edges` (Advanced settings; a table left with no key goes); the other keys are
-set in the file.
+line. The app's Terrain step (2) has one list for `enabled` and `from_photos` (Painted lines: real, automatic or
+none) and sets `centre`, `solid_radius_m`, `centre_min_width_m` and `edges` (Advanced settings; a table left with no key
+goes); the other keys are set in the file.
 
 ```toml
 [road_lines]

@@ -49,6 +49,15 @@ def source(stage: Stage):
     return provider if provider.info.id in READ and 0 < provider.info.res <= MAX_RES else None
 
 
+def served(line, named: str | None = None) -> bool:
+    """Whether lines can be read in photos where a road is, before its stage has a file: line [(lon, lat, ...)]; named: the
+    imagery provider its stage file names, if any."""
+    if not len(line) or (named and named not in READ):
+        return False
+    lon, lat = ((min(q[k] for q in line) + max(q[k] for q in line)) / 2 for k in (0, 1))
+    return any(p.info.id in READ and p.info.contains(lon, lat) for p in registry.providers("imagery"))
+
+
 def wanted(stage: Stage) -> bool:
     """Whether the stage's painted lines are read in photos ([road_lines] from_photos, a source that can be read)."""
     lines = stage.config.road_lines

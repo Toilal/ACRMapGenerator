@@ -772,6 +772,7 @@ def test_road_and_roadside_choices_before_and_after_the_stage_file(tmp_path, mon
         "file": False,
         "surfaces": [],
         "placed": None,
+        "lines_read": True,
         "error": None,
     }
     # no stage file yet: kept, then written with it
