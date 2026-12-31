@@ -6,6 +6,11 @@ import { fetched } from "./ground_textures3d.js";
 // a road has three layers: the wheel tracks (or all of the asphalt), the loose middle and sides, the edge
 const SIDE_ROAD_M = 1.5; // past the road's edge: another road, with no tracks of this one
 const CELL = 20; // m
+const KERB = "Kerb"; // the kerbs' surface code
+const LINES = "RoadLine"; // the painted lines' surface code: they lie on the road, not beside it
+// how far from the road's border it is looked for: past what is worn, and past half of a wide road's half, where the mesh has
+// its next points (the distance is drawn straight from one point to the next)
+const BORDER_M = 6;
 
 export const roadMaterials = (roads) => [...new Set(Object.values(roads?.styles || {}).map((s) => s.material))];
 export const loadMaterials = (urls) => fetched(urls, (b) => parseModel(b).materials[0]);
@@ -28,45 +33,68 @@ export function roadLayers(style, material) {
   return [{ texture: textures.Base_TexColor, tile_m: style.across_m / (scalars.BaseTiling || 1), saturation: 1, power: 1, relief: textures.Base_TexNormal, tint }, null, edge];
 }
 
-// Where the road's edge is worn, by the metres along (whole) on its right (+) and left (-) side, and how far from the line: where a triangle of a road
-// ends on the ground, as the builder has it. Not along a kerb, nor where a side road leaves.
-export class WornEdges {
-  constructor() {
-    this.sides = [new Map(), new Map()];
-    this.open = new Map(); // the triangles' sides by the road's edge that one triangle only has: [side, from, to, m from the line, half the road's width] of a road's
-  }
-  // a triangle by its corners' places in the world ([x, y, z] each) and beside the road (roadPlaces); road: of a road or its paint, not a kerb
-  add(corners, places, road) {
-    for (let i = 0; i < 3; i++) {
-      const [a, b] = [places[i], places[(i + 1) % 3]];
-      if (!byEdge(a) || !byEdge(b) || a[0] < 0 !== b[0] < 0) continue;
-      if (Math.abs(a[0] - b[0]) > Math.abs(a[1] - b[1])) continue; // a side road's own edge, leaving this one
-      const key = [corners[i], corners[(i + 1) % 3]].map((p) => p.map((v) => Math.round(v * 1000)).join()).sort().join("|");
-      if (this.open.has(key)) this.open.set(key, null); // another triangle goes on from it
-      else this.open.set(key, road ? [a[0] < 0 ? 0 : 1, Math.min(a[1], b[1]), Math.max(a[1], b[1]), (Math.abs(a[0]) + Math.abs(b[0])) / 2, a[2]] : null);
+// (x, z) => metres to where the roads' surface ends, BORDER_M at most: the sides that one of their triangles has and no
+// other, nor a kerb, of the parts [{code, position, index}] (the collision mesh's, by surface code). So a side road's mouth
+// has none.
+export function roadBorder(parts, codes) {
+  const ids = new Map(),
+    points = [],
+    sides = new Map(),
+    pair = (a, b) => a * 2 ** 26 + b;
+  const id = (p, i) => {
+    const [x, z] = [p[3 * i], p[3 * i + 2]],
+      k = (Math.round(100 * x) + 2 ** 25) * 2 ** 26 + Math.round(100 * z) + 2 ** 25;
+    if (!ids.has(k)) ids.set(k, points.push([x, z]) - 1);
+    return ids.get(k);
+  };
+  for (const { code, position, index } of parts) {
+    if (!codes[code] && code !== LINES) continue;
+    for (let t = 0; t + 2 < index.length; t += 3) {
+      const v = [id(position, index[t]), id(position, index[t + 1]), id(position, index[t + 2])];
+      for (let i = 0; i < 3; i++) if (!sides.delete(pair(v[(i + 1) % 3], v[i]))) sides.set(pair(v[i], v[(i + 1) % 3]), 1);
     }
   }
-  done() {
-    for (const e of this.open.values()) {
-      if (!e) continue;
-      const [side, from, to, off, half] = e;
-      for (let m = Math.floor(from); m <= Math.ceil(to); m++) {
-        const had = this.sides[side].get(m);
-        if (had === undefined || Math.abs(off - half) < Math.abs(had - half)) this.sides[side].set(m, off);
+  // after the roads' own: a kerb's upright face has the same side twice on the map
+  for (const { code, position, index } of parts) {
+    if (code !== KERB) continue;
+    for (let t = 0; t < index.length; t++) {
+      const [a, b] = [id(position, index[t]), id(position, index[t % 3 === 2 ? t - 2 : t + 1])];
+      sides.delete(pair(a, b));
+      sides.delete(pair(b, a));
+    }
+  }
+  const cells = new Map(),
+    at = (v) => Math.floor(v / BORDER_M),
+    key = (i, j) => i * 1e6 + j;
+  for (const s of sides.keys()) {
+    const a = points[Math.floor(s / 2 ** 26)],
+      b = points[s % 2 ** 26];
+    for (let i = at(Math.min(a[0], b[0])); i <= at(Math.max(a[0], b[0])); i++)
+      for (let j = at(Math.min(a[1], b[1])); j <= at(Math.max(a[1], b[1])); j++) {
+        if (!cells.has(key(i, j))) cells.set(key(i, j), []);
+        cells.get(key(i, j)).push([a, b]);
       }
-    }
-    this.open = null;
-    return this;
   }
-  // m from the line to its worn edge there: out of reach where there is none
-  half([d, s, half]) {
-    return this.sides[d < 0 ? 0 : 1].get(Math.round(s)) ?? half + 100;
-  }
+  return (x, z) => {
+    let best = BORDER_M;
+    for (let i = at(x) - 1; i <= at(x) + 1; i++)
+      for (let j = at(z) - 1; j <= at(z) + 1; j++)
+        for (const [a, b] of cells.get(key(i, j)) || []) best = Math.min(best, fromSegment(x, z, a, b)[0]);
+    return best;
+  };
 }
-const byEdge = ([d, , half]) => Math.abs(d) > half * 0.6 && Math.abs(d) < half + SIDE_ROAD_M;
 
-// (x, z, the road's kind) => [metres from the middle, metres along, half its width, 1 on another road, the style's number]
-export function roadPlaces(roads) {
+// a point's distance from a segment, and how far along it the nearest place is (0 to 1)
+function fromSegment(x, z, [ax, az], [bx, bz]) {
+  const dx = bx - ax,
+    dz = bz - az,
+    f = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+  return [Math.hypot(x - ax - f * dx, z - az - f * dz), f];
+}
+
+// (x, z, the road's kind) => [metres from the middle, metres along, metres to the border (roadBorder), 1 on another road,
+// the style's number]
+export function roadPlaces(roads, border) {
   const { line, spans, kinds } = roads,
     number = Object.fromEntries(Object.keys(roads.styles).map((s, i) => [s, i]));
   const cells = new Map(),
@@ -91,13 +119,13 @@ export function roadPlaces(roads) {
             [bx, bz, bw, bs] = line[k + 1];
           const dx = bx - ax,
             dz = bz - az,
-            f = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-          const d = Math.hypot(x - ax - f * dx, z - az - f * dz);
+            [d, f] = fromSegment(x, z, line[k], line[k + 1]);
           if (d >= best) continue;
           best = d;
           const half = (aw + (bw - aw) * f) / 2;
-          place = [d * Math.sign(dx * (z - az) - dz * (x - ax)), as + (bs - as) * f, half, d > half + SIDE_ROAD_M ? 1 : 0];
+          place = [d * Math.sign(dx * (z - az) - dz * (x - ax)), as + (bs - as) * f, 0, d > half + SIDE_ROAD_M ? 1 : 0];
         }
+    place[2] = border(x, z);
     const span = best < Infinity && spans.find(([from, to, k]) => k === kind && place[1] >= from && place[1] <= to);
     return [...place, number[(span && span[3]) || kinds[kind]] ?? 0];
   };

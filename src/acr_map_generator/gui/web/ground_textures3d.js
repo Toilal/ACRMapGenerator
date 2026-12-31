@@ -298,7 +298,7 @@ vec3 groundColour() {
   return bank > 0.0 ? mix(c, groundOf(DIRT), bank) : c;
 }
 #ifdef ROADS
-varying highp vec4 vGroundRoad;  // metres from its middle, along it, half its width; 1: another road
+varying highp vec4 vGroundRoad;  // metres from its middle, along it, to its border; 1: another road
 uniform sampler2DArray roadMaps;
 uniform vec4 roadLook[3 * ROADS];  // the layer (-1: none), metres per repeat, saturation, power
 uniform vec3 roadTint[3 * ROADS];
@@ -337,7 +337,7 @@ vec3 roadColour(vec3 plain) {
   }
   else c *= (0.9 + 0.2 * mix(spots, streaks, own)) * (1.0 - 0.12 * track);
   if (roadLook[look + 2].x >= 0.0) {
-    float edge = own * smoothstep(-0.4, 0.0, off - vGroundRoad.z + 0.35 * (spots - 0.5));
+    float edge = smoothstep(-0.4, 0.0, 0.35 * (spots - 0.5) - vGroundRoad.z);
     if (edge > 0.0) {
       c = mix(c, roadLayer(look + 2), edge);
       roadFacing = mix(roadFacing, roadFaces2(look + 2), edge);
