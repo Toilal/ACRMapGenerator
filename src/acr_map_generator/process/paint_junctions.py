@@ -46,6 +46,7 @@ class Bar:
     arms: list[tuple]  # [(m from its end to the arm, how much it runs along it, 0-1; the arm's number)], nearest first
     arm: tuple | None = None  # the one it lies across: the last two
     stub: bool = False  # a centre line starts from it
+    starts: list[np.ndarray] = field(default_factory=list)  # the middles of those
     edge: bool = False  # it lies along the edge of the stage's road
     wide: float = 0.0
     one_way: bool = False  # so is its arm: it goes over the whole width
@@ -228,13 +229,17 @@ def across_arms(found: list[Bar], photos, road, crossings) -> tuple[list[Bar], l
     for bar in sorted(clean, key=lambda q: -q.long * q.over):
         if not 0.04 <= bar.wide <= 0.2 or bar.over < 16 or bar.long < 2.4 or bar.beat >= 0.3:
             continue
+        touched = []
         for o in wide:
             end = min((bar.a, bar.b), key=lambda p: abs((p - o.a) @ o.across)) - o.a  # noqa: B023
-            touches = abs(end @ o.across) < 1.3 and -1.2 < end @ o.way < o.long + 1.2
-            if touches and abs(bar.way @ o.way) <= 0.72 and not any(bar.like(t) or t.like(bar) for t in thin):
-                o.stub = True
-                thin.append(bar)
-                break
+            beyond = max(-(end @ o.way), end @ o.way - o.long, 0)
+            if abs(end @ o.across) < 1.3 and beyond < 1.2 and abs(bar.way @ o.way) <= 0.72:
+                touched.append((np.hypot(end @ o.across, beyond), o))
+        if touched and not any(bar.like(t) or t.like(bar) for t in thin):
+            o = min(touched, key=lambda q: q[0])[1]
+            o.stub = True
+            o.starts.append(bar.middle)
+            thin.append(bar)
     return wide, [(bar.a, bar.b, bar.wear) for bar in thin]
 
 
@@ -304,7 +309,7 @@ def _towards(line: np.ndarray, bar: Bar, out: float) -> tuple[float, float, np.n
 
 def _leading(bar: Bar, lines: list[tuple], out: float, joins: float, blocked) -> list[tuple]:
     """The centre lines that lead to the bar's face on the side `out`, up to `joins` m from it, the dashes that reach it
-    first, then those at an end of the bar, then the nearest: [(m to it, m along the bar, which way, the line's number, whether it starts there, its
+    first, then those at its left end, then the nearest: [(m to it, m along the bar, which way, the line's number, whether it starts there, its
     length)]."""
     found = []
     for i, (kind, p, *_) in enumerate(lines):
@@ -321,7 +326,17 @@ def _leading(bar: Bar, lines: list[tuple], out: float, joins: float, blocked) ->
             if near and -ENDS < along < bar.long + ENDS:
                 if gap <= 0 or not blocked(q[-1] + np.linspace(0, gap, 9)[:, None] * d).any():
                     found.append((gap, along, d, i, turned, long))
-    mid_bar = lambda x: ENDS < x[1] < bar.long - ENDS  # noqa: E731 - more likely a line between two lanes
+    end = lambda x: lines[x[3]][1][0 if x[4] else -1]  # noqa: E731
+    start = lambda x: lines[x[3]][1][-1 if x[4] else 0]  # noqa: E731
+    found = [
+        x for x in found if not any(np.hypot(*(end(x) - start(y))) < 0.2 for y in found)
+    ]  # another goes on from it
+
+    def mid_bar(x) -> bool:
+        """Whether it is off the bar's left end, where the centre line comes: rather a line between two lanes."""
+        from_left = bar.long - x[1] if bar.way @ np.array([-x[2][1], x[2][0]]) > 0 else x[1]
+        return out == bar.out and from_left > ENDS
+
     return sorted(found, key=lambda x: (x[0] > 0 or x[5] > DASH_LONG, mid_bar(x), abs(x[0])))
 
 
@@ -372,12 +387,10 @@ def join(bar: Bar, lines: list[tuple], blocked, photos) -> list[tuple]:
         return join(bar, [x for i, x in enumerate(lines) if i not in gone], blocked, photos)
     lines = list(lines)
     nearest, first, way, _, _, reach = found[0]
-    of = lines[found[0][3]][1][[0, -1]]
     ends = []  # m along the bar of both edges of each stroke
     for k, (gap, along, d, i, turned, long) in enumerate(found):
         over = min(nearest + reach, gap + long) - max(nearest, gap)  # m they go side by side, not one after the other
-        touches = np.hypot(*(lines[i][1][0 if turned else -1] - of).T).min() < 0.2  # a piece that follows another
-        abreast = over > (-0.5 if abs(along - first) > 0.2 and not touches else 0.2)
+        abreast = over > (-0.5 if abs(along - first) > 0.2 else 0.2)
         twin = not k or abreast and abs(along - first) < TWIN and d @ way > 0.97 and len(ends) < 4
         if not twin and gap > 0:
             continue

@@ -121,9 +121,9 @@ def read(road: Road, photos: Photos) -> tuple[list[tuple], list[tuple], list[tup
             on_line = _near_line(centre, parts[0])
             parts = paint_lines.unpainted(main, line, a, b) if on_line else [with_line(parts[0])]
         ends = np.array([a, b])
-        to = [x for x in bars if _near([(x.a, x.b)], ends, 1.5).any()]
-        to = min(to, key=lambda x: _away(x, ends), default=None)
-        kind = to and to.centre
+        to = [x for x in bars if any(np.hypot(*(s - (a + b) / 2)) < 0.1 for s in x.starts)]
+        to = to or [x for x in bars if _near([(x.a, x.b)], ends, 1.5).any()]
+        kind = min(to, key=lambda x: _away(x, ends)).centre if to else None
         cut += [(kind or ("centre" if own else "side centre"), p, paint_lines.WIDTH, wear) for p in parts]
     lines = [
         (kind, q, width, wear) for kind, p, width, wear in cut for q in _keep(p, lambda q: ~_any(crossings, q, 0.25))
@@ -215,6 +215,8 @@ def _bars(junctions, pictures, road, photos, crossings, centre, on_island):
             again = [i for i, o in enumerate(bars) if _near([(o.a, o.b)], bar.middle[None], 0.6)[0]]
             other = [i for i in again if whose[i] is not j and (bar.like(bars[i]) or bars[i].like(bar))]
             away = float(np.hypot(*(bar.middle - j.arms[bar.arm[1]].line[0])))
+            for i in other:
+                bars[i].starts += bar.starts
             other = [i for i in other if away < far[i]]
             if again and not other:
                 continue
