@@ -39,7 +39,7 @@ from ..core.registry import BUILT, SEALED, UNSEALED
 from ..core.stage import Stage, pointcloud_cache
 from . import pavement_surface
 
-GROUND, BUILDING = 2, 6  # ASPRS classes
+GROUND, BUILDING, DECK = 2, 6, 17  # ASPRS classes
 SIDES = (("left", 1.0), ("right", -1.0))
 STATION = 0.5  # m along the road between the places scored
 CELL = 0.1  # m across it
@@ -279,17 +279,19 @@ def _built(points: np.ndarray, line: np.ndarray, t: np.ndarray) -> np.ndarray:
 
 
 def measure(
-    ground, built, cl, half, crossfall, cover=None, side_roads=(), photo=None, trees=None
+    ground, built, cl, half, crossfall, cover=None, side_roads=(), photo=None, trees=None, decks=None
 ) -> dict[str, list[Run]]:
     """The pavements per side. ground, built: (n, 3) ground and building points; cl: (n, 3) the centre line with the deck's
     height; half: (left, right) m to the road's edges per vertex; crossfall: rise per m to the left; cover:
     process/groundcover.GroundCover or None; side_roads: [(their line (n, 2), what kind of road)]; photo, trees:
-    pavement_surface.Photo and Trees, or None."""
+    pavement_surface.Photo and Trees, or None; decks: (n, 3) the points on bridge decks, which are sealed all over and as
+    wide as they go, or None."""
     s0 = arc_length(cl)
     t = np.arange(0.0, s0[-1], STATION)
     line = np.column_stack([np.interp(t, s0, cl[:, i]) for i in range(3)])
     left = left_normals(line[:, :2])
     s, lat, z = _located(np.asarray(ground, float), line, t, np.interp(t, s0, crossfall), REACH)
+    deck = _decks(decks, line, t, np.interp(t, s0, crossfall))
     if len(t) < 3 or len(s) < MIN_DENSITY * 2 * REACH * s0[-1] * 0.5:
         return {name: [] for name, _ in SIDES}
     town = _built(built, line, t).astype(float)
@@ -316,6 +318,7 @@ def measure(
             share = lambda on: uniform_filter1d(on.mean(axis=1), 9, mode="nearest")  # noqa: E731
             # gravel or grass behind the step: between buildings only, a country road's verge has it too
             paved = np.maximum(share(kind == SEALED), town * share(kind != BUILT))
+        paved = np.where(deck[name] > kerb, 1.0, paved)
         step_seen = binary_opening(ok, np.ones(3))
         ok &= paved >= SEALED_SHARE
         seen = binary_opening(ok, np.ones(_odd(CORE_M)))
@@ -339,7 +342,28 @@ def measure(
         beyond = lambda r: np.median(r.kerb_m - np.interp(r.s, s0, edge))  # noqa: B023, E731
         out[name] = [r for r in out[name] if r.surface not in ("grass", "gravel") or beyond(r) <= OPEN_FROM_EDGE_M]
         for r in out[name]:
-            r.width_m = _width(r, cover, line, left * sign[name], t)
+            i = np.clip(np.round(np.arange(r.from_m, r.to_m, 1.0) / STATION).astype(int), 0, len(t) - 1)
+            beyond_kerb = deck[name][i] - np.interp(t[i], r.s, r.kerb_m)
+            if (beyond_kerb > 0).mean() > 0.5:
+                r.width_m = round(float(np.clip(np.median(beyond_kerb[beyond_kerb > 0]), *WIDTH_M)), 2)
+            else:
+                r.width_m = _width(r, cover, line, left * sign[name], t)
+    return out
+
+
+def _decks(points, line: np.ndarray, t: np.ndarray, cf: np.ndarray) -> dict[str, np.ndarray]:
+    """How far from the centre line the bridge deck goes per side and station, at the road's height; 0 off a bridge."""
+    out = {name: np.zeros(len(t)) for name, _ in SIDES}
+    if points is None or not len(points):
+        return out
+    s, lat, z = _located(np.asarray(points, float), line, t, cf, REACH)
+    on = (z > -0.1) & (z < STEP_M[1] + 0.1)
+    at = np.clip(np.round(s / STATION).astype(int), 0, len(t) - 1)
+    for name, sign in SIDES:
+        k = on & (lat * sign > 0)
+        far = np.zeros(len(t))
+        np.maximum.at(far, at[k], lat[k] * sign)
+        out[name] = median_filter(far, _odd(4.0), mode="nearest")
     return out
 
 
@@ -469,21 +493,31 @@ def _side_roads(stage: Stage) -> list[tuple[np.ndarray, str]]:
     return out
 
 
-def _points(stage: Stage, line: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(ground, building) points (n, 3) near the line."""
+def _points(stage: Stage, line: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(ground, building, bridge deck) points (n, 3) near the line."""
     provider = registry.select("pointcloud", stage.area)
     cache = pointcloud_cache(stage.area)
     pts = resample(line[:, :2], 2.0)[1]
     lo, hi = pts.min(axis=0) - BUILT_REACH, pts.max(axis=0) + BUILT_REACH
-    tree, ground, built = cKDTree(pts), [], []
+    tree, ground, built, decks = cKDTree(pts), [], [], []
     for tile in provider.tiles((*lo, *hi), cache):
         p, _ = provider.read_near(tile["url"], pts, BUILT_REACH, cache)
-        for cls, reach, into in ((GROUND, REACH + 1.0, ground), (BUILDING, BUILT_REACH, built)):
+        for cls, reach, into in (
+            (GROUND, REACH + 1.0, ground),
+            (BUILDING, BUILT_REACH, built),
+            (DECK, REACH + 1.0, decks),
+        ):
             k = np.flatnonzero(p.classification == cls)
             q = np.column_stack([p.x[k], p.y[k], p.z[k]])
             into.append(q[np.isfinite(tree.query(q[:, :2], distance_upper_bound=reach, workers=-1)[0])])
     none = np.zeros((0, 3))
-    return np.vstack([none, *ground]), np.vstack([none, *built])
+    return np.vstack([none, *ground]), np.vstack([none, *built]), np.vstack([none, *decks])
+
+
+def _road_deck(decks: np.ndarray, c: dict) -> np.ndarray:
+    """The deck points on the road's own bridges, not those of one that passes over it."""
+    d, j = cKDTree(c["cl"][:, :2]).query(decks[:, :2], workers=-1)
+    return decks[(d < REACH) & (np.abs(decks[:, 2] - c["cl"][j, 2]) < 1.0)]
 
 
 def build_pavements(stage: Stage) -> Path:
@@ -494,11 +528,11 @@ def build_pavements(stage: Stage) -> Path:
     if c is None:
         raise FileNotFoundError(f"needs a centreline; run: build {stage.name}")
     cover = load(stage.area)
-    ground, built = _points(stage, c["cl"])
+    ground, built, decks = _points(stage, c["cl"])
     photo, trees = (manifest.layer_path(stage.area, kind) for kind in ("imagery", "canopy"))
     found = measure(
-        ground, built, c["cl"], c["hw"], c["cf"], cover, _side_roads(stage),
-        photo and pavement_surface.Photo(photo), trees and pavement_surface.Trees(trees),
+        np.vstack([ground, _road_deck(decks, c)]), built, c["cl"], c["hw"], c["cf"], cover, _side_roads(stage),
+        photo and pavement_surface.Photo(photo), trees and pavement_surface.Trees(trees), decks,
     )  # fmt: skip
     out = stage.area.kind_dir("pavements") / "pavements.json"
     stats = {}

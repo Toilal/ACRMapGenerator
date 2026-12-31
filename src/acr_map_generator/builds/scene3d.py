@@ -118,7 +118,7 @@ def ir_roadside(ir: dict, drive: dict | None = None) -> dict | None:
     from ..export.rally_objects import PREFIX as RALLY
 
     kinds = (RALLY, rs.GUARD_TEMPLATE, rs.WALL_TEMPLATE, rs.PARAPET_TEMPLATE, rs.BLOCK_TEMPLATE, rs.ROCK_TEMPLATE,
-             rs.LINE_TEMPLATE)  # fmt: skip
+             rs.LINE_TEMPLATE, rs.RAILING_TEMPLATE)  # fmt: skip
     obj = ir.get("objects") or {}
     own = ((ir if drive is None else drive).get("drive_objects") or {}).get("instances", [])
     pieces: dict[str, list] = {}
