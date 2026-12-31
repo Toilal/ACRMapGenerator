@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Switzerland has its own LiDAR data** (#38): terrain at 50 cm, the canopy height, and trees and buildings from
   swisstopo's classified point cloud, fetched by the app. Older point cloud files have to be downloaded whole, 140 to
   630 MB per square kilometre the road passes; the newer ones are read near the road only.
+- **La Réunion has IGN's LiDAR data** (#687), as mainland France: terrain at 50 cm, the canopy height, trees and buildings, aerial
+  imagery and land cover. A stage there is in the island's own projection, with its own time for the sky. One made there before
+  needs `crs = "EPSG:2975"` in its stage file ([docs/data-sources.md](docs/data-sources.md#la-réunion)). Thanks to Toilal, who found
+  that the data is there and how to serve it.
 - **The game on another PC** (#614): draw and build on one PC, and have 8 · Install put the stages in the game on another
   of the same network. There, the same version of the app runs in remote mode (Start menu, or `acr-map-generator
   --remote`): a console with its pairing key. In Settings, The game on another PC finds it and pairs with it. Only the
@@ -20,11 +24,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   takes another colour when it is not this one. The app's window is not needed on the PC with
   the game: remote mode reads the game's mappings and extracts its base files by itself, again after a game update. How: docs/remote-mode.md.
 
+### Changed
+
+- After this update, every stage asks for a new Build, and one with LiDAR data for a Fetch first: the code of those steps has changed.
+
+### Fixed
+
+- **Pits hundreds of metres deep along the coast** in IGN's terrain (Corsica, the mainland's coasts): the cells at the edge of the data
+  were mixed with its "no data" value.
+- **8 · Install: Cancel pressed just as a step started did not stop it**: the step ran to its end first.
+
+## [0.14.2] - 2026-12-31
+
 ### Fixed
 
 - **Fetch failed in the northern hemisphere outside UTM zones 28 to 38** (North America, Japan, Korea, Iceland for
   instance) with `Invalid projection: EPSG:258…`, whatever the project's country (#663).
-- **8 · Install: Cancel pressed just as a step started did not stop it**: the step ran to its end first.
 
 ## [0.14.1] - 2026-12-31
 

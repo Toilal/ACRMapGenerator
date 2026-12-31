@@ -38,6 +38,7 @@ NATIONAL_CRS: dict[str, str] = {
     "NZ": "EPSG:2193",  # NZGD2000 / NZTM2000 (LINZ)
     "PL": "EPSG:2180",  # ETRF2000-PL / CS92 (GUGiK)
     "PT": "EPSG:3763",  # ETRS89 / Portugal TM06 (DGT)
+    "RE": "EPSG:2975",  # RGR92 / UTM 40S (IGN, La Réunion)
     "SE": "EPSG:3006",  # SWEREF99 TM (Lantmäteriet)
     "SI": "EPSG:3794",  # Slovenia 1996 / Slovene National Grid (GURS)
 }

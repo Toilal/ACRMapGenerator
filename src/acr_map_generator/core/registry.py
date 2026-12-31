@@ -84,7 +84,8 @@ class SourceInfo:
     # (country_at) and, where the country has no entry in crs.NATIONAL_CRS, its working CRS (native_crs).
     country: str = ""  # ISO 3166-1 alpha-2, e.g. "FR"
     envelope: tuple[float, float, float, float] | None = None  # WGS84 (west, south, east, north)
-    # Its border (core/borders.py) where it is not the country's: an ISO 3166-2 state, e.g. "CA-QC". Inside the
+    # Its border (core/borders.py) where it is not the country's: an ISO 3166-2 state, e.g. "CA-QC", or the
+    # country whose border has it ("FR" for La Réunion). Inside the
     # envelope, a point or a stage is served only inside the border (the envelope is a quick first check).
     region: str = ""
     crs: str = ""  # the only working CRS the provider serves, e.g. "EPSG:2154"; empty: any

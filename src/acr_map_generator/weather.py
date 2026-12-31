@@ -32,7 +32,8 @@ REGIONS: dict[str, dict] = {
 }  # fmt: skip
 TEMPLATE = "Wales"  # what a stage has without a region: its template's (gen-ir-spec.ps1's Hafren South)
 PALETTE_REGION = {"mediterranean": "Greece", "temperate": "Alsace", "boreal": "Sweden"}
-COUNTRY_REGION = {"GB": "Wales", "IE": "Wales"}  # nearer than the palette's
+# nearer than the palette's; La Réunion is green, but warm and without snow
+COUNTRY_REGION = {"GB": "Wales", "IE": "Wales", "RE": "Greece"}
 # a country not listed: from this latitude on (°, north or south), the first that holds. The limits lie between the listed
 # countries: Estonia is north of 57.5°, Germany between 47° and 55°, Greece south of 42°
 LATITUDE_REGION = ((57.0, "Sweden"), (45.0, "Alsace"), (0.0, "Greece"))
