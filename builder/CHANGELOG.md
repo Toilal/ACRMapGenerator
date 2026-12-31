@@ -18,6 +18,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A build stopped at "the level's actor list is not in its data" on a stage with many spectators** (#736): with 40, 45, 50 ...
+  groups of living spectators, the copies of their voices were written at the wrong place in the crowd's level. The list is
+  now looked for behind the level's properties. `stage-selftest --crowd-cell` covers up to 100 groups.
 - **A build stopped at "distance calls became a row" on a stage with many crests** (#729): a call without a corner splits
   the distance round it in two, and the check counted those as dropped, though their rows were in the table. They are
   now counted. The pacenotes themselves do not change. `stage-selftest --pacenote-map <config/pacenote-map.toml>` covers it.
