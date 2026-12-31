@@ -64,7 +64,7 @@ def fetch(stage: Stage) -> Path:
     for line in side_road_lines(stage):
         squares |= squares_near(line, TIER, SIDE_BAND)
     index = out / "index.json"
-    before = [tuple(k) for k in _read(index).get("failed", [])]
+    before = [tuple(k) for k in _read(index).get("last", [])]
     todo = [k for k in sorted(squares) if not (out / TIER.file(*k)).exists()]
     # those that failed do not keep the others waiting: last, the latest to fail after the others
     todo.sort(key=lambda k: before.index(k) if k in before else -1)
@@ -93,7 +93,7 @@ def fetch(stage: Stage) -> Path:
     tiles, missing = ([list(k) for k, is_there in there.items() if is_there == want] for want in (True, False))
     failed = [k for k in before if k in todo and k not in tried] + failed
     index.write_text(
-        json.dumps({"crs": area.crs, "tiles": tiles, "missing": missing, "failed": failed}), encoding="utf-8"
+        json.dumps({"crs": area.crs, "tiles": tiles, "missing": missing, "last": failed}), encoding="utf-8"
     )
     manifest.record(area, provider, index, kind="road_photos")
     return index

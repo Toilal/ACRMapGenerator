@@ -186,6 +186,14 @@ def test_what_a_failed_server_left_out_is_asked_for_again(stage):
     assert json.loads(index.read_text())["tiles"] == whole and road_photos.failed(stage.area) is None
 
 
+@pytest.mark.parametrize("failed", [None, "server down"])
+def test_an_index_without_the_lists_of_tiles_is_read(stage, failed):
+    index = road_photos.fetch(stage)
+    index.write_text(json.dumps({"crs": "EPSG:2154", "tiles": [], "failed": failed}))
+    road_photos.fetch(stage)
+    assert json.loads(index.read_text())["tiles"] and road_photos.failed(stage.area) is None
+
+
 def test_one_tile_that_fails_does_not_stop_the_others(stage):
     stage.source.bad = (2,)
     index = road_photos.fetch(stage)
