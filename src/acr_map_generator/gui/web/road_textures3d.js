@@ -7,7 +7,9 @@ import { fetched } from "./ground_textures3d.js";
 const SIDE_ROAD_M = 1.5; // past the road's edge: another road, with no tracks of this one
 const CELL = 20; // m
 const LINES = "RoadLine"; // the painted lines' surface code: they lie on the road, not beside it
-const BORDER_M = 2; // how far from the road's border it is looked for: past what is worn
+// how far from the road's border it is looked for: past what is worn, and past half of a wide road's half, where the mesh has
+// its next points (the distance is drawn straight from one point to the next)
+const BORDER_M = 6;
 
 export const roadMaterials = (roads) => [...new Set(Object.values(roads?.styles || {}).map((s) => s.material))];
 export const loadMaterials = (urls) => fetched(urls, (b) => parseModel(b).materials[0]);
