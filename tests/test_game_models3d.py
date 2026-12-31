@@ -71,9 +71,9 @@ grass.dispose();
 cover.left = field.children.length;
 const levels = [...models.keys()].map((k) => places.find((p) => p.path === k).levels?.map((l) => [l.triangles, l.screen ?? null]) ?? null);
 now = { triangles: 0 };
-const inView0 = parent.children[0].children.map((m) => m.count);
+const inView0 = parent.children[0].children.filter((m) => m.isMesh).map((m) => m.count);
 step();
-const inView = parent.children[0].children.map((m) => m.count);
+const inView = parent.children[0].children.filter((m) => m.isMesh).map((m) => m.count);
 drawn.dispose();
 steps.push(shown());
 console.log(JSON.stringify({
