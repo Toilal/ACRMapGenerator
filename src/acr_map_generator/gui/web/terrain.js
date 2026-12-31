@@ -1656,6 +1656,12 @@ terrain.loadScenery = async function (o) {
   terrain.sceneryView = v;
   terrain.renderScenery();
   terrain.drawScenery();
+  if (terrain.seekScenery && onTerrainStep()) {
+    // asked for in Build: the trees and buildings' box in sight
+    terrain.seekScenery = false;
+    $("scenery-box").scrollIntoView({ block: "center" });
+    $("scenery-enabled").focus();
+  }
 };
 terrain.renderScenery = function () {
   const s = terrain.scenery;

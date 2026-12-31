@@ -589,6 +589,9 @@ since); the rally day's rules wait for them, to keep the spectators out of the w
 Ruumiamet; its building class comes from the topographic map's outlines) and Switzerland (swisstopo). Elsewhere the app says why not, and the
 build places nothing.
 
+Where a stage's data can place them and they are off, 6 · Build says so, with a button to the setting, and so does the
+status line after a Fetch.
+
 The app's Terrain step (2) sets it per stage (the data's status, trees, buildings, ground cover, the distance, the
 clearance, the look, how far out and how dense the grass), each change kept until Save. It also shows what they
 cost: the LiDAR downloaded on this computer for the project (one download, shared by its stages; with a button that
