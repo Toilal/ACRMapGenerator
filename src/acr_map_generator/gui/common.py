@@ -184,7 +184,14 @@ class AppApi:
         from .. import install
 
         work, game = install.work_dir(), install.game_dir()
-        start = work.parent if work else Path(Path(game).resolve().anchor) if game else Path.home()
+        # in the current one, made if need be: from a folder above, Select Folder at once would choose that (#338)
+        start = Path(Path(game).resolve().anchor) if game else Path.home()
+        if work:
+            try:
+                work.mkdir(parents=True, exist_ok=True)
+                start = work
+            except OSError:  # its drive is not there
+                pass
         chosen = self._window.create_file_dialog(webview.FileDialog.FOLDER, directory=str(start))
         if not chosen:
             return None
@@ -192,7 +199,7 @@ class AppApi:
 
     @_safe
     def set_builder_work(self, folder: str | None) -> dict:
-        """The builder's work folder (None: none chosen). It must be on the game's drive (the builder hard-links the
+        """The builder's work folder (None: the default). It must be on the game's drive (the builder hard-links the
         game's files) and outside the app's folder. What is in the old one (tools, mappings, builds) stays there."""
         from ..install import folders
 
