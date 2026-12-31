@@ -527,7 +527,7 @@ def _dashes_beside(strip: Strip, track: np.ndarray, runs) -> list[tuple[int, flo
     The photo shows both lines as one; it is wider on the dashes' side where there is one. A run whose dashes all say the
     same tells it alone; another with those before and after it (within 60 m), unless a line of another kind is between:
     past a solid stretch, as over a crest, the dashes may be on the other side. A solid run too short to have been
-    tested may be a part of the mixed line."""
+    tested may be a part of the mixed line: a worn run after one that is not may take its neighbour's side."""
     goes_on = lambda a, b, kind, _: kind.startswith("mixed") or kind == "solid" and (b - a) * STEP <= TESTED  # noqa: E731
     rows, chain = [], 0
     for q, before in zip(runs, [None, *runs], strict=False):

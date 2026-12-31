@@ -65,10 +65,18 @@ def fetch(stage: Stage) -> Path:
     for line in side_road_lines(stage):
         squares |= squares_near(line, TIER, SIDE_BAND)
     index = out / "index.json"
+    if set(_wanted_tiles(area)[1]) != squares:
+        # a Fetch cancelled from here on leaves another road's list: the step is then to run again, whatever the road
+        m = manifest.load(area)
+        if m.get("steps", {}).pop("road_photos", None):
+            manifest.save(area, m)
     index.write_text(json.dumps({"crs": area.crs, "wanted": sorted(squares)}), encoding="utf-8")
     manifest.record(area, provider, index, kind="road_photos")
     todo = sorted(squares - set(tiles(area)))
-    random.shuffle(todo)  # so tiles that always fail do not keep the others waiting, Fetch after Fetch
+    # neighbours together, so that a server that gives out leaves one hole and not many; from another place each time, so
+    # that tiles that always fail do not keep the same others waiting
+    first = random.randrange(len(todo)) if todo else 0
+    todo = todo[first:] + todo[:first]
     print(f"  road photos: {len(squares)} tiles ({len(todo)} to download) from {provider.info.id}")
     in_a_row, lost = 0, 0.0
     for n, (i, j) in enumerate(todo, 1):

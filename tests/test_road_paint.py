@@ -164,6 +164,9 @@ def stage(tmp_path, monkeypatch):
     layers = {}
     monkeypatch.setattr(manifest, "record", lambda area, provider, file, kind: layers.update({kind: file}))
     monkeypatch.setattr(manifest, "layer_path", lambda area, kind: layers.get(kind))
+    kept = {"steps": {}}
+    monkeypatch.setattr(manifest, "load", lambda area: kept)
+    monkeypatch.setattr(manifest, "save", lambda area, m: None)
     area = SimpleNamespace(crs="EPSG:2154", kind_dir=lambda kind: tmp_path / kind)
     return SimpleNamespace(area=area, source=source, config=SimpleNamespace(road_lines=RoadLinesConfig()))
 
@@ -215,6 +218,33 @@ def test_a_slow_failing_server_is_given_up(stage, monkeypatch):
     stage.source.bad = (1, 3, 5, 7, 9)
     road_photos.fetch(stage)
     assert len(stage.source.asked) == 7
+
+
+def test_a_server_that_gives_out_leaves_one_hole(stage, monkeypatch):
+    monkeypatch.setattr(road_photos.random, "randrange", lambda n: n // 2)
+    stage.source.fails_after = 4
+    road_photos.fetch(stage)
+    _, wanted = road_photos._wanted_tiles(stage.area)
+    at = [wanted.index(k) for k in road_photos.tiles(stage.area)]
+    assert at == list(range(len(wanted) // 2, len(wanted) // 2 + 4))
+
+
+def test_a_fetch_cancelled_for_another_road_is_to_run_again(stage, monkeypatch):
+    steps = manifest.load(stage.area)["steps"]
+    road_photos.fetch(stage)
+    steps["road_photos"] = {"fingerprint": "a"}
+    road_photos.fetch(stage)
+    assert "road_photos" in steps  # the same road: as it was
+
+    def cancelled():
+        raise Cancelled
+
+    moved = np.array([[0.0, 900.0], [600.0, 900.0]])
+    monkeypatch.setattr("acr_map_generator.process.junctions._guide", lambda area: moved)
+    monkeypatch.setattr(road_photos, "check_cancelled", cancelled)
+    with pytest.raises(Cancelled):
+        road_photos.fetch(stage)
+    assert "road_photos" not in steps
 
 
 def test_a_cancelled_fetch_keeps_what_it_got(stage, monkeypatch):
