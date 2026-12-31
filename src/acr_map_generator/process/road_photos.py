@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import time
 from collections import OrderedDict
 from pathlib import Path
 
@@ -21,12 +22,17 @@ from scipy.ndimage import map_coordinates
 
 from ..core import manifest, registry
 from ..core.stage import Stage
+from ..job import check_cancelled
+from ..sources.ign import TERRITORIES
 from .imagery import Tier, squares_near
 
 RES = 0.2  # m per pixel asked for: what the search's thresholds are set on
 MAX_RES = 0.25  # m per pixel of the source: lines do not show in a coarser one
-READ = ("ign_bdortho",)  # the sources whose country's paint the search knows: France's white lines, by their own beats
+READ = tuple(
+    "ign_bdortho" + t.suffix for t in TERRITORIES
+)  # the sources whose country's paint the search knows: France's white lines, by their own beats
 GIVE_UP = 3  # tiles failed in a row: the server is down
+PATIENCE = 300.0  # s spent on tiles that failed, all together
 ROUTE_BAND = 40.0  # m either side of the route
 SIDE_BAND = 12.0  # m either side of a side road
 TIER = Tier("road", RES, 1024, 4, ROUTE_BAND)
@@ -58,20 +64,25 @@ def fetch(stage: Stage) -> Path:
     for line in side_road_lines(stage):
         squares |= squares_near(line, TIER, SIDE_BAND)
     index = out / "index.json"
-    before = {tuple(k) for k in _read(index).get("missing", [])}
+    before = [tuple(k) for k in _read(index).get("failed", [])]
     todo = [k for k in sorted(squares) if not (out / TIER.file(*k)).exists()]
-    todo.sort(key=lambda k: k in before)  # those that failed last time do not keep the others waiting
+    # those that failed do not keep the others waiting: last, the latest to fail after the others
+    todo.sort(key=lambda k: before.index(k) if k in before else -1)
     print(f"  road photos: {len(squares)} tiles ({len(todo)} to download) from {provider.info.id}")
-    in_a_row = 0
+    failed, tried, in_a_row, lost = [], set(), 0, 0.0
     for n, (i, j) in enumerate(todo, 1):
         name = TIER.file(i, j)
         part = out / (name + ".part")
+        check_cancelled()
+        tried.add((i, j))
+        t0 = time.monotonic()
         try:
             part.write_bytes(provider.fetch_jpeg(TIER.bounds(i, j), TIER.px, area.crs))
         except Exception as e:  # noqa: BLE001 - whatever the server's failure, the build goes on
             print(f"  road photos: WARNING: {provider.info.id} failed ({e}): the lines there are placed by the rules")
-            in_a_row += 1
-            if in_a_row == GIVE_UP:
+            failed.append((i, j))
+            in_a_row, lost = in_a_row + 1, lost + time.monotonic() - t0
+            if in_a_row == GIVE_UP or lost > PATIENCE:
                 break
             continue
         in_a_row = 0
@@ -80,7 +91,10 @@ def fetch(stage: Stage) -> Path:
             print(f"    {n}/{len(todo)}")
     there = {k: (out / TIER.file(*k)).exists() for k in sorted(squares)}
     tiles, missing = ([list(k) for k, is_there in there.items() if is_there == want] for want in (True, False))
-    index.write_text(json.dumps({"crs": area.crs, "tiles": tiles, "missing": missing}), encoding="utf-8")
+    failed = [k for k in before if k in todo and k not in tried] + failed
+    index.write_text(
+        json.dumps({"crs": area.crs, "tiles": tiles, "missing": missing, "failed": failed}), encoding="utf-8"
+    )
     manifest.record(area, provider, index, kind="road_photos")
     return index
 
@@ -120,9 +134,13 @@ class Photos:
                 self._held.popitem(last=False)
         return got
 
-    def has(self, p: np.ndarray) -> np.ndarray:
-        """Whether there is a photo of each point p (n, 2)."""
-        return np.array([tuple(k) in self._files for k in np.floor(p / TIER.step).astype(np.int64).tolist()], bool)
+    def has(self, p: np.ndarray, around: float = 0.0) -> np.ndarray:
+        """Whether there is a photo of each point p (n, 2) and of the ground `around` m about it."""
+        out = np.ones(len(p), bool)
+        for corner in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+            square = np.floor((p + around * np.array(corner)) / TIER.step).astype(np.int64)
+            out &= np.array([tuple(k) in self._files for k in square.tolist()], bool)
+        return out
 
     def rgb(self, p: np.ndarray) -> np.ndarray:
         """(..., 3) at the points p (..., 2), bilinear."""

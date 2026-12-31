@@ -28,6 +28,7 @@ FAINT = 0.07  # brighter than the asphalt by this share of it: paint, perhaps
 NARROW = 4.2  # m of asphalt under which a road has no centre line
 WIDTH = 0.12  # m of a centre line
 EDGE_WIDTH = 0.15
+SEEN = 3.0  # m of photo either side of the middle line a road is read with
 BLOCK = 6000  # rows worked on at once
 
 
@@ -75,7 +76,7 @@ def unroll(line: np.ndarray, photos, width, read) -> Strip | None:
     seen = np.zeros(len(t), bool)
     for a in range(0, len(t), 1000):
         q = photos.rgb(c[a : a + 1000, None] + OFF[None, :, None] * n[a : a + 1000, None])
-        seen[a : a + 1000] = np.isfinite(q[:, 50:111]).all(axis=(1, 2))
+        seen[a : a + 1000] = np.isfinite(q[:, np.abs(OFF) < SEEN + 0.05]).all(axis=(1, 2))
         rgb[a : a + 1000] = np.nan_to_num(q).clip(0, 255).round()
     left, right = width(c, n, t)
     return Strip(c, n, rgb, left, right, read(c, t) & seen)
@@ -507,7 +508,7 @@ def draw(strip: Strip, line: Line) -> list[tuple]:
             out.append(("centre", p, width, wear))
 
     mixed = [q for q in line.runs if q[2].startswith("mixed")]
-    dashed = dict(zip(mixed, _dashes_beside(strip, line.track, mixed), strict=True))
+    dashed = dict(zip(mixed, _dashes_beside(strip, line.track, line.runs), strict=True))
     for run in line.runs:
         a, b, kind, wear = run
         if not kind.startswith("mixed"):
@@ -522,27 +523,39 @@ def draw(strip: Strip, line: Line) -> list[tuple]:
 
 def _dashes_beside(strip: Strip, track: np.ndarray, runs) -> list[tuple[int, float, float]]:
     """For each mixed run, where its dashes are: (1 left of the solid line or -1 right, m to the first, their period).
-    The photo shows both lines as one; it is wider on the dashes' side where there is one. Runs that follow each other
-    (within 60 m) tell it together."""
-    if not runs:
+    The photo shows both lines as one; it is wider on the dashes' side where there is one. A run whose dashes all say the
+    same tells it alone; another with those before and after it (within 60 m), where nothing but mixed runs is between:
+    past a solid stretch, as over a crest, the dashes may be on the other side."""
+    rows, chain = [], 0
+    for q, before in zip(runs, [None, *runs], strict=False):
+        chain += before is None or not before[2].startswith("mixed") or (q[0] - before[1]) * STEP > 10
+        if q[2].startswith("mixed"):
+            rows.append((*q[:3], chain))
+    if not rows:
         return []
     ridge, i, k = _ridge_along(strip, track), np.arange(len(strip)), np.arange(-8, 9)
     g = strip.rgb.min(2)[i[:, None], np.clip(column(track)[:, None] + k, 0, len(OFF) - 1)].astype(np.float32)
     g = np.clip(g - np.median(g[:, np.abs(k) > 5], axis=1)[:, None], 0, 80)[:, np.abs(k) < 4]
     k = k[np.abs(k) < 4]
     found = []
-    for a, b, kind, _ in runs:
+    for a, b, kind, _ in rows:
         period, t = PERIOD[kind.removeprefix("mixed ")], np.arange(b - a) * STEP
         c = (np.clip(ridge[a:b], 0, 60) * np.exp(-2j * np.pi * t / period)).sum()
         middle = (-np.angle(c) / (2 * np.pi) * period) % period
         off = np.abs((t - middle + period / 2) % period - period / 2)
         solid = g[a:b][off > 1.7].mean(0)
-        more = np.clip(g[a:b][off < 1.2].mean(0) - solid, 0, None)
-        found.append((float(more @ (k - solid @ k / max(solid.sum(), 1e-6))), middle - 1.5, period))
+        aside = k - solid @ k / max(solid.sum(), 1e-6)
+        wider = lambda on: np.clip(g[a:b][on].mean(0) - solid, 0, None)  # noqa: B023, E731
+        dash = np.round((t - middle) / period)
+        each = [wider(on) for n in np.unique(dash) if (on := (off < 1.2) & (dash == n)).sum() >= 8]
+        each = [float(q @ aside / q.sum()) * ACROSS for q in each if q.sum() >= 30]
+        clear = len(each) >= 3 and (min(each) > 0.05 or max(each) < -0.05)
+        found.append((float(wider(off < 1.2) @ aside), clear, middle - 1.5, period))
     out = []
-    for (a, b, *_), (_, first, period) in zip(runs, found, strict=True):
-        near = (u < b + 60 / STEP and v > a - 60 / STEP for u, v, *_ in runs)
-        told = sum(x for (x, *_), n in zip(found, near, strict=True) if n)
+    for (a, b, _, mine), (told, clear, first, period) in zip(rows, found, strict=True):
+        if not clear:
+            near = (c == mine and u < b + 60 / STEP and v > a - 60 / STEP for u, v, _, c in rows)
+            told = sum(x for (x, *_), n in zip(found, near, strict=True) if n)
         out.append((1 if told >= 0 else -1, first, period))
     return out
 

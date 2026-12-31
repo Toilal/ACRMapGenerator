@@ -2,6 +2,7 @@
 and where the photos come from (process/road_photos.py)."""
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -11,6 +12,7 @@ from scipy.ndimage import gaussian_filter, map_coordinates
 from acr_map_generator.core import manifest, registry
 from acr_map_generator.core.stage import RoadLinesConfig
 from acr_map_generator.export import road_marks as rm
+from acr_map_generator.job import Cancelled
 from acr_map_generator.process import paint_lines, road_paint, road_photos
 from acr_map_generator.process.paint_road import Road, Ways
 
@@ -191,6 +193,48 @@ def test_one_tile_that_fails_does_not_stop_the_others(stage):
     assert len(json.loads(index.read_text())["tiles"]) == len(stage.source.asked) - 1
 
 
+def test_tiles_that_always_fail_do_not_keep_the_others_waiting(stage, monkeypatch):
+    def fetch_jpeg(bounds, px, crs):
+        stage.source.asked.append(bounds[:2])
+        if bounds[:2] in bad:
+            raise RuntimeError("no such tile")
+        return b"jpeg"
+
+    monkeypatch.setattr(stage.source, "fetch_jpeg", fetch_jpeg)
+    bad = ()
+    index = road_photos.fetch(stage)
+    whole = [tuple(k) for k in json.loads(index.read_text())["tiles"]]
+    for k in whole:
+        (index.parent / road_photos.TIER.file(*k)).unlink()
+    bad = {road_photos.TIER.bounds(*k)[:2] for k in whole[: road_photos.GIVE_UP]}
+    road_photos.fetch(stage)
+    assert json.loads(index.read_text())["tiles"] == []
+    road_photos.fetch(stage)
+    assert len(json.loads(index.read_text())["tiles"]) == len(whole) - road_photos.GIVE_UP
+
+
+def test_a_slow_failing_server_is_given_up_and_a_cancel_is_heard(stage, monkeypatch):
+    clock = iter(np.arange(0, 1e6, 100.0))
+    monkeypatch.setattr(road_photos.time, "monotonic", lambda: next(clock))
+    stage.source.bad = (1, 3, 5, 7, 9)
+    road_photos.fetch(stage)
+    assert len(stage.source.asked) == 7
+
+    def cancelled():
+        raise Cancelled
+
+    monkeypatch.setattr(road_photos, "check_cancelled", cancelled)
+    with pytest.raises(Cancelled):
+        road_photos.fetch(stage)
+
+
+def test_a_photo_is_there_only_with_the_ground_around():
+    photos = road_photos.Photos(Path(), [(0, 0)])
+    step = road_photos.TIER.step
+    p = np.array([[step / 2, step / 2], [step / 2, step - 1], [step / 2, step + 1]])
+    assert photos.has(p).tolist() == [True, True, False] and photos.has(p, 3.0).tolist() == [True, False, False]
+
+
 def test_a_failed_server_leaves_the_step_waiting_not_missing(stage):
     from acr_map_generator import pipeline
 
@@ -231,6 +275,19 @@ def test_a_mixed_line_has_its_dashes_on_their_own_side(side):
     assert np.abs((starts - 4 + 6.5) % 13 - 6.5).max() < 0.7
 
 
+def test_the_dashes_change_sides_past_a_solid_stretch():
+    paint = [(2, 198, -0.17, -0.07), (198, 398, 0.07, 0.17)]
+    paint += [(a, a + 3, 0.07, 0.17) for a in range(4, 180, 13)] + [
+        (a, a + 3, -0.17, -0.07) for a in range(212, 390, 13)
+    ]
+    road = the_road()
+    strip = paint_lines.unroll(road.cl, Drawn(paint), *road_paint._main_road(road))
+    side = lambda *runs: [s for s, *_ in paint_lines._dashes_beside(strip, np.zeros(len(strip)), list(runs))]  # noqa: E731
+    kind = "mixed 3/10"
+    assert side((700, 895, kind, 1), (895, 1060, "solid", 1), (1060, 1255, kind, 1)) == [1, -1]
+    assert side((700, 895, kind, 1), (1060, 1255, kind, 1)) == [1, -1]
+
+
 def test_a_run_just_as_long_as_a_dash_may_be_alone():
     assert paint_lines._side_runs([(100, 126)], np.zeros(300)) == [(100, 126, "?")]
 
@@ -242,6 +299,7 @@ def test_lines_are_read_only_where_the_photos_are_sharp_enough(stage, monkeypatc
         assert not road_photos.wanted(stage)
     monkeypatch.setattr(stage.source, "info", SimpleNamespace(id="another_country", res=0.2))
     assert not road_photos.wanted(stage)
-    monkeypatch.setattr(stage.source, "info", SimpleNamespace(id="ign_bdortho", res=0.2))
+    monkeypatch.setattr(stage.source, "info", SimpleNamespace(id="ign_bdortho_re", res=0.2))
+    assert road_photos.wanted(stage)
     stage.config.road_lines = RoadLinesConfig(from_photos=False)
     assert not road_photos.wanted(stage)

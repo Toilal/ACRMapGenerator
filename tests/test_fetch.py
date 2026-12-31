@@ -40,6 +40,22 @@ def test_fetch_view_none_then_current_then_the_stretch_moved(example_location, m
     assert all(len(seg) > 1 for seg in v["missing"])
 
 
+def test_the_road_photos_a_server_left_out_can_be_fetched_again(example_location, monkeypatch):
+    folder = example_location("ss1")
+    line = route_store.read_line(folder)
+    st = load_stage("x_t")
+    reach = st.area.kind_dir("reach") / "reach.geojson"
+    coords = [list(p) for p in st.reach]
+    reach.write_text(json.dumps({"features": [{"geometry": {"coordinates": coords}}]}), encoding="utf-8")
+    rows = [
+        {"step": n, "state": "stale", "waiting": True} if n == "road_photos" else {"step": n, "state": "ok"}
+        for n in pipeline.FETCH_STEPS
+    ]
+    monkeypatch.setattr(pipeline, "status", lambda s: rows)
+    v = builds.fetch_view("x_t", line)
+    assert (v["state"], v["todo"], v["can_fetch"]) == ("current", [], True) and v["road_photos_failed"]["title"]
+
+
 def test_fetch_runs_the_data_steps_and_the_centre_line_only():
     names = pipeline._closure(list(pipeline.FETCH_STEPS))
     assert set(names) == set(pipeline.FETCH_STEPS) and "centreline" in names
