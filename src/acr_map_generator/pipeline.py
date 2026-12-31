@@ -409,14 +409,13 @@ def _road_marks(st: Stage):
 def _road_marks_params(st: Stage) -> dict:
     """The road the lines are read on, and which photos of it are there (some may have failed)."""
     from .core.road_edges import read_edges
+    from .process.road_photos import tiles
 
-    photos = manifest.layer_path(st.area, "road_photos")
-    there = hashlib.sha256(photos.read_bytes()).hexdigest() if photos and photos.exists() else None
     return {
         "edges": read_edges(st.path),
         "surface": st.config.route.surface,
         "surfaces": [x.model_dump() for x in st.config.route.surfaces],
-        "photos": there,
+        "photos": tiles(st.area),
     }
 
 
@@ -620,7 +619,7 @@ STEPS: list[Step] = [
     Step(
         "road_photos",
         ("reach", "junctions"),
-        lambda st: {"provider": _provider(st, "imagery")},
+        lambda st: {"provider": _provider(st, "imagery"), "index": "wanted"},
         _road_photos,
         lambda st: [manifest.layer_path(st.area, "road_photos")],
         source=("road_photos", "imagery"),

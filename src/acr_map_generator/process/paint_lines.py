@@ -29,6 +29,7 @@ NARROW = 4.2  # m of asphalt under which a road has no centre line
 WIDTH = 0.12  # m of a centre line
 EDGE_WIDTH = 0.15
 SEEN = 3.0  # m of photo either side of the middle line a road is read with
+TESTED = 25.0  # m of solid line from which dashes beside it are looked for
 BLOCK = 6000  # rows worked on at once
 
 
@@ -454,7 +455,7 @@ def _mixed(runs, ridge) -> list[tuple]:
         cut = np.linspace(a, b, max(1, round((b - a) / 195)) + 1).astype(int)
         for u, v in zip(cut, cut[1:], strict=False):
             name = "solid"
-            if (v - u) * STEP > 25:
+            if (v - u) * STEP > TESTED:
                 q = np.clip(ridge[u:v], 0, 60)
                 least = max(0.18, 1.8 * np.median([_comb(q, p) for p in (5.3, 7.4, 9.1, 10.5)]))
                 name = next((f"mixed {k}" for k in ("3/10", "3/1.3") if _comb(q, PERIOD[k]) > least), "solid")
@@ -524,11 +525,13 @@ def draw(strip: Strip, line: Line) -> list[tuple]:
 def _dashes_beside(strip: Strip, track: np.ndarray, runs) -> list[tuple[int, float, float]]:
     """For each mixed run, where its dashes are: (1 left of the solid line or -1 right, m to the first, their period).
     The photo shows both lines as one; it is wider on the dashes' side where there is one. A run whose dashes all say the
-    same tells it alone; another with those before and after it (within 60 m), where nothing but mixed runs is between:
-    past a solid stretch, as over a crest, the dashes may be on the other side."""
+    same tells it alone; another with those before and after it (within 60 m), unless a line of another kind is between:
+    past a solid stretch, as over a crest, the dashes may be on the other side. A solid run too short to have been
+    tested may be a part of the mixed line."""
+    goes_on = lambda a, b, kind, _: kind.startswith("mixed") or kind == "solid" and (b - a) * STEP <= TESTED  # noqa: E731
     rows, chain = [], 0
     for q, before in zip(runs, [None, *runs], strict=False):
-        chain += before is None or not before[2].startswith("mixed") or (q[0] - before[1]) * STEP > 10
+        chain += before is None or not goes_on(*before) or (q[0] - before[1]) * STEP > 10
         if q[2].startswith("mixed"):
             rows.append((*q[:3], chain))
     if not rows:

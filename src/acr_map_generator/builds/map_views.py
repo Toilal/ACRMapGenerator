@@ -794,7 +794,8 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
     (provider id -> True / False, what the app found); not known or False: the imagery is not counted to fetch.
     `landuse_failed`: the same for the land use, where its server failed ({"failed", "title"}): the stage goes without it
     meanwhile. With "again" (process/landuse.failed) it is not counted to fetch, whatever the server answers.
-    `road_photos_failed` ({"title"}): some photos of the road are missing because their server failed.
+    `road_photos_failed` ({"title"}): some photos of the road are missing because their server failed (not said
+    beside `imagery_fallback`, the same server's).
     `can_fetch`: a Fetch gets something the stage goes without meanwhile, though the state is current."""
     from scipy.spatial import cKDTree
 
@@ -863,14 +864,13 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
             todo.remove("landuse")
     state = "update" if missing or todo else "current"
     out = {"state": state, "missing": missing, "todo": todo, "steps": steps, "have": have, "none": none}
-    if more:
+    if more and not fb:  # the imagery's server is theirs: while it is down, no Fetch for them
         out["can_fetch"] = True
+        out["road_photos_failed"] = {"title": registry.select("imagery", st.area).info.title}
     if fb:
         out["imagery_fallback"] = fb
     if down:
         out["landuse_failed"] = down
-    if "road_photos" in waiting:
-        out["road_photos_failed"] = {"title": registry.select("imagery", st.area).info.title}
     return out
 
 

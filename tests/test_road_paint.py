@@ -1,7 +1,6 @@
 """The painted lines read in the aerial photos (process/road_paint.py and paint_*.py), on a drawn photo of a known road,
 and where the photos come from (process/road_photos.py)."""
 
-import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -171,69 +170,63 @@ def stage(tmp_path, monkeypatch):
 
 def test_what_a_failed_server_left_out_is_asked_for_again(stage):
     index = road_photos.fetch(stage)
-    whole = json.loads(index.read_text())["tiles"]
+    whole = road_photos.tiles(stage.area)
     assert len(whole) > 6 and road_photos.failed(stage.area) is None
-    for i, j in whole:
-        (index.parent / road_photos.TIER.file(i, j)).unlink()
+    for k in whole:
+        (index.parent / road_photos.TIER.file(*k)).unlink()
+    assert road_photos.failed(stage.area)["missing"] == len(whole)
     stage.source.asked.clear()
     stage.source.fails_after = 2
     road_photos.fetch(stage)
-    assert len(json.loads(index.read_text())["tiles"]) == 2
+    assert len(road_photos.tiles(stage.area)) == 2
     assert len(stage.source.asked) == 2 + road_photos.GIVE_UP
-    assert len(road_photos.failed(stage.area)["missing"]) == len(whole) - 2
+    assert road_photos.failed(stage.area)["missing"] == len(whole) - 2
     stage.source.fails_after = 99
     road_photos.fetch(stage)
-    assert json.loads(index.read_text())["tiles"] == whole and road_photos.failed(stage.area) is None
-
-
-@pytest.mark.parametrize("failed", [None, "server down"])
-def test_an_index_without_the_lists_of_tiles_is_read(stage, failed):
-    index = road_photos.fetch(stage)
-    index.write_text(json.dumps({"crs": "EPSG:2154", "tiles": [], "failed": failed}))
-    road_photos.fetch(stage)
-    assert json.loads(index.read_text())["tiles"] and road_photos.failed(stage.area) is None
+    assert road_photos.tiles(stage.area) == whole and road_photos.failed(stage.area) is None
 
 
 def test_one_tile_that_fails_does_not_stop_the_others(stage):
     stage.source.bad = (2,)
-    index = road_photos.fetch(stage)
-    assert len(road_photos.failed(stage.area)["missing"]) == 1
-    assert len(json.loads(index.read_text())["tiles"]) == len(stage.source.asked) - 1
-
-
-def test_tiles_that_always_fail_do_not_keep_the_others_waiting(stage, monkeypatch):
-    def fetch_jpeg(bounds, px, crs):
-        stage.source.asked.append(bounds[:2])
-        if bounds[:2] in bad:
-            raise RuntimeError("no such tile")
-        return b"jpeg"
-
-    monkeypatch.setattr(stage.source, "fetch_jpeg", fetch_jpeg)
-    bad = ()
-    index = road_photos.fetch(stage)
-    whole = [tuple(k) for k in json.loads(index.read_text())["tiles"]]
-    for k in whole:
-        (index.parent / road_photos.TIER.file(*k)).unlink()
-    bad = {road_photos.TIER.bounds(*k)[:2] for k in whole[: road_photos.GIVE_UP]}
     road_photos.fetch(stage)
-    assert json.loads(index.read_text())["tiles"] == []
+    assert road_photos.failed(stage.area)["missing"] == 1
+    assert len(road_photos.tiles(stage.area)) == len(stage.source.asked) - 1
+
+
+def test_a_fetch_that_brings_nothing_leaves_the_marks_up_to_date(stage, monkeypatch):
+    from acr_map_generator import pipeline
+
+    monkeypatch.setattr("acr_map_generator.core.road_edges.read_edges", lambda path: None)
+    stage.path, stage.config.route = None, SimpleNamespace(surface="TarmacSmooth", surfaces=[])
+    stage.source.bad = (1,)
     road_photos.fetch(stage)
-    assert len(json.loads(index.read_text())["tiles"]) == len(whole) - road_photos.GIVE_UP
+    before = pipeline._road_marks_params(stage)
+    stage.source.fails_after = 0
+    road_photos.fetch(stage)
+    assert pipeline._road_marks_params(stage) == before
+    stage.source.fails_after = 99
+    road_photos.fetch(stage)
+    assert pipeline._road_marks_params(stage) != before
 
 
-def test_a_slow_failing_server_is_given_up_and_a_cancel_is_heard(stage, monkeypatch):
+def test_a_slow_failing_server_is_given_up(stage, monkeypatch):
     clock = iter(np.arange(0, 1e6, 100.0))
     monkeypatch.setattr(road_photos.time, "monotonic", lambda: next(clock))
     stage.source.bad = (1, 3, 5, 7, 9)
     road_photos.fetch(stage)
     assert len(stage.source.asked) == 7
 
+
+def test_a_cancelled_fetch_keeps_what_it_got(stage, monkeypatch):
     def cancelled():
-        raise Cancelled
+        if len(stage.source.asked) == 3:
+            raise Cancelled
 
     monkeypatch.setattr(road_photos, "check_cancelled", cancelled)
     with pytest.raises(Cancelled):
         road_photos.fetch(stage)
+    assert len(road_photos.tiles(stage.area)) == 3 and road_photos.failed(stage.area)["missing"] > 0
+    assert len(road_photos.Photos.of(stage)._files) == 3
 
 
 def test_a_photo_is_there_only_with_the_ground_around():
@@ -294,6 +287,18 @@ def test_the_dashes_change_sides_past_a_solid_stretch():
     kind = "mixed 3/10"
     assert side((700, 895, kind, 1), (895, 1060, "solid", 1), (1060, 1255, kind, 1)) == [1, -1]
     assert side((700, 895, kind, 1), (1060, 1255, kind, 1)) == [1, -1]
+
+
+def test_a_short_solid_piece_does_not_part_a_mixed_line():
+    paint = [(2, 398, 0.07, 0.17)] + [(a, a + 3, -0.17, -0.07) for a in range(4, 150, 13)]
+    road = the_road()
+    strip = paint_lines.unroll(road.cl, Drawn(paint), *road_paint._main_road(road))
+    strip.rgb[700:] = 110  # nothing tells the second one's side but the first
+    kind = "mixed 3/10"
+    for solid, sides in ((75, [-1, -1]), (150, [-1, 1])):
+        end = 695 + solid
+        runs = [(500, 695, kind, 1), (695, end, "solid", 1), (end, end + 195, kind, 1)]
+        assert [s for s, *_ in paint_lines._dashes_beside(strip, np.zeros(len(strip)), runs)] == sides
 
 
 def test_a_run_just_as_long_as_a_dash_may_be_alone():

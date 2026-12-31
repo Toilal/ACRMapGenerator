@@ -3,7 +3,7 @@ route and its side roads, where a source that sharp covers the stage.
 
 The ground's imagery (process/imagery.py) is 25 cm per pixel and hundreds of metres wide; a painted line is 10 to 15 cm
 across, less than one pixel of the photo itself, and shows only at that size. Tiles are kept as JPEG under
-<stage>/build/road_photos/<provider>/, index.json lists them. A server that fails stops nothing: what is there is used, the
+<stage>/build/road_photos/<provider>/, whose index.json lists those the road needs; which are there, the folder tells. A server that fails stops nothing: what is there is used, the
 rules' lines are drawn where it is not, and the next Fetch asks again.
 """
 
@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import random
 import time
 from collections import OrderedDict
 from pathlib import Path
@@ -64,23 +65,21 @@ def fetch(stage: Stage) -> Path:
     for line in side_road_lines(stage):
         squares |= squares_near(line, TIER, SIDE_BAND)
     index = out / "index.json"
-    before = [tuple(k) for k in _read(index).get("last", [])]
-    todo = [k for k in sorted(squares) if not (out / TIER.file(*k)).exists()]
-    # those that failed do not keep the others waiting: last, the latest to fail after the others
-    todo.sort(key=lambda k: before.index(k) if k in before else -1)
+    index.write_text(json.dumps({"crs": area.crs, "wanted": sorted(squares)}), encoding="utf-8")
+    manifest.record(area, provider, index, kind="road_photos")
+    todo = sorted(squares - set(tiles(area)))
+    random.shuffle(todo)  # so tiles that always fail do not keep the others waiting, Fetch after Fetch
     print(f"  road photos: {len(squares)} tiles ({len(todo)} to download) from {provider.info.id}")
-    failed, tried, in_a_row, lost = [], set(), 0, 0.0
+    in_a_row, lost = 0, 0.0
     for n, (i, j) in enumerate(todo, 1):
         name = TIER.file(i, j)
         part = out / (name + ".part")
         check_cancelled()
-        tried.add((i, j))
         t0 = time.monotonic()
         try:
             part.write_bytes(provider.fetch_jpeg(TIER.bounds(i, j), TIER.px, area.crs))
         except Exception as e:  # noqa: BLE001 - whatever the server's failure, the build goes on
             print(f"  road photos: WARNING: {provider.info.id} failed ({e}): the lines there are placed by the rules")
-            failed.append((i, j))
             in_a_row, lost = in_a_row + 1, lost + time.monotonic() - t0
             if in_a_row == GIVE_UP or lost > PATIENCE:
                 break
@@ -89,38 +88,41 @@ def fetch(stage: Stage) -> Path:
         part.replace(out / name)
         if n % 20 == 0 or n == len(todo):
             print(f"    {n}/{len(todo)}")
-    there = {k: (out / TIER.file(*k)).exists() for k in sorted(squares)}
-    tiles, missing = ([list(k) for k, is_there in there.items() if is_there == want] for want in (True, False))
-    failed = [k for k in before if k in todo and k not in tried] + failed
-    index.write_text(
-        json.dumps({"crs": area.crs, "tiles": tiles, "missing": missing, "last": failed}), encoding="utf-8"
-    )
-    manifest.record(area, provider, index, kind="road_photos")
     return index
 
 
-def _read(index: Path | None) -> dict:
-    return json.loads(index.read_text(encoding="utf-8")) if index is not None and index.exists() else {}
+def _wanted_tiles(area) -> tuple[Path | None, list[tuple[int, int]]]:
+    """(the photos' folder, the tiles the road needs)."""
+    index = manifest.layer_path(area, "road_photos")
+    if index is None or not index.exists():
+        return None, []
+    return index.parent, [tuple(k) for k in json.loads(index.read_text(encoding="utf-8")).get("wanted", [])]
+
+
+def tiles(area) -> list[tuple[int, int]]:
+    """Those of them that are there."""
+    folder, wanted = _wanted_tiles(area)
+    files = {f.name for f in folder.iterdir()} if folder else set()
+    return [k for k in wanted if TIER.file(*k) in files]
 
 
 def failed(area) -> dict | None:
     """Where the server failed at the last Fetch: {"failed": the provider's id, "missing": tiles not there}; else None."""
-    missing = _read(manifest.layer_path(area, "road_photos")).get("missing")
+    missing = len(_wanted_tiles(area)[1]) - len(tiles(area))
     return {"failed": manifest.made_by(area, "road_photos"), "missing": missing} if missing else None
 
 
 class Photos:
     """The tiles as one picture, read at any point (E, N); NaN where there is none."""
 
-    def __init__(self, folder: Path, tiles) -> None:
-        self._files = {(i, j): folder / TIER.file(i, j) for i, j in tiles}
+    def __init__(self, folder: Path, there) -> None:
+        self._files = {(i, j): folder / TIER.file(i, j) for i, j in there}
         self._held: OrderedDict = OrderedDict()
 
     @classmethod
     def of(cls, stage: Stage) -> Photos | None:
-        index = manifest.layer_path(stage.area, "road_photos")
-        tiles = _read(index).get("tiles")
-        return cls(index.parent, tiles) if tiles else None
+        there = tiles(stage.area)
+        return cls(_wanted_tiles(stage.area)[0], there) if there else None
 
     def _tile(self, key) -> np.ndarray | None:
         got = self._held.get(key)
