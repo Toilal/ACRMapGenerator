@@ -92,10 +92,14 @@ uv sync
 uv run pytest                                # tests run offline on synthetic data
 uv run ruff check . && uv run ruff format .
 uv run python scripts/check_repo_content.py  # no game data, generated data or big files
+uv run python scripts/changelog.py check     # the changelog files
 ```
 
-CI runs the same checks on every push and pull request. User-visible changes go into `CHANGELOG.md`
-under `[Unreleased]`.
+CI runs the same checks on every push and pull request.
+
+A user-visible change has its changelog entry in a file of its own in `changelogs/`
+([how to write it](changelogs/README.md)), or in `builder/changelogs/` for one in `builder/`. Pull requests don't change
+`CHANGELOG.md`: the files are put in it at the release.
 
 Start each pull request from `main`, one feature per pull request, so it can be reviewed and merged on its own. If
 it can only work on top of another open pull request, say so at the top and keep it to its own commits; once that
