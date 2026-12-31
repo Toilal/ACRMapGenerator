@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 
 from ..core.curve import arc_length
+from ..core.surfaces import SURFACES
 from .gltf import write_glb
 
 MATERIAL = "road_paint"
@@ -71,6 +72,13 @@ def read_marks(file: Path, crs: str) -> Marks | None:
     lines = [(x["kind"], np.array(x["points"], float), float(x["width"]), wear(x)) for x in j["lines"]]
     shapes = [(x["kind"], np.array(x["triangles"], float), tuple(x["along"]), wear(x)) for x in j["shapes"]]
     return Marks([x for x in lines if len(x[1]) > 1], shapes)
+
+
+def paved(prims: dict, surfaces: dict) -> dict:
+    """The primitives {surface code: triangles} that hold paint: asphalt, concrete, cobblestones; never loose ground,
+    grass or snow. surfaces: the stage's code of each mesh material."""
+    codes = {surfaces[s.mesh_material] for s in SURFACES.values() if s.category == "Tarmac"}
+    return {code: v for code, v in prims.items() if code in codes and code != surfaces["terrain"]}
 
 
 def planned(lines, cl: np.ndarray, hw) -> Marks:

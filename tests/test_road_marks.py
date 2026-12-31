@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from acr_map_generator.core.stage import RoadLinesConfig
+from acr_map_generator.core.surfaces import mesh_codes
 from acr_map_generator.export import road_marks as rm
 from acr_map_generator.export.dds import encode_alpha, write_bc3_dds
 from acr_map_generator.export.mesh_ground import MeshGround
@@ -60,6 +61,11 @@ def test_the_uvs_are_metres_in_the_wears_own_column():
         a, b, c = (uv[tri[:, k]] * (len(rm.WEARS) * (rm.COLUMN + 2 * rm.MARGIN), rm.REPEAT) for k in range(3))
         u, v = b - a, c - a
         assert 0.5 * np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]).sum() == pytest.approx(area(pos, tri), rel=0.01)
+
+
+def test_paint_holds_on_paved_roads_only():
+    prims = dict.fromkeys(("TSD+", "Cobblestones", "Concrete", "GD0+", "GM0+", "GRS+", "SnowSweden", "VergeEdge"), 0)
+    assert set(rm.paved(prims, mesh_codes())) == {"TSD+", "Cobblestones", "Concrete"}
 
 
 def test_what_is_off_the_road_is_left_out_and_every_triangle_faces_up():

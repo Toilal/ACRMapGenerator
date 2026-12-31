@@ -574,7 +574,7 @@ enabled = true
 ```
 
 The lines are road paint laid on the asphalt (`render/road_marks.glb`, [stage-ir.md](stage-ir.md)): thin meshes 8 mm
-above it, partly worn, drawn by the builder in the game's own decal material. The road's mesh and how it drives do not
+above it, partly worn, on asphalt, concrete and cobblestones only, drawn by the builder in the game's own decal material. The road's mesh and how it drives do not
 change with them.
 
 A stage that has `build/road_marks/marks.json` gets the marks of that file, and none of the rules above (`enabled`

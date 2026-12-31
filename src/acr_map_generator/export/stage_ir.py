@@ -465,9 +465,11 @@ def _terrain_tiles(
     )
 
 
-def _road_marks(stage: Stage, road: _Road, surface, out: Path, frame: Frame, pos: np.ndarray, prims: dict, codes: set):
+def _road_marks(
+    stage: Stage, road: _Road, surface, out: Path, frame: Frame, pos: np.ndarray, prims: dict, surfaces: dict
+):
     """The painted lines on the road ([road_lines]), those of the stage's own file or the rules' (export/road_marks.py), as
-    decals on the road's triangles (codes: their surface codes): stage.json's `road_marks`, None without any."""
+    decals on the road's paved triangles: stage.json's `road_marks`, None without any."""
     from . import road_marks
     from .mesh_ground import MeshGround
 
@@ -482,7 +484,7 @@ def _road_marks(stage: Stage, road: _Road, surface, out: Path, frame: Frame, pos
         whose = "by the rules"
         plan = plan_lines(road.cl, (road.hl, road.hr), surface, stage.config.road_lines, side_road_lines(stage))
         marks = road_marks.planned(plan, road.cl, (road.hl, road.hr))
-    under = {code: v for code, v in prims.items() if code in codes}
+    under = road_marks.paved(prims, surfaces)
     if not under:
         return None
     tree = cKDTree(road.cl[:, :2])
@@ -864,7 +866,7 @@ def export_stage_ir(
     road_codes = {surfaces[m] for m in (*(x.mesh_material for x in SURFACES.values()), "road_line")}
     drawn = [v for code, v in prims.items() if code in road_codes - {surfaces["terrain"]}]
     land_cover = write_land_cover(area, out, ox, oy, pos, np.vstack(drawn)) if drawn else None
-    road_marks = _road_marks(stage, road, surface, out, frame, pos, prims, road_codes - {surfaces["terrain"]})
+    road_marks = _road_marks(stage, road, surface, out, frame, pos, prims, surfaces)
 
     say_part("stage file")
     # Self-checks (same intent as the DR2 exporter's validation block)
