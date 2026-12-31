@@ -44,6 +44,8 @@ paired or has another version of the app. Closing the console stops remote mode,
   starts and before each install, and makes them again. To have them made again anyway: `acr-map-generator --remote
   --refresh-game-data`.
 
+On the command line, `install` and `uninstall` act on the other PC too, and say so.
+
 To install on this PC again, uncheck **Install on ...** in Settings. The pairing stays.
 
 ## The copies

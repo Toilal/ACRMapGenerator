@@ -199,6 +199,9 @@ def _chosen(args: argparse.Namespace) -> tuple[str, list[str], list[str]]:
     return pids[0], ids, stages[pids[0]]
 
 
+NO_ANSWER_S = 300.0  # the PC with the game silent for so long: a script does not wait for ever
+
+
 def _run_job(make, as_json: bool) -> None:
     """Run an install's job to its end, its log shown as it goes (with --json on stderr, the result on stdout). make(log)
     gives the job, or raises with what is missing. Ends with exit code 1 when it failed, 130 when stopped by Ctrl+C."""
@@ -207,7 +210,9 @@ def _run_job(make, as_json: bool) -> None:
         print(line, file=sys.stderr if as_json else sys.stdout, flush=True)
 
     try:
-        job = make(log).start()
+        job = make(log)
+        job.patience = NO_ANSWER_S
+        job.start()
     except (RuntimeError, ValueError, OSError) as e:
         if as_json:
             print(json.dumps({"state": "failed", "error": str(e)}, indent=1, ensure_ascii=False))
@@ -226,18 +231,38 @@ def _run_job(make, as_json: bool) -> None:
         raise SystemExit(130 if job.state == "cancelled" else 1)
 
 
+def _other_pc(log):
+    """The PC with the game, when Settings has 8 · Install put the stages there; None: this one."""
+    from .remote.client import machine
+    from .remote.installer import RemoteInstaller
+
+    there = machine()
+    if there is None:
+        return None
+    log(f"on {there.name} (Settings, The game on another PC)")
+    installer = RemoteInstaller(there)
+    installer.check_link()
+    return installer
+
+
 def cmd_install(args: argparse.Namespace) -> None:
     from . import install
     from .core.stage import project_dir, read_location
     from .install import project
+    from .install.installer import Project
+    from .remote.installer import check_name
 
     def make(log):
         pid, ids, every = _chosen(args)
+        there = _other_pc(log)
         read = {sid: install.read_stage(sid) for sid in every}  # the menu's info box is of all the project's stages
         todo = []
         for sid in ids:
             try:
-                todo += project.to_install(pid, [(sid, sid)], read)
+                one = project.to_install(pid, [(sid, sid)], read)
+                if there is not None:
+                    check_name(sid)
+                todo += one
             except RuntimeError as e:
                 if not args.all:
                     raise
@@ -246,7 +271,10 @@ def cmd_install(args: argparse.Namespace) -> None:
             raise RuntimeError(f"{pid}: no stage to install: build one first")
         loc = project.location(read_location(project_dir(pid)) or {"id": pid})
         loc["lat"] = next((round(st.line[0][1], 4) for st, _ in read.values() if st is not None), None)
-        return install.install_job(todo, install.spec_options(loc, every, read), log=log)
+        whole = Project(loc, [(sid, sid) for sid in every])
+        if there is not None:
+            return there.install_job(whole, [sid for sid, _, _ in todo], log)
+        return install.install_job(todo, whole.options(read), log=log)
 
     _run_job(make, args.json)
 
@@ -294,14 +322,32 @@ def cmd_game_files(args: argparse.Namespace) -> None:
 
 def cmd_uninstall(args: argparse.Namespace) -> None:
     from . import install
+    from .install.installer import Project
+    from .remote.installer import check_name
 
     def make(log):
         pid, ids, _ = _chosen(args)
-        there = {i.lower() for i in install.read_state().get("ids") or []}
+        there = _other_pc(log)
         chosen = {sid: install.acr_id(pid, sid) for sid in ids}
-        out = [sid for sid, acr in chosen.items() if acr.lower() not in there]
+        if there is not None:
+            whole = Project({"id": pid}, [(sid, sid) for sid in ids])
+            has = there.recorded(whole)
+            for sid in sorted(has):
+                try:
+                    check_name(sid)
+                except RuntimeError as e:
+                    if not args.all or len(has) == 1:
+                        raise
+                    log(f"left out: {e}")
+                    has.remove(sid)
+            out = [sid for sid in ids if sid not in has]
+        else:
+            has = {i.lower() for i in install.read_state().get("ids") or []}
+            out = [sid for sid, acr in chosen.items() if acr.lower() not in has]
         if out and (not args.all or len(out) == len(ids)):
             raise RuntimeError(f"not installed: {', '.join(out)}")
+        if there is not None:
+            return there.uninstall_job(whole, [sid for sid in ids if sid not in out], log)
         return install.uninstall_job([acr for sid, acr in chosen.items() if sid not in out], log=log)
 
     _run_job(make, args.json)
