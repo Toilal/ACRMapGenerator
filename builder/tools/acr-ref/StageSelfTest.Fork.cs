@@ -52,6 +52,8 @@ internal static partial class StageSelfTest
         var groups = Crowd.SelfTestGroups();
         check(groups is null, "crowd: groups of those near each other, a long one in parts" + (groups is null ? "" : $": {groups}"));
         if (o.Named.GetValueOrDefault("crowd-cell") is not { } cell) return;
+        var list = Crowd.SelfTestList(cell, o.Usmap);
+        check(list is null, "crowd: up to 100 groups, each in the level's actor list" + (list is null ? "" : $": {list}"));
         var baked = Crowd.SelfTest(cell, o.Usmap, out int people);
         check(baked is null, $"crowd: the game's {people} people written again from their values are their bytes" + (baked is null ? "" : $": {baked}"));
     }
