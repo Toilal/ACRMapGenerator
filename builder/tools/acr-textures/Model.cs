@@ -39,7 +39,9 @@ internal static class Model
         var screens = mesh.RenderData?.ScreenSize ?? [];
         for (int lod = d.Lod + 1; lod < Math.Min(d.LodCount, screens.Length); lod++)
         {
-            var l = GameMesh.Load(game, package, lod);
+            GameMesh.Data l;
+            try { l = GameMesh.Load(game, package, lod); }
+            catch (Exception) { continue; }   // the mesh is still good without it
             if (l.Lod != lod || l.Idx.Length == 0 || l.Idx.Length > levels[^1].Idx.Length * 3 / 4) continue;
             if (l.Sections.Any(s => !at.ContainsKey(s.MaterialIndex)))
             {
