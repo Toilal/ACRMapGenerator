@@ -20,7 +20,18 @@ export function clockAt(lon, day, hour) {
   const year = new Date().getFullYear(),
     ahead = (...at) => -new Date(year, ...at).getTimezoneOffset() / 60;
   const standard = Math.min(ahead(0, 1), ahead(6, 1)); // without summer time, so that a place is in the zone all year or never
-  return Math.abs(standard - lon / 15) <= 2.5 ? ahead(0, day, hour) : Math.round(lon / 15);
+  return Math.abs(standard - lon / 15) <= 2 ? ahead(0, day, hour) : Math.round(lon / 15);
+}
+
+// how high (m) `at` is over the nearest of `points` ({x, y, z}), as seen on a map
+export function heightOver(points, at) {
+  let best = Infinity,
+    y = at.y;
+  for (const p of points) {
+    const d = (p.x - at.x) ** 2 + (p.z - at.z) ** 2;
+    if (d < best) [best, y] = [d, p.y];
+  }
+  return at.y - y;
 }
 
 // where the sun is, a unit vector (x east, y up, z south), on a day of the year (1 to 365) at an hour of the clocks at a place
