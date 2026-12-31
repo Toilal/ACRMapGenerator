@@ -1022,6 +1022,22 @@ def set_stage_names(text: str, label: str, place: str | None = None) -> str:
     return set_keys(text, "event", {"code": code}) if where else text
 
 
+def named_in_folder(folder: str, label: str, place: str | None) -> tuple[str, str | None]:
+    """A stage's name and place in a route file, with the code its folder is found by: the app takes a stage's folder
+    from its code (stage_id_for). "Test road" in ss1 -> "SS1 Test road": the whole name is its place, but for another
+    stage code before it ("SS8 Maurines" -> "SS1 Maurines"). As given when the code is the folder's already."""
+    from ..core.route_store import _code_place
+
+    if slug(_code_place(label, place)[0]) == folder:
+        return label, place
+    code, _, rest = label.strip().partition(" ")
+    own = rest.strip() if re.fullmatch(r"[A-Za-z]{2}\d+", code) else label.strip()  # SS8, ES3, TC1; not a road's D21
+    where = (place or "").strip()
+    if not where or where == rest.strip():  # none of its own: read from the name, without its first word
+        where = own
+    return f"{folder.upper()} {where}".strip(), where or None
+
+
 def stage_text(
     a: RouteAnalysis,
     text: str,
@@ -1074,7 +1090,8 @@ def stage_text(
     name = title or a.trace.name
     unnamed = tomllib.loads(text).get("stage", {}).get("name") == "TODO"  # made by `new`: the template's
     if (created or title or unnamed) and name:  # a new file, or a stage renamed in the app
-        new_text = set_stage_names(new_text, name, place if place is not None else (None if title else a.trace.place))
+        where = place if place is not None else (None if title else a.trace.place)
+        new_text = set_stage_names(new_text, *named_in_folder(path.stem, name, where))
     if re.search(r'(?m)^\[export\.package\]\s*\nid = "TODO"', new_text):  # the template's: named after the stage
         new_text = set_keys(new_text, "export.package", {"id": package_id(a.stage_id)})
     if created or crs:  # the stage's working CRS: the one asked for, else its country's (core.crs)
@@ -1239,11 +1256,13 @@ def write_stage_route(folder: Path, trace: Trace, name: str, place: str | None =
     from ..core.files import write_atomic
     from ..core.route_store import _code_place, _dumps, route_file, stage_document
 
-    code, place = _code_place(name, place if place is not None else trace.place)
+    place = place if place is not None else trace.place
+    named = _code_place(name, place)[0]  # as in the file: its placemarks have it
+    code, place = _code_place(*named_in_folder(folder.name, name, place))
     marks = []
     for m in trace.marks:  # named without the stage code (the route file is the stage's)
         words = m.name.split()
-        if len(words) > 1 and words[0].casefold() == code.casefold():
+        if len(words) > 1 and words[0].casefold() in (named.casefold(), code.casefold()):
             words = words[1:]
         marks.append(Mark(" ".join(words), m.lon, m.lat, m.timing, m.surface, m.look))
     side = [(sr.name, list(sr.coords)) for sr in trace.side_roads] if trace.side_roads is not None else None
