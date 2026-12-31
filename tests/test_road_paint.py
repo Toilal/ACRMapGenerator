@@ -33,8 +33,8 @@ class Drawn(road_photos.Photos):
         ground = np.full((h, w), 60.0, np.float32)
         ground[np.abs(n) < half] = 110
         ground[np.ix_((n > 0), np.abs(e - MOUTH) < 3.0)] = 110
-        for e0, e1, n0, n1 in paint:
-            ground[np.ix_((n > n0) & (n < n1), (e > e0) & (e < e1))] = 215
+        for e0, e1, n0, n1, *light in paint:
+            ground[np.ix_((n > n0) & (n < n1), (e > e0) & (e < e1))] = light[0] if light else 215
         k = int(road_photos.RES / FINE)
         g = gaussian_filter(ground, 0.5 * k)[k // 2 :: k, k // 2 :: k]
         self.picture = g + rng.normal(0, 1.5, g.shape)
@@ -288,6 +288,29 @@ def test_the_rules_lines_are_drawn_where_no_photo_is():
     assert ends[("edge", 3)] == (44, 100) and ("stop", 5) in ends
     solid = rm.chosen(read, rules, RoadLinesConfig(centre="solid")).lines
     assert [len(p) for k, p, *_ in solid if k == "centre"] == [len(x)]
+
+
+def edges(paint):
+    road = the_road()
+    strip = paint_lines.unroll(road.cl, Drawn(paint), *road_paint._main_road(road))
+    drawn = paint_lines.edge_dashes(strip, paint_lines.Line(np.zeros(len(strip)), []))
+    return np.array(sorted((p[:, 0].mean(), p[:, 1].mean()) for _, p, *_ in drawn))
+
+
+GRAVEL = (0, LONG, -3.75, -3.35, 160)
+
+
+@pytest.mark.parametrize("verge", [[], [GRAVEL]])
+def test_the_dashes_along_an_edge_are_found_to_their_ends(verge):
+    first = np.arange(100, 300, 6.5)
+    got = edges(verge + [(a, a + 3, -3.4, -3.2) for a in first])
+    assert len(got) == len(first)
+    assert np.abs(got[:, 0] - first - 1.5).max() < 0.7 and np.abs(got[:, 1] + 3.3).max() < 0.25
+
+
+def test_a_pale_verge_or_a_few_marks_are_no_edge_line():
+    assert not len(edges([GRAVEL]))
+    assert not len(edges([(a, a + 3, -3.4, -3.2) for a in 100 + 6.5 * np.arange(5)]))
 
 
 @pytest.mark.parametrize("side", [1, -1])

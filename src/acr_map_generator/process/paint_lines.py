@@ -29,6 +29,7 @@ NARROW = 4.2  # m of asphalt under which a road has no centre line
 WIDTH = 0.12  # m of a centre line
 EDGE_WIDTH = 0.15
 SEEN = 3.0  # m of photo either side of the middle line a road is read with
+ROW = 7  # dashes along an edge from which they are a line
 TESTED = 25.0  # m of solid line from which dashes beside it are looked for
 BLOCK = 6000  # rows worked on at once
 
@@ -620,7 +621,9 @@ def _arrow(strip: Strip, line: Line, a: int, b: int, forward: bool) -> tuple:
 
 
 def edge_dashes(strip: Strip, centre: Line) -> list[tuple]:
-    """The dashed lines along both edges (3 m every 6.5 m), found by their beat, wherever they are near the edge."""
+    """The dashed lines along both edges (3 m every 6.5 m), found by their beat, wherever they are near the edge.
+
+    France's roads have no other (type T2, IISR part 7, article 114-4): a pale streak without that beat is the verge."""
     ridge = np.where(strip.read[:, None], _ridge(strip), 0)
     out = []
     for ref in (strip.left - 0.45, 0.45 - strip.right):
@@ -636,7 +639,7 @@ def _edge_row(ridge, ref, centre) -> list[tuple[float, float]]:
     n, window, period = len(ridge), 195, PERIOD["3/3.5"]
     i, hits = np.arange(n), []
     for a in range(0, n - window, 65):
-        best = (0.0, 0.0)
+        best = (0.0, 0.0, 0.0)
         for d in np.arange(-1.2, 1.21, 0.1):
             k = i[a : a + window]
             q = np.clip(ridge[k, column(ref[k] + d)], 0, 40)
@@ -644,16 +647,21 @@ def _edge_row(ridge, ref, centre) -> list[tuple[float, float]]:
                 continue
             fit = _comb(q, period)
             score = fit * q.mean()
-            if fit > 0.9 and score > max(4, best[0]) and fit > max(_comb(q, p) for p in (5.0, 5.7, 7.6, 8.7)):
-                best = (score, d)
+            odd = max(_comb(q, p) for p in (5.0, 5.7, 7.6, 8.7))
+            if score <= best[0]:
+                continue
+            if fit > 0.9 and score > 4 and fit > odd:
+                best = (score, d, 8.0)
+            elif fit > 0.4 and score > 8 and fit > 1.15 * odd:  # on a pale verge, which shows between the dashes too
+                best = (score, d, max(8.0, float(q.mean())))
         if best[0]:
-            hits.append((a, best[1]))
+            hits.append((a, *best[1:]))
     done, seen = np.zeros(n, bool), []
-    for a, d in hits:
-        if not any(b != a and abs(b - a) <= 130 for b, _ in hits):
+    for a, d, floor in hits:
+        if not any(b != a and abs(b - a) <= 130 for b, *_ in hits):
             continue
         track = ref + d
-        on = ridge[i, column(track)] > 8
+        on = ridge[i, column(track)] > floor
         on[:a] = on[a + window :] = False
         for u, v in runs_of(on, gap=0.0, least=1.7):
             if (v - u) * STEP < 4.6 and not done[max(0, u - 3) : v + 3].any():
@@ -669,13 +677,39 @@ def _edge_row(ridge, ref, centre) -> list[tuple[float, float]]:
         return k > 0 and abs(gap / period - k) * period < 0.9
 
     row = [q for q, at in zip(seen, m, strict=True) if sum(in_beat(abs(at - o)) for o in m[np.abs(m - at) < 40]) >= 3]
+    row = _to_its_ends(ridge, ref, row)
     out = list(row)
     for (m0, y0), (m1, y1) in zip(row, row[1:], strict=False):
         long = (m1 - m0) * STEP
         k = round(long / period)
         if 2 <= k <= 8 and abs(long / k - period) < 0.35:
             out += [(m0 + (m1 - m0) * f / k, y0 + (y1 - y0) * f / k) for f in range(1, k)]
-    return out
+    out.sort()
+    cut = [0, *(np.nonzero(np.diff([q[0] for q in out]) * STEP > 1.6 * period)[0] + 1), len(out)]
+    return [q for a, b in zip(cut, cut[1:], strict=False) if b - a >= ROW for q in out[a:b]]
+
+
+def _to_its_ends(ridge, ref, row) -> list[tuple[float, float]]:
+    """The row with the dashes before and after each stretch of it that stand out at its beat, one hidden at most between."""
+    period, out = PERIOD["3/3.5"] / STEP, list(row)
+    at = lambda m, off: float(ridge[np.arange(int(m) - 5, int(m) + 6), column(np.full(11, off))].mean())  # noqa: E731
+    for way in (1, -1):
+        for m, off in row:
+            missed = 0
+            while missed < 2 and not any(0 < (q - m) * way < 1.6 * period for q, _ in out):
+                m += way * period
+                if not 40 < m < len(ridge) - 40:
+                    break
+                off += ref[int(m)] - ref[int(m - way * period)]
+                near = [(at(m + i, off + d), i, d) for i in range(-3, 4) for d in (-0.2, -0.1, 0.0, 0.1, 0.2)]
+                best, i, d = max(near)
+                gaps = max(at(m + i + g * period / 2, off + d) for g in (-1, 1))
+                if best > 8 and best > 1.5 * gaps:
+                    m, off, missed = m + i, off + d, 0
+                    out.append((m, off))
+                else:
+                    missed += 1
+    return sorted(out)
 
 
 # --- the side roads -------------------------------------------------------------------------------------------------
