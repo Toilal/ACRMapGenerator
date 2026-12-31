@@ -136,5 +136,26 @@ def layer_path(area: Area, kind: str) -> Path | None:
     return p if p.exists() else None
 
 
+def made_in(area: Area, kind: str) -> str | None:
+    """The working CRS a layer was made in, None where it is not known."""
+    return (load(area).get("layers", {}).get(kind) or {}).get("crs")
+
+
+def drop_other_crs(area: Area, kind: str, names: tuple[str, ...]) -> None:
+    """Remove a layer's files kept between fetches (`names`: patterns, in its folder) when they are in another working
+    CRS: named by their place on its grid, they would be taken for the same place on this one's. The layer's own file
+    goes too: its step is to run again whatever happens next. The layer is then this CRS's, so that what a fetch
+    stopped half way has made is kept."""
+    made = made_in(area, kind)
+    if made is None or made == area.crs:
+        return
+    m = load(area)
+    files = [f for n in names for f in (area.data_dir / kind).glob(n)]
+    for f in [*files, area.data_dir / m["layers"][kind]["file"]]:
+        f.unlink(missing_ok=True)
+    m["layers"][kind]["crs"] = area.crs
+    _write(_path(area), m)
+
+
 def attributions(area: Area) -> list[str]:
     return sorted({a for layer in load(area)["layers"].values() if (a := layer.get("attribution"))})

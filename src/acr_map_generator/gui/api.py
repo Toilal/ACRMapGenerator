@@ -776,17 +776,9 @@ class Api(AppApi):
     def _weather_location(self) -> dict:
         """The open project's location with its [location] weather (weather.py), as its project file has it, and "lat",
         the latitude its first stage starts at (None without one)."""
-        from ..core import stage as stage_mod
+        from ..install import project
 
-        loc = self._session.location
-        project = stage_mod.project_dir(loc["id"])
-        return {
-            **loc,
-            "lat": self._session.latitude(),
-            "weather": weather.read(project),
-            **logo_style.location_keys(project),  # the logo's and the rally plates' keys, as written
-            "edge_posts": stage_mod.read_edge_posts(project),
-        }
+        return {**project.location(self._session.location), "lat": self._session.latitude()}
 
     @_safe
     def set_weather(self, choice: str) -> dict:
@@ -1649,27 +1641,17 @@ class Api(AppApi):
         """Build these stages' containers from their Stage IRs and install them, with every other stage installed by
         the app (in the background; see install_status)."""
         from .. import install
+        from ..install import project
 
         self._busy()
         if self._session is None:
             raise RuntimeError("open a project first")
         s = self._session
         loc = self._weather_location()
-        todo = []
         ids = [st.stage_id for st in s.stages]
         read = {sid: install.read_stage(sid) for sid in ids}  # each stage once
-        for k in keys:
-            st = s.stage(k)
-            stage, error = read[st.stage_id]
-            if error:
-                raise RuntimeError(f"{st.label}: {error}")
-            ir = install.ir_folder(stage) if stage is not None else None
-            if ir is None:
-                raise RuntimeError(f"{st.label}: no Stage IR yet: build it first (6 · Build)")
-            head = install.ir_head(ir)
-            if head and (old := install.renamed(stage, head["name"])):
-                raise RuntimeError(f"{st.label}: built as {old!r}, renamed since: build it again first (6 · Build)")
-            todo.append((st.stage_id, ir, install.acr_id(loc["id"], st.stage_id)))
+        chosen = [(st.label, st.stage_id) for st in map(s.stage, keys)]
+        todo = project.to_install(loc["id"], chosen, read)
         options = install.spec_options(loc, ids, read)  # the info box: all the project's stages
         self._install = install.install_job(todo, options, log=s.log.append).start()
         return self._install.snapshot()

@@ -60,6 +60,7 @@ src/acr_map_generator/
     swisstopo.py                 Switzerland's files from swisstopo's STAC: the newest year of each 1 km tile;
                                  terrain/switzerland_swisstopo.py: swissALTI3D (0.5 m COG); canopy/: surface - terrain;
                                  pointcloud/: swissSURFACE3D, COPC read near the road, else a zipped LAS downloaded whole
+    terrain/japan_gsi.py         GSI elevation tiles (Japan): 1 m, 5 m or 10 m, the finest at each place, joined without a step
     terrain/icgc_met.py          ICGC LiDAR terrain model of Catalonia (50 cm, 1 m, 5 m: one COG each)
     terrain/spain_mdt.py         IGN MDT05, the rest of Spain (5 m, a WCS asked for ArcGrid: its GeoTIFF has whole metres)
     cnig.py                      Spain's files the user downloads: what a stage lacks, links to the site's search, their folders
@@ -135,7 +136,8 @@ src/acr_map_generator/
                    replay.py (the replay's cameras, placed again at each change by hand),
                    pack_job.py (PackJob: 8 · Install's Export .acrmgpack in a background thread)
   install/         8 · Install: the ACR mod built by builder/ and installed in the game; folders.py (the game, the
-                   builder's work folder, ~mods), stage_spec.py (a stage's ACR id, sky, weather, road look, the spec's
+                   builder's work folder, ~mods), project.py (a project's stages as the
+                   install takes them, for the app and the command line), stage_spec.py (a stage's ACR id, sky, weather, road look, the spec's
                    arguments), needs.py (what the builder needs), status.py (what is installed; out of date when its
                    Stage IR's content is not the one built, or the builder's is not, acr/install/ir-content/; lost when
                    its Stage IR is gone; old_named: built before the AcrMg prefix, taken out before anything is

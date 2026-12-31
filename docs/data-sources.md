@@ -2,7 +2,7 @@
 
 Survey of open data for real-world rally stages, and the decisions behind what this tool uses.
 Currently implemented: IGN LiDAR HD (terrain, canopy height, point cloud) and BD ORTHO (aerial imagery) in France and La Réunion,
-the national 1 m terrain and canopy height of Wales and Estonia, swisstopo's terrain, canopy height and point cloud in Switzerland, the ICGC's 50 cm terrain in Catalonia,
+the national 1 m terrain and canopy height of Wales and Estonia, swisstopo's terrain, canopy height and point cloud in Switzerland, the ICGC's 50 cm terrain in Catalonia, GSI's terrain in Japan (1 m, else 5 m or 10 m),
 Copernicus DEM (30 m) terrain elsewhere,
 OpenStreetMap (roads) everywhere, national aerial imagery in the countries of [Aerial imagery](#aerial-imagery)
 below, and Copernicus Sentinel-2 (10 m true colour, from Earth Search on AWS) as the imagery wherever no aerial
@@ -16,6 +16,7 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 | Terrain and vegetation height in Wales (1 m) | Welsh Government LiDAR 2020-2023 (DataMapWales) | Open Government Licence v3.0 |
 | Terrain, vegetation height and road surface in Estonia (1 m) | Maa- ja Ruumiamet elevation models (DTM, nDSM) and classified LiDAR point cloud (the board's geoportal) | the board's open data licence (commercial use allowed, with the source and date) |
 | Terrain (50 cm), vegetation height and classified point cloud (12 points/m² and more) in Switzerland | swisstopo swissALTI3D, swissSURFACE3D Raster and swissSURFACE3D ([below](#switzerland)) | swisstopo free geodata (commercial use allowed, "© swisstopo") |
+| Terrain in Japan (1 m, else 5 m or 10 m) | GSI elevation tiles ([below](#japan)) | Public Data License 1.0 (commercial use allowed, with the credit) |
 | Terrain in Catalonia (50 cm) | ICGC LiDAR terrain model 2021-2023 | CC BY 4.0 |
 | Terrain in the rest of Spain (5 m) | IGN / CNIG terrain model MDT05 (WCS) | CC BY 4.0 |
 | The same at 50 cm, and its point cloud (~5 points/m²): files the user downloads | CNIG MDT50cm and PNOA-LiDAR, 3rd coverage 2022-2025 ([below](#spain-files-downloaded-by-hand)) | CC BY 4.0 |
@@ -59,11 +60,11 @@ needs is listed in its `build/manifest.json` ([licensing.md](licensing.md)).
 | Sardegna | IT | Sardinia regional geoportal | partial, check |
 | Central Europe | CZ/AT/DE | ČÚZK DMR 5G, Austrian states, some German states | ~1 m |
 | Wales | UK | DataMapWales, Environment Agency | up to 25 cm, OGL |
-| Japan | JP | Shizuoka point-cloud DB, GSI 5 m DEM | regional |
+| Japan | JP | GSI elevation tiles (1 m in most of it, else 5 m or 10 m), Shizuoka point-cloud DB | **GSI's tiles implemented** (terrain): [Japan](#japan) |
 | New Zealand | NZ | LINZ / OpenTopography | CC BY 4.0 |
 
 Also: Switzerland (**implemented**, [below](#switzerland)), Slovenia, Norway hoydedata.no, Denmark, USGS 3DEP, OpenTopography (global catalogue).
-Korea is restricted: NGII LiDAR needs an application or security review, and only a 5 m DEM is generally open.
+South Korea: no source in the app; sharing what is made from the national data needs a review first ([below](#south-korea)).
 
 Trees and buildings (`[scenery]`) need classified points (vegetation 3/4/5, building 6) at 4 pts/m² or more,
 checked 2026-12: **France** IGN LiDAR HD (classes 3-6, COPC, ~10-65 pts/m²; IRC ortho and BD Forêt for kinds),
@@ -154,6 +155,69 @@ brightness of the road in each.
 
 The data ends at the border. A stage near it, and the distance around one, has the worldwide 30 m terrain beyond (the Log says
 so, and the stage credits it). A road that crosses the border is rough there.
+
+### Japan
+
+The terrain comes from the [elevation tiles](https://maps.gsi.go.jp/development/ichiran.html) of GSI, the national mapping
+agency ([#726](https://github.com/icq4ever/ACRMapGenerator/issues/726)): PNG web map tiles,
+`https://cyberjapandata.gsi.go.jp/xyz/<set>/{z}/{x}/{y}.png`, no account. They give the height of the ground, without
+buildings; GSI's pages do not say how trees are treated. The finest set with a value is used at each place:
+
+| Set | Cell | Made from | Last zoom | Best there is, share of the land |
+|---|---|---|---|---|
+| `dem1a_png` | 1 m | airborne laser | 17 | about 74% |
+| `dem5a_png` | 5 m | airborne laser | 15 | about 18% |
+| `dem5b_png`, `dem5c_png` | 5 m | aerial photographs | 15 | under 2% |
+| `dem_png` | 10 m | contour lines | 14 | about 7% |
+
+(Counted on the tiles of zoom 8, pixels of some 500 m, 2026-12-31.) The Log says how much of a stage came from each.
+
+- **Where one set ends,** the next one is brought to its height, less and less over 20 m, so that no step crosses the road.
+  At three places the 1 m and 5 m models were mostly within 0.5 m of each other, the 5 m and 10 m ones within 11 m.
+- **On 5 m and 10 m ground** the shape of the land is right, but a cell is as wide as the road: no ditches or camber.
+- **The sea** has no tiles: the worldwide 30 m model there, credited too.
+- **Not there yet:** trees and buildings, which need a point cloud.
+
+**Terms** (GSI's pages as we read them; they do not mention games):
+
+- GSI [lists](https://maps.gsi.go.jp/development/ichiran.html) the elevation tiles, like the seamless photo, under "not
+  Basic Survey Results, usable with the credit only" (基本測量成果以外で出典の記載のみで利用可能なもの): no application.
+  Its [Q&A](https://www.gsi.go.jp/LAW/2930-qa.html) (Q1-19) says the same of making maps from such tiles.
+- The [site's terms](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html) apply, PDL 1.0: commercial use and
+  changes allowed. The credit must say that the data was processed; their example for these tiles is
+  「地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成」.
+- The original files (基盤地図情報) from GSI's download site are Basic Survey Results. Relief maps and 3D models
+  [made from them](https://www.gsi.go.jp/LAW/2930-sample.html) need approval under the Survey Act (測量法, article 30).
+  So a provider should read the tiles, not those files.
+
+Shizuoka and Hyōgo publish data of their own (CC BY; Shizuoka's point cloud is ODbL in the centre and west). Whether the
+Survey Act asks for an approval there is still to be checked.
+
+### South Korea
+
+The app has no source for Korean data: a stage there uses the worldwide data. The public DEM of the National Geographic
+Information Institute (NGII) is 90 m, coarser than Copernicus; finer elevation, point clouds and georeferenced orthophotos
+fall under the national spatial data security rules (surveyed 2026-12-19).
+
+I asked NGII, an institute of the Ministry of Land, Infrastructure and Transport (국토교통부), about using its
+elevation, orthophotos and aerial LiDAR. Its answer (December 2026):
+
+- **Use**: allowed, commercial or not, with the source named. Individuals may apply for the aerial LiDAR too.
+- **Distribution** of what is made from it, free or paid: a publication review first (Act on the Establishment and
+  Management of Spatial Data, Art. 15 (4)), by the Spatial Information Quality Management Institute
+  ([SIQMS](https://www.siqms.or.kr)), which also says whether a work needs it.
+- **A site people abroad can download from**: counts as taking the data out of the country, and needs an export permission
+  review. A 3D model made from the data counts too, LiDAR included.
+- **The program**: not an export as long as it is developed with other countries' open data only. Developed with NGII's
+  data, it would need the export review as well.
+- **Credit**: NGII (국토지리정보원) named where users see it.
+
+I am going to ask whether ACRMG's stages need the publication review, the export permission review or both. Until that is
+answered, these are not allowed:
+
+- NGII data, or anything made from it, in this repository, its tests, examples or installers.
+- A provider for it. What "developed with" covers (test data too?) has to be asked as well.
+- Sharing a stage made from it: its Stage IR and stage pack hold the terrain with its real position and heights.
 
 ## Aerial imagery
 
