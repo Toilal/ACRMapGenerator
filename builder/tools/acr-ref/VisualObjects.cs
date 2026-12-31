@@ -70,7 +70,7 @@ internal static partial class VisualObjects
         var counts = Classes.ToDictionary(c => c, _ => 0);
 
         var meshes = new Dictionary<string, Mesh>();
-        foreach (var g in new Glb(Path.Combine(ir.Dir, "render", "objects.glb")).Primitives(withUv: dr2Materials is not null || HasOwnTexture(ir.Objects)).GroupBy(p => p.Mesh))
+        foreach (var g in new Glb(Path.Combine(ir.Dir, "render", "objects.glb")).Primitives(withUv: dr2Materials is not null || HasOwnTexture(ir.Objects) || HasOwnMaterial(ir.Objects)).GroupBy(p => p.Mesh))
         {
             var pos = new List<Vector3>(); var idx = new List<uint>(); var uv = new List<Vector2>(); var triMat = new List<string>();
             foreach (var p in g)
@@ -94,7 +94,7 @@ internal static partial class VisualObjects
         var templates = stage["templates"]!.AsObject();
         var gameMeshes = new JsonObject();   // fork extension: the game meshes read (acr_render), for the report
         var facades = new Facades(templates, sec);   // fork extension: buildings drawn with façades (VisualObjects.Facades.cs)
-        var ownTextures = new OwnTextures(templates, sec);   // fork extension: a mesh in its own texture (VisualObjects.OwnTexture.cs)
+        var ownTextures = new OwnTextures(templates, sec, gameMesh is not null);   // fork extension: a mesh in its own texture (VisualObjects.OwnTexture.cs)
         var strips = new Strips(templates, sec, byRef);   // fork extension: tape (VisualObjects.Strips.cs)
         foreach (var (tname, tpl) in templates)   // fork extension: each template's acr_render game mesh
         {
