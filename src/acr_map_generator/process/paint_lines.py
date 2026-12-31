@@ -668,8 +668,12 @@ def fill_holes(line: Line, ev: Evidence, taken: np.ndarray) -> Line:
     runs, more = sorted(line.runs), []
     for before, after in zip(runs, runs[1:], strict=False):
         a, b = before[1], after[0]
-        if not _is_hole(b - a, before[2], after[2]) or not ev.asphalt[a:b].mean() > 0.6:
+        if not _is_hole(b - a, before[2], after[2]):
             continue
+        room = np.zeros(n, bool)
+        for u, v in runs_of(ev.asphalt[a:b], gap=0.0, least=0.0):
+            # not a wider place on a road too narrow for a line
+            room[a + u : a + v] = u == 0 or v == b - a or (v - u) * STEP >= HIDDEN_LONG
         on = _go_on(*ways[0], a, b, before[2], before[1] - before[0])
         back = _go_on(*ways[1], n - b, n - a, after[2], after[1] - after[0])
         worth = lambda q, kind: q[2] * (PERIOD[kind] if kind in PERIOD else (q[1] - q[0]) * STEP)  # noqa: E731 - in m
@@ -689,8 +693,22 @@ def fill_holes(line: Line, ev: Evidence, taken: np.ndarray) -> Line:
             if sum(q[2] > 0 for q in got) >= 3 and sum(q[2] for q in got) >= 0.5 * len(got):
                 new += [(*((c, d) if way == 0 else (n - d, n - c)), other, wear) for c, d, _ in got]
                 break
-        more += _within(sorted(new), a, b, free)
+        more += _within(sorted(new), a, b, free & room)
     return Line(line.track, sorted(runs + more))
+
+
+def off_rows(runs: list[tuple], on: np.ndarray) -> list[tuple]:
+    """The runs without the rows that are `on`; what is left of one is a piece of line only if 1.5 m long,
+    and a mixed one only over three of its dashes: the beat may be that of an island's bands."""
+    out = []
+    for a, b, kind, wear in runs:
+        if not on[a:b].any():
+            out.append((a, b, kind, wear))
+        else:
+            for u, v in runs_of(~on[a:b], gap=0.0, least=1.5):
+                period = PERIOD.get(kind.removeprefix("mixed "), 0.0) if kind.startswith("mixed") else 0.0
+                out.append((a + u, a + v, "solid" if (v - u) * STEP < 3 * period else kind, wear))
+    return out
 
 
 def _is_hole(rows: int, before: str, after: str) -> bool:
@@ -747,12 +765,13 @@ def _go_on(weak, clear, taken, a: int, b: int, kind: str, long: int) -> list[tup
         light, beside = float(weak[v : v + DASH].mean()), float(np.median(gap)) if len(gap) else 0.0
         over = light - beside if 0.012 < light and beside < 0 else light - 0.5 * beside
         seen = _seen(over, clear[v : v + DASH].mean(), taken[v : v + DASH].any())
-        between = weak[max(a, v - int(period) + DASH) + 2 : v - 2]
+        k = slice(max(a, v - int(period) + DASH) + 2, v - 2)
+        between = weak[k][~taken[k]]
         if seen > 0 and kind == "3/10" and len(between) and between.mean() > 0.5 * light:
             seen = -1.0  # another kind of line: paint where this one has its gap
         if seen > 0 and kind != "3/10" and beside > 0.9 * light:
             seen = 0.0  # as much paint in its gap: it may as well be a solid line
-        if seen > 0 and lost and not _next_too(weak, v + period, b):
+        if seen > 0 and lost and not _next_too(weak, v + period, b, light):
             seen = -1.0
         if seen > 0:
             u, loose, lost = v, 4, False
@@ -775,10 +794,11 @@ def _beats(weak: np.ndarray, clear: np.ndarray, taken: np.ndarray, a: int, b: in
     return fit > least and 4.1 <= period < 4.6
 
 
-def _next_too(weak: np.ndarray, due: float, end: int) -> bool:
-    """Whether a dash is painted where the next one is due; so it is where the line read begins again, at row end."""
+def _next_too(weak: np.ndarray, due: float, end: int, light: float) -> bool:
+    """Whether a dash is painted where the next one is due. Where the line read begins again (row end) before that, the
+    dash is believed on its beat, or as clearly painted (light)."""
     if due + DASH > end + 2:
-        return True
+        return abs(due - end) <= 4 or light > 0.07
     return any(weak[v : v + DASH].mean() > 0.035 for v in range(int(due) - 4, int(due) + 5))
 
 

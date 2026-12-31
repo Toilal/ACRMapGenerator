@@ -594,6 +594,36 @@ def test_the_last_dash_before_the_line_read_again_is_kept_after_a_bare_place():
     assert parts[-1][2] > 0 and abs(parts[-1][0] - 91) <= 2
 
 
+def test_an_arrow_in_the_gap_does_not_hide_a_long_dash():
+    light, taken = np.zeros(300), np.zeros(300, bool)
+    light[70:85] = light[135:150] = 0.2
+    light[90:130], taken[90:130] = 0.3, True
+    parts = paint_lines._go_on(light, np.ones(300, bool), taken, 20, 200, "3/10", 15)
+    assert [q[0] for q in parts if q[2] > 0] == [70, 135]
+
+
+def test_the_wide_part_of_a_hole_is_filled_where_the_rest_is_too_narrow(monkeypatch):
+    was = paint_lines.main_centre
+
+    def narrow(strip, on_crossing):
+        line, seen = was(strip, on_crossing)
+        at = np.arange(len(strip)) * paint_lines.STEP
+        seen.asphalt = seen.asphalt & ((at < 150) | (at > 200) | ((at > 170) & (at < 174)))
+        return line, seen
+
+    monkeypatch.setattr(paint_lines, "main_centre", narrow)
+    got = filled([(100, 230, -0.07, 0.07)], (100, 130, "solid"), (205, 230, "solid"))
+    assert sum(b - a for a, b, _ in got if a >= 130 and b <= 151) > 18
+    assert not [q for q in got if q[0] < 172 < q[1]]
+
+
+def test_a_faint_spot_off_the_beat_before_the_lines_next_piece_is_no_dash():
+    light = np.zeros(200)
+    light[95:110] = 0.05
+    parts = paint_lines._go_on(light, np.ones(200, bool), np.zeros(200, bool), 20, 124, "3/1.3", 15)
+    assert not [q for q in parts if q[2] > 0]
+
+
 def test_a_mixed_piece_shorter_than_its_dashes_takes_its_neighbours_side():
     paint = [(2, 398, -0.17, -0.07)] + [(a, a + 3, 0.07, 0.17) for a in range(4, 390, 13)]
     strip = paint_lines.unroll(the_road().cl, Drawn(paint), *road_paint._main_road(the_road()))
@@ -636,7 +666,7 @@ def test_a_hatched_island_is_read_band_by_band():
     strip, (island,) = islands_on(hatched)
     assert abs(island.slant + 1) < 0.15 and 7 <= len(island.bands) <= 12
     assert np.allclose(np.diff([t for t, _ in island.bands]), 3.0, atol=0.4)
-    lines, shapes = paint_islands.draw(strip, island)
+    lines, shapes = paint_islands.draw(strip, island, np.zeros(len(strip), bool))
     points = np.concatenate([p for _, p, *_ in lines])
     assert points[:, 0].min() > 195 and points[:, 0].max() < 243 and np.abs(points[:, 1]).max() < 1.7
     assert any(tri.reshape(-1, 2)[:, 0].max() > 238 for _, tri, *_ in shapes)
@@ -644,7 +674,7 @@ def test_a_hatched_island_is_read_band_by_band():
 
 def test_an_island_without_outlines_gets_none():
     strip, (island,) = islands_on(lambda x, y: hatched(x, y, outline=False, band=1.5))
-    long = [p for _, p, *_ in paint_islands.draw(strip, island)[0] if np.ptp(p[:, 0]) > 6]
+    long = [p for _, p, *_ in paint_islands.draw(strip, island, np.zeros(len(strip), bool))[0] if np.ptp(p[:, 0]) > 6]
     assert len(island.bands) >= 6 and not long
 
 
@@ -660,6 +690,58 @@ def test_the_centre_line_stops_at_an_island():
     strip, (island,) = islands_on(hatched)
     on = np.flatnonzero(island.holds(np.zeros(len(strip)))) * paint_lines.STEP
     assert on.min() > 195 and on.max() < 243 and not island.holds(np.full(len(strip), 3.5)).any()
+
+
+def test_only_the_part_of_a_line_on_an_island_goes():
+    on = np.zeros(400, bool)
+    on[150:220] = True
+    runs = [(100, 300, "solid", 1), (145, 160, "3/1.3", 2), (310, 325, "3/1.3", 2)]
+    assert paint_lines.off_rows(runs, on) == [(100, 150, "solid", 1), (220, 300, "solid", 1), (310, 325, "3/1.3", 2)]
+    mixed = [(q[0], q[2]) for q in paint_lines.off_rows([(100, 420, "mixed 3/10", 1)], np.r_[on, on[:50] & False])]
+    assert mixed == [(100, "solid"), (220, "mixed 3/10")]
+
+
+def test_an_islands_paint_is_no_stop_line(monkeypatch):
+    strip, (island,) = islands_on(hatched)
+    on = np.array([[230.0, 0.0], [230, 3], [190, 0], [245, 0]])
+    assert island.covers(strip, on).tolist() == [True, False, False, False]
+    bars = [SimpleNamespace(a=np.array([x, -1.0]), b=np.array([x, 1.0]), middle=np.array([x, 0.0])) for x in (230, 260)]
+    monkeypatch.setattr(road_paint.paint_junctions, "candidates", lambda *_: [])
+    monkeypatch.setattr(road_paint.paint_junctions, "across_arms", lambda *_: (bars, []))
+    monkeypatch.setattr(road_paint.paint_junctions, "believed", lambda *_: True)
+    j, picture = SimpleNamespace(at=np.array([245.0, 0.0])), np.zeros((400, 400))
+    got, _ = road_paint._bars(
+        [j], [(picture,) * 3], None, None, [], np.zeros((1, 2)), lambda p: island.covers(strip, p)
+    )
+    assert [b.middle[0] for b in got] == [260]
+
+
+def test_the_rules_centre_line_does_not_go_through_an_island():
+    x = np.arange(0, 101, 1.0)
+    line = lambda y, k=slice(None): np.column_stack([x, np.full(len(x), y)])[k]  # noqa: E731
+    read = rm.Marks([("island", line(y, slice(40, 61)), 0.15, 2) for y in (1.4, -1.4)])
+    got = rm.chosen(read, rm.Marks([("centre", line(0), 0.12, 1)]), RoadLinesConfig(centre="solid")).lines
+    ends = sorted((p[0, 0], p[-1, 0]) for kind, p, *_ in got if kind == "centre")
+    assert len(ends) == 2 and 37 <= ends[0][1] < 40 and 60 < ends[1][0] <= 63
+
+
+def test_a_wedge_ends_where_its_paint_does_and_leaves_other_paint_alone():
+    strip, (island,) = islands_on(lambda x, y: (x > 200) & (x < 210) & (np.abs(y) < 0.3 + (x - 200) / 12))
+    taken = np.zeros(len(strip), bool)
+    whole = paint_islands.draw(strip, island, taken)[1][0][1].reshape(-1, 2)
+    assert abs(whole[:, 0].min() - 200) < 0.5 and abs(whole[:, 0].max() - 210) < 0.5
+    taken[1030:] = True
+    assert paint_islands.draw(strip, island, taken)[1][0][1].reshape(-1, 2)[:, 0].max() < 206.1
+
+
+def test_a_nose_wider_than_half_the_road_is_painted_all_over():
+    def shape(x, y):
+        half = np.clip((x - 200) / 8, 0, 2.5)
+        outline = np.abs(y) > half - 0.25
+        return (x > 200) & (x < 232) & (np.abs(y) < half) & (((x + y) % 3.0 < 0.8) | (x > 226) | outline)
+
+    _, (island,) = islands_on(shape)
+    assert 5 < island.full.sum() * paint_lines.STEP < 7
 
 
 def test_an_islands_tip_at_a_crossing_is_no_arrow():

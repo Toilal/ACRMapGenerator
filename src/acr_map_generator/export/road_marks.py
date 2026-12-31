@@ -35,6 +35,7 @@ COLUMN = 0.95  # m of paint across, for each level of wear
 MARGIN = 0.025  # m clear on both sides of a column: no level shows in its neighbour from afar
 REPEAT = 4.0  # m along the line
 PX = 1024
+ISLAND = 2.0  # m from an island's paint within which the rules' centre line would go through it
 RULED = 10.0  # m from the rules' centre line, over the gaps of its dashes: there it takes the place of the one read
 ASIDE = 5.0  # m a line read can be from the middle of the road built
 UNSEEN = 8.0  # m from the middle of a road no photo shows: its lines are the rules'
@@ -100,7 +101,8 @@ def chosen(read: Marks, rules: Marks, cfg) -> Marks:
         near = cKDTree(np.concatenate([x[1] for x in ruled]))
         reach = max(RULED, cfg.gap_m / 2 + 5)
         off = lambda p: near.query(p)[0] > reach  # noqa: E731
-        lines = [q for x in lines for q in (_cut(x, off(x[1])) if x[0] == "centre" else [x])] + ruled
+        lines = [q for x in lines for q in (_cut(x, off(x[1])) if x[0] == "centre" else [x])]
+        lines += _off_islands(ruled, read)
         shapes = [x for x in shapes if x[0] != "arrow" or off(x[1].reshape(-1, 2)).all()]
     elif cfg.centre == "auto":
         lines += [
@@ -114,6 +116,15 @@ def chosen(read: Marks, rules: Marks, cfg) -> Marks:
             q for x in rules.lines if x[0] not in whole for q in _cut(x, dark(x[1]))
         ]
     return Marks(lines, shapes)
+
+
+def _off_islands(ruled: list[tuple], read: Marks) -> list[tuple]:
+    """The rules' centre line without what would go through the islands read."""
+    paint = [x[1].reshape(-1, 2) for x in read.lines + read.shapes if x[0] == "island"]
+    if not paint:
+        return ruled
+    tree = cKDTree(np.concatenate(paint))
+    return [q for x in ruled for q in _cut(x, tree.query(x[1])[0] > ISLAND)]
 
 
 def _onto(line: tuple, path: np.ndarray, wear: int) -> list[tuple]:

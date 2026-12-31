@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.ndimage import find_objects, gaussian_filter1d, label, median_filter, uniform_filter1d
 from scipy.signal import find_peaks
+from scipy.spatial import cKDTree
 
 from .paint_lines import ACROSS, OFF, STEP, Strip, column, runs_of, wear_of
 
@@ -58,6 +59,13 @@ class Island:
         out[self.rows] = (t < self.left + 0.3) & (t > self.right - 0.3)
         return out
 
+    def covers(self, strip: Strip, p: np.ndarray) -> np.ndarray:
+        """Whether the points p (n, 2) are on it."""
+        d, k = cKDTree(strip.centre[self.rows]).query(p)
+        off = ((p - strip.centre[self.rows][k]) * strip.normal[self.rows][k]).sum(1)
+        beside = np.sqrt(np.maximum(d**2 - off**2, 0)) < 0.5
+        return beside & (off < self.left[k] + 0.1) & (off > self.right[k] - 0.1)
+
 
 def along(strip: Strip, taken: np.ndarray) -> list[Island]:
     """The islands along a road. taken: rows with other paint."""
@@ -65,7 +73,10 @@ def along(strip: Strip, taken: np.ndarray) -> list[Island]:
     g = np.nan_to_num(strip.rgb).min(2).astype(np.float32)
     road = gaussian_filter1d(np.median(g[:, np.abs(OFF) < 4][:, ::3], axis=1), 15)
     sunlit = median_filter(road[::5], 41, mode="nearest")  # over 40 m: what a tree's shade darkens is not the asphalt
-    road = np.maximum(road, np.interp(np.arange(n), np.arange(0, n, 5), sunlit))
+    sunlit = np.interp(np.arange(n), np.arange(0, n, 5), sunlit)
+    low = gaussian_filter1d(np.percentile(g[:, np.abs(OFF) < 4][:, ::3], 25, axis=1), 5)
+    painted = (road > low + 25) & (np.abs(low - sunlit) < 12)  # over more than half the width
+    road = np.where(painted, low, np.maximum(road, sunlit))
     over = np.clip(g - road[:, None], -75, 75)
     over[taken] = 0
     on = (uniform_filter1d(np.maximum(over, -15), 11, axis=0) > FAINT) & strip.read[:, None] & (np.abs(OFF) < 6.5)
@@ -112,7 +123,10 @@ def _island(strip: Strip, over: np.ndarray, first: int, left: np.ndarray, right:
     aside = min(np.median(strip.left[k] - left), np.median(strip.right[k] + right))
     if long >= HATCHED_LONG and aside > 0.5 and _hatch(island, p, inside & ~full[:, None]):
         return _whole(island, outlines)
-    return island if _is_wedge(island, strip, max(np.median(x) for x in beside), full[count > 0]) else None
+    if not _is_wedge(island, strip, max(np.median(x) for x in beside), full[count > 0]):
+        return None
+    lit = np.flatnonzero(at((left + right) / 2) > 0.5 * white)  # the mean along the road made it longer
+    return island.cut(lit[0], lit[-1] + 1) if len(lit) * STEP > 0.6 * WEDGE_LONG[0] else None
 
 
 def _hatch(island: Island, p: np.ndarray, inside: np.ndarray) -> bool:
@@ -204,8 +218,8 @@ def _is_wedge(island: Island, strip: Strip, beside: float, full: np.ndarray) -> 
     return ok
 
 
-def draw(strip: Strip, island: Island) -> tuple[list[tuple], list[tuple]]:
-    """(lines [(kind, points, width, wear)], shapes [(kind, triangles, along, wear)])."""
+def draw(strip: Strip, island: Island, taken: np.ndarray) -> tuple[list[tuple], list[tuple]]:
+    """(lines [(kind, points, width, wear)], shapes [(kind, triangles, along, wear)]). taken: rows with other paint."""
     rows = np.arange(island.first, island.first + len(island.left))
     ground = np.nan_to_num(strip.rgb[rows]).min(2)[:, np.abs(OFF) < 4]
     wear = wear_of(island.white / max(float(np.median(ground)), 40.0))
@@ -216,8 +230,8 @@ def draw(strip: Strip, island: Island) -> tuple[list[tuple], list[tuple]]:
         for a, b in runs_of(painted & ~all_over, gap=0.0, least=0.6):
             k = np.unique(np.r_[a:b:2, b - 1])
             lines.append(("island", place(rows[k], y[k]), OUTLINE, wear))
-    for a, b in runs_of(all_over, gap=0.0, least=0.6):
-        k = np.unique(np.r_[a:b:3, min(b, len(rows) - 1)])
+    for a, b in runs_of(all_over & ~taken[rows], gap=0.0, least=0.6):
+        k = np.unique(np.r_[a:b:3, b - 1])
         p, q = place(rows[k], island.left[k] - 0.12), place(rows[k], island.right[k] + 0.12)
         tri = [t for i in range(len(k) - 1) for t in ((p[i], q[i], q[i + 1]), (p[i], q[i + 1], p[i + 1]))]
         way = strip.centre[rows[k[-1]]] - strip.centre[rows[k[0]]]
