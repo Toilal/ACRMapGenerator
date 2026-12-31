@@ -401,6 +401,11 @@ def _dress(clothes: int, skin: int) -> list[int]:
 HOLDS = (("phone", 0.24), ("camera", 0.05), ("flag", 0.015), ("flag_long_pole", 0.01), ("smoke", 0.01))
 
 
+def everyone() -> set[tuple[str, str]]:
+    """Every spectator there can be, in every pose: (name, pose)."""
+    return {(n, p) for n in (*_SUMMER, *_AUTUMN, *_WINTER) for p in POSES}
+
+
 def _living(rng: np.random.Generator, clothes: int, skin: int) -> dict:
     """A spectator as one of the game's living crowd (docs: builder/docs/stage-ir.md, crowd): who, of any season's
     people (6 or 8 of them), in the same clothes as the still one, and what they hold."""

@@ -975,6 +975,11 @@ def test_the_3d_view_gets_what_stands_beside_the_road():
         (pos, _n, _t), mat = rs.line_prop_mesh(k, rs.LINE_PROPS[k].seg)
         assert mat != "guardrail_metal" and pos[:, 0].min() >= -0.1 and pos[:, 0].max() <= rs.LINE_PROPS[k].seg + 0.2
     assert meshes["acrmg_line_wire_fence"][3] == "fence_wire"
+    # the game's mesh each is drawn with, and where it stands in its piece
+    assert set(got["models"]) == set(got["pieces"])
+    barrier = got["models"]["acrmg_line_crowd_barrier_line"]
+    assert barrier["mesh"] == rs.LINE_PROPS["crowd_barrier_line"].mesh
+    assert barrier["at"] == [rs.LINE_PROPS["crowd_barrier_line"].shift, 0, 0, 0, 0, 0, 1, 1, 1, 1]
     assert ir_roadside({"objects": None}) is None
 
 
@@ -1564,3 +1569,20 @@ def test_concrete_blocks_from_the_file():
         **tomllib.loads(set_roadside_runs("", [{"kind": "concrete_block", **ends}]))["roadside"]
     ).runs
     assert run.kind == "concrete_block" and run.offset_m is None
+
+
+def test_a_spectator_keeps_its_simple_shape_in_the_3d_view():
+    from acr_map_generator.builds import ir_roadside
+    from acr_map_generator.export import rally_objects as ro
+
+    name, pose = sorted(ro.everyone())[0]
+    templates = ro.templates(["parked_car_sedan_blue"], [(name, pose)])
+    place = {"position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": None}
+    objects = {
+        "templates": templates,
+        "instances": [{"template": k, "transform": place} for k in templates],
+        "render": {"file": "render/objects.glb"},
+    }
+    got = ir_roadside({"objects": objects})
+    assert len(got["pieces"]) == 2 and list(got["models"]) == ["acrmg_rally_parked_car_sedan_blue"]
+    assert got["models"]["acrmg_rally_parked_car_sedan_blue"]["materials"][0].endswith("MI_SedanBMainBlue")

@@ -87,7 +87,7 @@ def test_the_items_stand_on_the_last_builds_ground(built):
     assert rally_scene(st) == {"exists": False}  # nothing to stand them on
     built.build()
     st.config.rally = RallyConfig(objects=[])
-    assert rally_scene(st) == {"exists": True, "file": None, "pieces": {}, "notes": []}
+    assert rally_scene(st) == {"exists": True, "file": None, "pieces": {}, "models": {}, "notes": []}
     line = [at, [at[0] + 0.0001, at[1]]]
     st.config.rally = RallyConfig(
         objects=[

@@ -103,6 +103,25 @@ LAND_COVER_STYLES: dict[str, dict[str, tuple[tuple[str, ...], float]]] = {
     },
 }
 
+# what the builder draws ditches, bare rock and the edge strip in, whatever the Ground look ([textured] ground_look_<code>
+# in its config/visuals.toml), besides those of the classes
+LINING_TEXTURES = (
+    "/Game/Environments/MonteCarloShared/TileableMaterialsTextures/T_ConcreteWall01_B",
+    _W + "T_GravelOnSoil_00_BC",
+    _GR + "T_TrampledSoil_BC",
+    "/Game/Environments/GreeceShared/GravelTextures/T_SoilAndGravel_01_BC",
+    _AL + "T_ForestPathXdmpferga_B",
+    _AL + "T_DryMudGroundVbigfc2lw_C",
+    "/Game/Props/MonteCarloProps/MonBolRockfaces/T_Rock_Surface_rmshykp0_2K_D",
+)
+
+# every texture the ground can have with a Ground look
+TEXTURES: frozenset[str] = frozenset(LINING_TEXTURES).union(
+    *(textures for by in CHOICES.values() for textures, _ in by.values()),
+    *(textures for textures, _ in LAND_COVER.values()),
+    *(textures for by in LAND_COVER_STYLES.values() for textures, _ in by.values()),
+)
+
 TILE_SCALES = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0)  # the app's Texture size choices (x the builder's metres per repeat)
 
 

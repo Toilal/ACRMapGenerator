@@ -870,12 +870,15 @@ green and ripe fields, bare soil, meadow, forest floor, scrub, yards and wetland
 style, with Greece's own soil, meadow and needles and Monte Carlo's needles; for a mix of your own, with the style most of it is from.
 
 **In the 3D view** (6 · Build, 3D; the legend's "ground" buttons, "aerial" or "game": it starts in "game" for a stage with
-`enabled = true`, else in "aerial"): the terrain in
-plain colours, sorted as the builder sorts it: the road, the verge and the ditches by their surface code, then banks and
+`enabled = true`, else in "aerial"): the terrain
+sorted as the builder sorts it: the road, the verge and the ditches by their surface code, then banks and
 steep faces by `dirt_slope_deg` and `rock_slope_deg`, then the land cover map (with `land_cover`), then `grass`. Each
-colour is the one the game draws that texture in (its mean colour, saturation and tint from the builder's
-`config/native-ground.toml`; `builds/ground_look.py`). It shows where each kind goes, not how it looks up close: no game
-texture, and not the builder's patches or smooth borders. Beside an asphalt look with a worn edge (the builder's
+is in the game's own texture, at the builder's size, saturation and tint (`config/native-ground.toml`;
+`builds/ground_look.py`), two of a kind in patches; the patches and the borders are not at the same places as in the game,
+and the ground has no relief or gloss. The textures are read from the installed game the first time the view needs them,
+once 8 · Install has got the builder ready for this version of the game, and kept in the app data folder
+(`game-textures/`); nothing of the game is in a project, a Stage IR or a stage pack. Without them a kind is in the plain colour the game draws its texture in, and a line under the buttons says
+why. Beside an asphalt look with a worn edge (the builder's
 `road_edge`), the verge, the edge strip and the unlined ditches are drawn as the ground around them, as the game draws
 them. It follows the Terrain step's settings as they are, before a new build; untick it for the aerial imagery.
 
