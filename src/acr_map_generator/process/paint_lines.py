@@ -778,7 +778,7 @@ def fill_holes(line: Line, ev: Evidence, taken: np.ndarray) -> Line:
     ways = (weak, clear, taken), (weak[::-1], clear[::-1], taken[::-1])
     asphalt = np.zeros(n, bool)
     for a, b in runs_of(ev.asphalt, gap=DIP, least=0.0):
-        asphalt[a:b] = True
+        asphalt[a:b] = ev.asphalt[a:b] | (ev.asphalt[a:b].mean() > 0.7)  # else a narrow road with wider places
     free = ev.strip.read & asphalt & ~taken
     runs, more = sorted(line.runs), []
     for before, after in zip(runs, runs[1:], strict=False):
@@ -818,6 +818,10 @@ def off_rows(runs: list[tuple], on: np.ndarray) -> list[tuple]:
     """The runs without the rows that are `on`. What is left of a line, its touching runs of one kind together, is a piece
     of it only if 1.5 m long, or ALONE where most of a solid one goes; and it is mixed only over three of its dashes: the
     beat may be that of an island's bands."""
+    lined = np.zeros(len(on), bool)
+    for a, b, *_ in runs:
+        lined[a:b] = True
+    near = runs_of(lined & ~on, 0.0, 0.0)  # what is left, whatever its kind
     whole, left = {}, {}
     for kind in {q[2] for q in runs}:
         rows = np.zeros(len(on), bool)
@@ -834,8 +838,9 @@ def off_rows(runs: list[tuple], on: np.ndarray) -> list[tuple]:
                 period = PERIOD.get(kind.removeprefix("mixed "), 0.0) if kind.startswith("mixed") else 0.0
                 p, q = around(left[kind], a + u)
                 first, last = around(whole[kind], a + u)
+                r, s = around(near, a + u)
                 least = ALONE if kind == "solid" and on[first:last].mean() > 0.5 else 1.5
-                if (q - p) * STEP >= least:
+                if (s - r) * STEP >= least and (q - p) * STEP >= 1.5:
                     out.append((a + u, a + v, "solid" if (q - p) * STEP < 3 * period else kind, wear))
     return out
 

@@ -25,6 +25,7 @@ SURE_BEAT = 0.22  # a beat nothing but a give-way line has
 JOINS = 3.0  # m from a stop line up to which the centre line that leads there is carried on to it
 PAST = 2.0  # the same, for a dash, and for a line that goes over it
 ONE_LANE = 3.0  # m: on a one-way road, a line that leaves more of the bar on its left parts two lanes
+TWIN = 0.5  # m between the strokes of one line, at most
 DASH_LONG = 4.0
 ENDS = 1.0  # m from an end of the bar where the centre line is to be: the end is moved there
 LEAST = 9.0  # brightness over both sides (0-255) worth a look
@@ -47,6 +48,7 @@ class Bar:
     edge: bool = False  # it lies along the edge of the stage's road
     wide: float = 0.0
     one_way: bool = False  # so is its arm: it goes over the whole width
+    centre: str = "centre"  # the kind of its road's centre line
     corner: str = ""  # its end, "a" or "b", where the centre line meets it
     out: float = 0.0  # the side its traffic comes from: 1 that of `across`, -1 the other, 0 not known
     way: np.ndarray = field(init=False)
@@ -278,6 +280,7 @@ def believed(bar: Bar, j: Junction, road, centre, crossings) -> bool:
 def set_traffic(bar: Bar, j: Junction) -> None:
     """Tells the bar where its traffic comes from: away from the junction, along the arm it lies across."""
     arm = j.arms[bar.arm[1]]
+    bar.centre = "centre" if arm.route else "side centre"
     bar.one_way = arm.way.get("oneway") in ("yes", "true", "1", "-1")
     p = resample(arm.line, 0.5)[1]
     i = int(np.hypot(*(p - bar.middle).T).argmin())
@@ -303,7 +306,7 @@ def _leading(bar: Bar, lines: list[tuple], out: float, joins: float, blocked) ->
     m along the bar, which way, the line's number, whether it starts there)]."""
     found = []
     for i, (kind, p, *_) in enumerate(lines):
-        if kind not in ("centre", "side centre") or np.hypot(*(p - bar.middle).T).min() > bar.long / 2 + JOINS:
+        if kind != bar.centre or np.hypot(*(p - bar.middle).T).min() > bar.long / 2 + JOINS:
             continue
         long = np.hypot(*np.diff(p, axis=0).T).sum()
         for turned in (False, True):
@@ -336,10 +339,31 @@ def _too_long(bar: Bar, along: float, d: np.ndarray, photos) -> str:
     return left if over[past].mean() < 0.9 * usual and weakest < 0.6 * usual else ""
 
 
+def _up_to(q: np.ndarray, bar: Bar, out: float, d: np.ndarray, gap: float, width: float) -> np.ndarray:
+    """The line q ended on the bar's face, `gap` m further along d (less than 0: before its end), with no notch at a slant."""
+    kept = np.flatnonzero((q - bar.a) @ (out * bar.across) <= WIDE / 2 + 0.05)
+    tail = len(q)
+    while len(kept) and kept[-1] == tail - 1:
+        kept, tail = kept[:-1], tail - 1
+    notch = width / 2 * abs(d @ bar.way) / abs(d @ bar.across)
+    return np.vstack([q[:tail], q[-1] + d * (gap + notch)])
+
+
+def _cut_over(p: np.ndarray, bar: Bar, out: float, at: np.ndarray, d: np.ndarray) -> np.ndarray:
+    """A dash p of the line that comes along d to the point `at` of the bar, without what lies on the bar or past it."""
+    beside, over = (p - at) @ np.array([-d[1], d[0]]), (p - bar.a) @ (out * bar.across) - WIDE / 2
+    if np.abs(beside).max() > TWIN or over.max() <= 0 or over.min() >= 0:
+        return p
+    t = np.linspace(0, 1, 61)[:, None]
+    fine = p[0] + t * (p[-1] - p[0])
+    return fine[(fine - bar.a) @ (out * bar.across) >= WIDE / 2][[0, -1]]
+
+
 def join(bar: Bar, lines: list[tuple], blocked, photos) -> list[tuple]:
-    """The lines [(kind, points, width, wear)], with the centre line that leads to the bar drawn up to its face, and none
-    past it. Where it comes to about an end of the bar, or the bar was read too long, that end is moved to the line's
-    outer edge: both make a clean corner, at a slant too. blocked(points): where no line is to be drawn."""
+    """The lines [(kind, points, width, wear)], with the centre line that leads to the bar, both strokes of a mixed one,
+    drawn up to its face, and none past it. Where it comes to about an end of the bar, or the bar was read too long, that
+    end is moved to the line's outer edge: both make a clean corner, at a slant too. blocked(points): where no line is to
+    be drawn."""
     out = bar.out
     found = _leading(bar, lines, out, JOINS, blocked)
     if not found:
@@ -347,24 +371,40 @@ def join(bar: Bar, lines: list[tuple], blocked, photos) -> list[tuple]:
         found = _leading(bar, lines, out, PAST, blocked)
     if not found:
         return lines
-    lines, start, way, end = list(lines), bar.a, bar.way, bar.long
-    for k, (gap, along, d, i, turned) in enumerate(found):
-        if k and gap > 0:
+    lines = list(lines)
+    _, first, way, *_ = found[0]
+    done, ends = set(), []  # m along the bar of both edges of each stroke
+    for gap, along, d, i, turned in found:
+        twin = abs(along - first) < TWIN and d @ way > 0.97
+        if not twin and gap > 0:
             continue
         kind, p, width, wear = lines[i]
-        q = p[::-1] if turned else p
-        towards, sideways = abs(d @ bar.across), abs(d @ way)
-        q = np.vstack([q[(q - start) @ (out * bar.across) > WIDE / 2 + 0.05], q[-1] + d * gap])
-        q[-1] += d * (width / 2 * sideways / towards)
+        q = _up_to(p[::-1] if turned else p, bar, out, d, gap, width)
         lines[i] = (kind, q[::-1] if turned else q, width, wear)
-        half = width / 2 / towards  # of the line, along the bar's face
-        if k:
-            continue
-        cut = "a" if along < ENDS else "b" if along > end - ENDS else _too_long(bar, along, d, photos)
-        if cut == "a":
-            bar.a, bar.corner = start + way * (along - half), "a"
-        elif cut == "b":
-            bar.b, bar.corner = start + way * (along + half), "b"
+        done.add(i)
+        if twin:
+            half = width / 2 / abs(d @ bar.across)
+            ends += [along - half, along + half]
+    at = bar.a + bar.way * first + bar.across * out * WIDE / 2
+    for i, (kind, p, width, wear) in enumerate(lines):
+        if (
+            i not in done
+            and kind == bar.centre
+            and np.hypot(*(p[-1] - p[0])) < DASH_LONG
+            and np.hypot(*(p[0] - at)) < 2 * DASH_LONG
+        ):
+            lines[i] = (kind, _cut_over(p, bar, out, at, way), width, wear)
+    if first < ENDS:
+        bar.corner = "a"
+    elif first > bar.long - ENDS:
+        bar.corner = "b"
+    elif out == bar.out:
+        bar.corner = _too_long(bar, first, way, photos)
+    start = bar.a
+    if bar.corner == "a":
+        bar.a = start + bar.way * min(ends)
+    elif bar.corner == "b":
+        bar.b = start + bar.way * max(ends)
     bar.__post_init__()
     return [x for x in lines if len(x[1]) > 1]
 
