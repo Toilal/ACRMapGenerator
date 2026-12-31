@@ -23,10 +23,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- **Fetch failed in the northern hemisphere outside UTM zones 28 to 38** (North America, Japan, Korea, Iceland for
-  instance) with `Invalid projection: EPSG:258…`, whatever the project's country (#663).
 - **Pits hundreds of metres deep along the coast** in IGN's terrain (Corsica, the mainland's coasts): the cells at the edge of the data
   were mixed with its "no data" value.
+
+## [0.14.2] - 2026-12-31
+
+### Fixed
+
+- **Fetch failed in the northern hemisphere outside UTM zones 28 to 38** (North America, Japan, Korea, Iceland for
+  instance) with `Invalid projection: EPSG:258…`, whatever the project's country (#663).
 
 ## [0.14.1] - 2026-12-31
 
