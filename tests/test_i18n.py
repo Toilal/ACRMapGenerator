@@ -238,6 +238,8 @@ def test_the_work_folder_problems_are_the_english_install_js_translates(monkeypa
     work, game = tmp_path / "work", tmp_path / "game"  # absolute on every OS, outside the app's folder
     other = en["install.req.work.otherDrive"].replace("{{path}}", str(work)).replace("{{game}}", str(game))
     assert folders.work_problem(work, game) == other
+    odd = tmp_path / "a, b"
+    assert folders.work_problem(odd, game) == en["install.req.work.characters"].replace("{{path}}", str(odd))
     inside = folders.paths.INSTALL_DIR / "work"
     assert folders.work_problem(inside, None) == en["install.req.work.inApp"].replace("{{path}}", str(inside))
 

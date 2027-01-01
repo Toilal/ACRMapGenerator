@@ -52,7 +52,8 @@ Windows user, and goes along with nothing.
 
 The **builder work folder** (Settings) is another one: where Install builds the stages. When it is changed, the stages in
 the game are taken into the new one too (hard links, so they take no more room), and the old one stays as it is. An
-install stops when a stage is in the game and the folder has no build of it: it would take that stage out.
+install stops when a stage is in the game and the folder has no whole build of it: it would take that stage out. Its path
+cannot have `,` `;` `[` or `]` in it: the builder's scripts do not read them.
 
 A project opened from another folder works where it is, and the app remembers it.
 
