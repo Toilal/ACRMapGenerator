@@ -565,13 +565,14 @@ parked cars, is not found; tracks that are not in
 
 ### `[water]` (optional, off unless enabled; prototype)
 
-Rivers, lakes and ponds of the land cover's map (France: BD TOPO), drawn in the game's own water material within 250 m of
+Rivers, lakes and ponds of the land cover's map (France: BD TOPO), drawn in one of the game's own water materials within 250 m of
 the road and under its bridges. The level is the terrain model's, which is filled over water there; what stands 40 cm
 above it, a sandbank or an island, stays dry. The ground is put down under the water, and is what a car drives on there.
 
 ```toml
 [water]
 enabled = true
+# look = "river"  # the water of the game's Saverne river, or "sea": that of Loutraki's bay, with waves
 # depth_m = 1.5   # the bed under the water's level (up to 10)
 ```
 

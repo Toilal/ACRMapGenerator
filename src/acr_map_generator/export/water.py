@@ -3,7 +3,7 @@
 The terrain models the providers give are filled over water: the ground there lies at the water's surface. That gives the
 level, smoothed along a river so that it slopes with it. The ground is put down under it (WateredGround: the bed, which
 the terrain mesh, the roadside rules and the scenery then stand on), and the surface is laid at the level as meshes of
-SQUARE m, objects without a collider in the material WATER. Sandbanks and islands the terrain shows above the level stay
+SQUARE m, objects without a collider in one of the materials of LOOKS. Sandbanks and islands the terrain shows above the level stay
 dry. A car that leaves the road drives on the bed: the game has no water to drive in."""
 
 from __future__ import annotations
@@ -18,7 +18,12 @@ from ..core import manifest
 from ..core.raster import Ground
 from .ir_objects import template
 
-WATER = "/Game/Environments/GreeceS4Loutraki/TerrainMaterial/MI_LoutrakiOcean"
+# [water] look: the game's material, and m of one repeat of its pictures. The river is Saverne's, Unreal's water for a mesh
+# without a water body (fixed depth, no swell); the sea is Loutraki's, with waves.
+LOOKS = {
+    "river": ("/Water/Materials/WaterSurface/Water_FarMesh", 16.0),
+    "sea": ("/Game/Environments/GreeceS4Loutraki/TerrainMaterial/MI_LoutrakiOcean", 10.0),
+}
 TEMPLATE = "acrmg_water_"  # + its number
 MAP_MATERIAL = "water"
 
@@ -194,9 +199,10 @@ def _squares(mask: np.ndarray) -> list[tuple[int, int, int]]:
     return out
 
 
-def build_objects(water: Water, origin: tuple[float, float]) -> tuple[dict | None, dict]:
+def build_objects(water: Water, origin: tuple[float, float], look: str) -> tuple[dict | None, dict]:
     """The IR `objects` block of the water's surface, and its meshes (ir_objects' frame); (None, {}) without any. It goes
     on under the shore, as far as the ground beside it is raised."""
+    material, repeat = LOOKS[look]
     under = binary_dilation(water.mask, iterations=int(BANK[1] / CELL)) if water.mask.any() else water.mask
     k = int(SQUARE / CELL)
     templates, meshes, instances = {}, {}, []
@@ -215,9 +221,9 @@ def build_objects(water: Water, origin: tuple[float, float]) -> tuple[dict | Non
             name = f"{TEMPLATE}{len(meshes)}"
             pos = np.column_stack([x - at[0], z - at[1], at[2] - y])
             up = np.tile([0.0, 1.0, 0.0], (len(pos), 1))
-            uv = np.column_stack([x - water.x0, water.y1 - y]) / 10.0
+            uv = np.column_stack([x - water.x0, water.y1 - y]) / repeat
             meshes[name] = (pos, up, np.vstack([tri[:, [0, 1, 2]], tri[:, [0, 2, 3]]]), MAP_MATERIAL, uv)
-            templates[name] = {**template(name, "acr-map-generator water", [], decor=True), "acr_material": WATER}
+            templates[name] = {**template(name, "acr-map-generator water", [], decor=True), "acr_material": material}
             place = [round(at[0] - origin[0], 3), round(at[1], 3), round(origin[1] - at[2], 3)]
             instances.append(
                 {
