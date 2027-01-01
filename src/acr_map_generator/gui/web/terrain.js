@@ -28,6 +28,7 @@ const ROADSIDE = {
   ditch: { color: "#29b6f6", casing: "#01579b", key: "ditches" },
   wall: { color: "#bcaaa4", casing: "#4e342e", key: "walls" },
   parapet: { color: "#ffe0b2", casing: "#e65100", key: "parapets" },
+  railing: { color: "#b3e5fc", casing: "#0d47a1", key: "railings" },
   rockface: { color: "#8d6e63", casing: "#212121", key: "rockfaces" },
   pavement: { color: "#e1bee7", casing: "#6a1b9a", key: "pavements" },
   dropped_kerb: { color: "#ffb300", casing: "#6a1b9a", key: "pavements" }, // where a pavement's kerb is lowered
@@ -44,14 +45,14 @@ const ROADSIDE = {
   ...TREES, // planted by hand (planting.js)
 };
 // a kind's name and plural in the language chosen (locales terrain.kind.<kind>): asked for when drawn, never at load
-for (const kind of ["guardrail", "ditch", "wall", "parapet", "rockface", "pavement", "dropped_kerb", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net", "concrete_block"])
+for (const kind of ["guardrail", "ditch", "wall", "parapet", "railing", "rockface", "pavement", "dropped_kerb", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net", "concrete_block"])
   Object.defineProperties(ROADSIDE[kind], {
     name: { get: () => t(`terrain.kind.${kind}`), enumerable: true, configurable: true },
     plural: { get: () => t(`terrain.kind.${kind}.plural`), enumerable: true, configurable: true },
   });
 // the panel's rows: the ground's kinds (Terrain), then what stands beside the road (Props)
-const ROADSIDE_ORDER = ["ditch", "wall", "rockface", "pavement", "dropped_kerb", "guardrail", "parapet"];
-const PART_KINDS = { terrain: ["ditch", "wall", "rockface", "pavement", "dropped_kerb"], props: ["guardrail", "parapet", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net", "concrete_block"] };
+const ROADSIDE_ORDER = ["ditch", "wall", "rockface", "pavement", "dropped_kerb", "guardrail", "railing", "parapet"];
+const PART_KINDS = { terrain: ["ditch", "wall", "rockface", "pavement", "dropped_kerb"], props: ["guardrail", "railing", "parapet", "wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net", "concrete_block"] };
 // built from where their ends are put, not from the line's nearest point (export/roadside.py EXACT_KINDS)
 const EXACT_KINDS = ["pavement", "dropped_kerb"];
 // the kinds the rules can place (Place by terrain); the others are placed by hand only
@@ -643,6 +644,8 @@ const ROADSIDE_PICTURE = {
   parapet: [null,
     '<path class="g" d="M0 62h86l16 26H0z"/>' + ROAD + '<path class="s" d="M74 50h10v12H74z"/><path class="k" d="M74 56h10M79 50v6"/>' +
     '<path class="sea" d="M102 80c10-4 20 4 30 0s20 4 28 0v10h-58z"/>'],
+  railing: [null,
+    '<path class="g" d="M0 62h102v6H0z"/>' + ROAD + '<path class="k" d="M99 42v20"/><path class="m" d="M96 41h6v2h-6zM98 59h2v2h-2z"/>'],
   rockface: [null,
     FLAT + '<path class="rock" d="M108 62l8-36 18-12 26-4v52z"/>' + ROAD + '<path class="b" d="M78 62l3-10 9-3 7 5 2 8zM96 62l5-14 10 2 4 12z"/>'],
   // the kerb's stone at the road's edge, the pavement behind it
@@ -1142,7 +1145,7 @@ terrain.draw = function () {
     const picked = terrain.picked === r.i;
     const pl = L.polyline(pts, { color: terrain.colour(r), weight: picked ? 6 : 4, ...style, ...terrain.dash(r) })
       .bindTooltip(
-        `${kind.name}, ${terrain.sideName(r.side)} · ${along.ends(v.line, r.from_m, r.to_m).join(" – ")} (${Math.round(r.to_m - r.from_m)} m)${terrain.ditchText(r)}<br><span class="muted">${t(r.kind === "ditch" ? "terrain.run.tip.ditch" : terrain.gap.of(r) ? "terrain.run.tip.gap" : "terrain.run.tip")}</span>`,
+        `${kind.name}, ${terrain.sideName(r.side)} · ${along.ends(v.line, r.from_m, r.to_m).join(" – ")} (${Math.round(r.to_m - r.from_m)} m)${terrain.ditchText(r)}<br><span class="muted">${t(r.kind === "ditch" ? "terrain.run.tip.ditch" : BARRIERS.includes(r.kind) ? "terrain.run.tip.barrier" : terrain.gap.of(r) ? "terrain.run.tip.gap" : "terrain.run.tip")}</span>`,
         { sticky: true }
       )
       .addTo(terrain.layer);
@@ -1205,7 +1208,8 @@ terrain.runs = () =>
     ...(r.depth_m != null ? { depth_m: r.depth_m } : {}), // a ditch's own depth and lining
     ...(r.finish ? { finish: r.finish } : {}),
     ...(r.offset_m != null ? { offset_m: r.offset_m } : {}), // a fence's or crowd barrier's own distance from the road
-    ...(r.height_m != null ? { height_m: r.height_m } : {}), // a pavement's own kerb and width
+    ...(r.height_m != null ? { height_m: r.height_m } : {}), // a pavement's own kerb and width, a railing's or a parapet's height
+    ...(r.style ? { style: r.style } : {}), // a railing's
     ...(r.width_m != null ? { width_m: r.width_m } : {}),
     ...(r.surface ? { surface: r.surface } : {}),
     ...(r.color ? { color: r.color } : {}), // a tape's
@@ -1226,18 +1230,37 @@ terrain.save = async function (runs, what, before = terrain.view && terrain.view
     terrain.draw(); // a dragged end back where it was
   }
 };
-terrain.change = function (fn, what) {
-  const runs = terrain.runs();
-  fn(runs);
-  return terrain.save(runs, what);
+// What changes the runs, one after another, each on what the one before it saved; dropped once another stage is shown
+terrain.changes = Promise.resolve();
+terrain.changing = 0; // of them not saved yet
+terrain.queued = function (task) {
+  const o = state.stage;
+  terrain.changing++;
+  return (terrain.changes = terrain.changes.then(async () => {
+    try {
+      if (state.stage === o) await task();
+    } catch (e) {
+      reportError(e.message);
+    } finally {
+      if (!--terrain.changing) terrain.gap.check();
+    }
+  }));
 };
+terrain.change = (fn, what) =>
+  terrain.queued(() => {
+    const runs = terrain.runs();
+    fn(runs);
+    return terrain.save(runs, what);
+  });
 terrain.remove = function (i) {
   const r = terrain.view.runs[i];
   if (!confirm(t("terrain.run.remove.confirm", { kind: ROADSIDE[r.kind].name.toLowerCase(), side: terrain.sideName(r.side), m: Math.round(r.to_m - r.from_m) }))) return;
   terrain.picked = terrain.hl = null; // the indices after it move
-  terrain.change((runs) => runs.splice(i, 1), t("terrain.run.removed", { kind: ROADSIDE[r.kind].name }));
+  const at = () => terrain.view.runs.findIndex((x) => ["kind", "side", "from_m", "to_m"].every((k) => x[k] === r[k]));
+  terrain.change((runs) => at() >= 0 && runs.splice(at(), 1), t("terrain.run.removed", { kind: ROADSIDE[r.kind].name }));
 };
-terrain.undoLast = async function () {
+terrain.undoLast = () => terrain.queued(terrain.undoNow);
+terrain.undoNow = async function () {
   rally.settle(); // a turn still shown only is undone too
   const o = state.stage;
   const stack = o && terrain.undo[o.label];
@@ -1271,7 +1294,10 @@ terrain.generate = async function (kinds = ROADSIDE_ORDER) {
   const mine = v && v.runs ? v.runs.filter((r) => kinds.includes(r.kind)) : [];
   const names = kinds.map((k) => ROADSIDE[k].plural.toLowerCase()).join(", ");
   if (mine.length && !confirm(t("terrain.generate.confirm", { count: mine.length, names }))) return;
-  const before = v && v.runs ? terrain.runs() : null;
+  await terrain.queued(() => terrain.place(o, kinds));
+};
+terrain.place = async function (o, kinds) {
+  const before = terrain.view && terrain.view.runs ? terrain.runs() : null;
   try {
     const nv = await api("roadside_generate", o.label, kinds);
     terrain.markUnsaved(o);
@@ -1310,7 +1336,7 @@ terrain.startAdd = function (kind, like) {
   terrain.cancelAdd(true);
   terrain.gap.close();
   terrain.adding = { kind, first: null, marker: null };
-  if (terrain.gap.of(terrain.adding)) terrain.gap.openTool(kind); // how far from the road, before it is drawn
+  if (terrain.gap.of(terrain.adding) && !BARRIERS.includes(kind)) terrain.gap.openTool(kind); // how far from the road, before it is drawn
   terrain.addButtons().forEach((b) => b.classList.toggle("active", b.dataset.add === kind));
   map.getContainer().style.cursor = "crosshair";
   map.on("click", terrain.addClick);
@@ -1531,6 +1557,10 @@ $("terrain-pavement-surface").onchange = (e) =>
 // --- how far from the road a fence or crowd barrier stands (a run's offset_m): the one clicked has a card on the map's
 // right, as a rally item has (rally.js), never over it; × or Esc closes it, and a click beside everything. While one of
 // them is being added the card is the tool's: how far the next one drawn stands (openTool) ---
+// what a bridge's side can have: a click on one of them changes it for another
+const BARRIERS = ["guardrail", "railing", "parapet"];
+const BARRIER_STYLES = [["guardrail"], ["railing", "bars"], ["railing", "guarded"], ["railing", "rails"], ["railing", "wall_bars"], ["parapet"]];
+const RAILING_COLOURS = { "": "#b2b0ad", white: "#e2e2dc", green: "#3e624e", blue: "#2c5ca0", turquoise: "#3496a0", red: "#9e342e", yellow: "#ceb04e" }; // export/railings.py COLOURS; none: the game's own
 terrain.gap = {
   last: {}, // kind -> m, as last set: the next one put on the map has it too
   color: "", // a tape's, as last chosen ("": red and white)
@@ -1540,7 +1570,7 @@ terrain.gap = {
   dragging: false, // its slider held: not moved from here
   next: null, // the distance to save once the one being saved is in: the slider's keys are faster than that
   saving: false,
-  of: (r) => ["wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net"].includes(r.kind), // export/roadside.py LINE_KINDS but concrete_block, always at the edge
+  of: (r) => BARRIERS.includes(r.kind) || ["wire_fence", "wooden_fence", "barbed_net", "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net"].includes(r.kind), // export/roadside.py LINE_KINDS but concrete_block, always at the edge
   reach: (kind) => (kind === "tape_line" ? { min: 0, max: 3 } : { min: 0.5, max: 10 }), // m, core/stage.py RoadsideRun
   openTool(kind) {
     rally.closeCard();
@@ -1572,7 +1602,8 @@ terrain.gap = {
     if (this.i === null) return;
     const r = terrain.view && (terrain.view.runs || [])[this.i];
     if (!r || !this.of(r) || terrain.hl !== this.i || this.stage !== state.stage || !terrain.here(r.kind) || !boxOn("props")) return this.hide();
-    if (!this.dragging && !this.saving) this.fill(r);
+    if (BARRIERS.includes(r.kind)) !this.dragging && !terrain.changing && this.renderBarrier(r);
+    else if (!this.dragging && !this.saving) this.fill(r);
   },
   fill(r) {
     const { range, value, where, all } = this.parts;
@@ -1629,8 +1660,65 @@ terrain.gap = {
     if (!this.tool) await terrain.change((runs) => (runs[i].poles = poles || undefined), t("terrain.poles.did", { name: ROADSIDE.barbed_wire.name, poles: t(`terrain.poles.${poles || "branch"}`).toLowerCase() }));
     if (this.tool || (this.i === i && i !== null && stage === state.stage)) this.render();
   },
+  // the barrier facing this one across a bridge, or -1
+  facing(r) {
+    const over = (x) => Math.min(x.to_m, r.to_m) - Math.max(x.from_m, r.from_m);
+    if (!(terrain.view.bridges || []).some(([from_m, to_m]) => over({ from_m, to_m }) > 0)) return -1;
+    return terrain.view.runs.findIndex((x) => BARRIERS.includes(x.kind) && x.side !== r.side && over(x) > 0.5 * Math.max(x.to_m - x.from_m, r.to_m - r.from_m));
+  },
+  renderBarrier(r) {
+    const i = this.i;
+    const other = this.facing(r);
+    const both = el("input", { type: "checkbox", checked: this.bothSides !== false });
+    both.onchange = () => (this.bothSides = both.checked);
+    const change = (patch, did) => {
+      const at = both.checked && other >= 0 ? [i, other] : [i];
+      this.dragging = false;
+      return terrain.change((runs) => at.forEach((k) => patch(runs[k])), did);
+    };
+    const styles = BARRIER_STYLES.map(([kind, style]) => {
+      const now = kind === r.kind && (!style || style === (r.style || "bars"));
+      const b = el("button", { textContent: t(`terrain.barrier.${style || kind}`), disabled: now });
+      b.onclick = () =>
+        change((x) => {
+          x.kind = kind;
+          x.style = style === "bars" ? undefined : style;
+          if (kind !== "railing") x.color = undefined;
+          if (kind === "guardrail") x.height_m = undefined;
+        }, t("terrain.barrier.did", { name: b.textContent }));
+      return b;
+    });
+    const range = el("input", { type: "range", min: 0.5, max: 1.5, step: 0.05, value: r.height_m ?? (r.kind === "railing" ? 1 : 0.8) });
+    const value = el("span", { textContent: `${(+range.value).toFixed(2)} m` });
+    range.oninput = () => {
+      this.dragging = true;
+      value.textContent = `${(+range.value).toFixed(2)} m`;
+    };
+    range.onpointerup = range.onblur = () => (this.dragging = false);
+    range.onchange = () => change((x) => x.kind !== "guardrail" && (x.height_m = +range.value), t("terrain.barrier.high", { m: value.textContent }));
+    const colours = Object.entries(RAILING_COLOURS).map(([color, css]) => {
+      const name = t(`terrain.barrier.color.${color || "game"}`);
+      const b = el("button", { title: name, ariaLabel: name, disabled: color === (r.color || ""), style: `background:${css};width:24px;height:24px;padding:0;opacity:1;outline:${color === (r.color || "") ? "2px solid currentColor" : "none"};outline-offset:2px` });
+      b.onclick = () => change((x) => x.kind === "railing" && (x.color = color || undefined), t("terrain.barrier.coloured", { name }));
+      return b;
+    });
+    const close = el("button", { className: "close", textContent: "×", title: t("props.card.close") });
+    close.onclick = () => this.close();
+    const held = [...this.box.querySelectorAll("button, input")].indexOf(document.activeElement);
+    this.box.replaceChildren(
+      el("div", { className: "rally-card-head" }, el("i", { style: `background:${terrain.colour(r)}` }), el("b", { textContent: ROADSIDE[r.kind].name }), close),
+      el("div", { className: "muted", textContent: `${terrain.sideName(r.side)} · ${along.text(terrain.view.line, r.from_m)} · ${Math.round(r.to_m - r.from_m)} m` }),
+      el("div", { className: "row tight", style: "flex-wrap:wrap;max-width:380px" }, ...styles.flatMap((b) => [b, " "])),
+      el("div", { className: "row tight gap-row", hidden: r.kind === "guardrail" }, el("span", { textContent: t("terrain.barrier.height") }), " ", range, " ", value),
+      el("div", { className: "row tight gap-row", hidden: r.kind !== "railing" }, el("span", { textContent: t("terrain.barrier.color") }), " ", ...colours.flatMap((b) => [b, " "])),
+      el("label", { hidden: other < 0 }, both, " ", t("terrain.barrier.both"))
+    );
+    this.box.hidden = false;
+    if (held >= 0) this.box.querySelectorAll("button, input")[held]?.focus(); // the keys go on with what they moved
+  },
   render() {
     const r = this.tool ? { kind: this.tool, offset_m: this.last[this.tool], color: this.color, poles: this.poles } : terrain.view.runs[this.i];
+    if (BARRIERS.includes(r.kind)) return this.renderBarrier(r);
     const kind = ROADSIDE[r.kind];
     const range = el("input", { type: "range", ...this.reach(r.kind), step: 0.1 });
     const value = el("span");

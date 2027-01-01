@@ -426,3 +426,28 @@ def test_a_measurement_is_of_the_centre_line_it_was_made_along(tmp_path, monkeyp
     assert "WARNING" in capsys.readouterr().out
     goes([0, 0, 6], [9, 0, 6], left_m=[3, 3])  # its heights and edges only
     assert pv.load_pavements(None) == {"left": []}
+
+
+def test_a_pavement_on_a_bridge_is_found_and_as_wide_as_its_deck():
+    """No map of the ground nor buildings over a river: the deck's points say it is sealed, and where it ends."""
+    points = _points(_left_pavement)
+    deck = points[(points[:, 1] > -HALF) & (points[:, 1] < KERB + 1.4)]
+    cl = _line()
+    half, none = np.full(len(cl), HALF), np.zeros((0, 3))
+    find = lambda decks: pv.measure(points, none, cl, (half, half), 0.0 * half, None, (), decks=decks)["left"]  # noqa: E731
+    assert find(None) == []
+    (r,) = find(deck)
+    assert r.width_m == pytest.approx(1.4, abs=0.1) and r.from_m == pytest.approx(FROM, abs=0.5)
+
+
+def test_a_thin_railing_is_found_along_a_line_of_few_points():
+    """The centre line has a point every 2 m: what lies between two of them counts too."""
+    rng, found = np.random.default_rng(3), 0
+    line = np.column_stack([np.arange(0.0, 81.0, 2.0), np.zeros(41), np.full(41, 50.0)])
+    c = {"cl": line, "cf": np.zeros(41)}
+    for _ in range(20):
+        n, m = 80 * 10 * 12, int(80 * 0.6)
+        deck = np.column_stack([rng.uniform(0, 80, n), rng.uniform(-5, 5, n), 50 + rng.normal(0, 0.01, n)])
+        rail = np.column_stack([rng.uniform(0, 80, m), 4.8 + rng.uniform(-0.05, 0.05, m), np.full(m, 51.05)])
+        found += bool(pv._guards(np.vstack([deck, rail]), c, [(5.0, 75.0)])["left"])
+    assert found >= 18

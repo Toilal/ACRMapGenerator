@@ -13,7 +13,7 @@ from acr_map_generator.export import rally_objects, roadside
 from acr_map_generator.export.bridge_gap import THICK
 from acr_map_generator.export.mesh_ground import MeshGround
 from acr_map_generator.export.rally import Track
-from acr_map_generator.export.terrain_mesh import VERGE, ZONES_LIGHT, Frame, build_tiles
+from acr_map_generator.export.terrain_mesh import VERGE, ZONES_LIGHT, Frame, PavedGround, PavementProfile, build_tiles
 
 HALF, ROAD = 3.0, 50.0
 S = np.arange(0.0, 601.0, 2.0)
@@ -35,14 +35,14 @@ def valley(depth):
     return lambda e, n: ROAD - np.clip(60.0 + depth - np.abs(e) - depth, 0.0, depth)
 
 
-def build(ground, bend=0.0, bridges=None, **kw):
+def build(ground, bend=0.0, bridges=None, paved=lambda g: g, **kw):
     e = S - 300.0
     cl = np.column_stack([e, 80.0 + bend * e**2])
     s = arc_length(cl)
     if bridges is None:
         bridges = [tuple(np.interp([-60.0, 60.0], e, s))]
     z_corr = ROAD - Ground(ground).sample(*cl.T)
-    return cl, build_tiles(Ground(ground), Frame(0.0, 0.0), cl * [1, -1], HALF, "asphalt", z_corr=z_corr,
+    return cl, build_tiles(paved(Ground(ground)), Frame(0.0, 0.0), cl * [1, -1], HALF, "asphalt", z_corr=z_corr,
                            road_z=np.full(len(cl), ROAD), crossfall=np.zeros(len(cl)), verbose=False,
                            zones=ZONES_LIGHT, bridges=list(bridges), **kw)  # fmt: skip
 
@@ -185,3 +185,20 @@ def test_the_deck_is_concrete_in_the_game_and_in_the_3d_view():
     assert colours[code] == colours["DitchConcrete"]
     visuals = (Path(__file__).parents[1] / "builder" / "config" / "visuals.toml").read_text(encoding="utf-8")
     assert f'ground_look_{code} = "concrete"' in visuals
+
+
+@pytest.mark.parametrize("width", [1.0, 1.7, 2.5])
+def test_a_pavement_on_the_deck_leaves_the_space_below_open(width):
+    s = arc_length(np.column_stack([S - 300.0, np.full(len(S), 80.0)]))
+    side = PavementProfile(s, *(np.full(len(s), v) for v in (0.12, 0.12, width)), ((0.0, 600.0, "pavement"),))
+    cl = np.column_stack([S - 300.0, np.full(len(S), 80.0), np.full(len(S), ROAD)])
+    hw = (np.full(len(S), HALF),) * 2
+    _, tiles = build(valley(12), pavement=(side, side), paved=lambda g: PavedGround(g, cl, hw, 0.0, (side, side)))
+    mid = cl[np.abs(cl[:, 0]) < 40, :2]
+    assert np.allclose(heights(tiles, mid, 30.0), ROAD - 12, atol=0.01)
+    for sign in (-1, 1):
+        across = lambda o: mid + [0.0, sign * (HALF + o)]  # noqa: B023, E731
+        back = width - 0.05
+        assert np.allclose(heights(tiles, across(back), 60.0), ROAD + side.height(300.0, back), atol=0.01)
+        assert np.allclose(heights(tiles, across(back), 30.0), ROAD - 12, atol=0.01)
+        assert np.allclose(heights(tiles, across(max(width, VERGE) + 0.7), 60.0), ROAD - 12, atol=0.01)

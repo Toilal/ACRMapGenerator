@@ -829,6 +829,7 @@ def test_road_and_roadside_choices_before_and_after_the_stage_file(tmp_path, mon
         "walls": False,
         "rockfaces": False,
         "pavements": False,
+        "railings": False,
         "road_lines": True,
         "advanced": stage_mod.ADVANCED_DEFAULTS,
         "file": False,
@@ -860,6 +861,7 @@ def test_road_and_roadside_choices_before_and_after_the_stage_file(tmp_path, mon
         "walls": False,
         "rockfaces": False,
         "pavements": False,
+        "railings": False,
         "guardrail_sea": False,
         "ditch_finish": "earth",
     }
@@ -936,6 +938,7 @@ def test_roadside_runs_edited_from_the_app(tmp_path, monkeypatch):
         "concrete_block": 0,
         "pavement": 0,
         "dropped_kerb": 0,
+        "railing": 0,
     }
     assert s.looks()["SS1 Test"]["placed"] == placed  # Build's panel says so
     raw = _saved(res)
@@ -1136,7 +1139,7 @@ def test_place_by_terrain_replaces_only_the_kinds_given(tmp_path, monkeypatch):
     assert _saved(res)["roadside"]["runs"] == [old, ditch]  # the wall replaced (by none), the guardrail kept
 
 
-def test_a_pavements_own_values_stay_when_the_runs_are_edited(tmp_path, monkeypatch):
+def test_a_runs_own_values_stay_when_the_runs_are_edited(tmp_path, monkeypatch):
     kml, roads = _files(tmp_path)
     monkeypatch.setattr(route_import, "write_views", lambda a: [tmp_path / "route.png", tmp_path / "route.html"])
     s = Session(kml, roads_file=roads)
@@ -1145,6 +1148,7 @@ def test_a_pavements_own_values_stay_when_the_runs_are_edited(tmp_path, monkeypa
     runs = [
         {"kind": "pavement", **ends, "height_m": 0.12, "width_m": 2.0, "surface": "cobbles"},
         {"kind": "dropped_kerb", **ends, "height_m": 0.0},
+        {"kind": "railing", **ends, "height_m": 1.1, "style": "rails", "color": "green"},
     ]
     s.set_roadside_runs("SS1 Test", runs)
     s.set_look("SS1 Test", {"walls": True})  # writes the table again

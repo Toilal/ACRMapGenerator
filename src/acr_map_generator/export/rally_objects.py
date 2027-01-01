@@ -1209,9 +1209,11 @@ def _runs(stage, road, dtm, roads, start: float) -> list[dict]:
         return []
     if rs.runs is not None:
         return dug_runs(runs_in_metres(stage, road.cl, road.s)[0], start)
+    from ..process.pavements import load_guards, load_pavements
     from ..process.scenery import rock_at
 
     return plan_roadside(
         dtm, road.cl, (road.hl, road.hr), road.cf, rs, road.props.get("structures", []), [r for r, _ in roads],
         stage.name, rock_at=rock_at(stage), start_m=start, pavements=road.pavements,
+        walked=load_pavements(stage.area), guards=load_guards(stage.area),
     ).runs  # fmt: skip

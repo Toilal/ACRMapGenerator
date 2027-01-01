@@ -419,6 +419,7 @@ ROADSIDE_KINDS = (
     "concrete_block",
     "pavement",
     "dropped_kerb",
+    "railing",
 )
 
 
@@ -442,6 +443,7 @@ class RoadsideRun(_Strict):
     kind: Literal[
         "ditch", "guardrail", "parapet", "wall", "rockface", "wire_fence", "wooden_fence", "barbed_net",
         "crowd_barrier_line", "tape_line", "barbed_wire", "safety_net", "concrete_block", "pavement", "dropped_kerb",
+        "railing",
     ]  # fmt: skip
     side: Literal["left", "right"]
     start: tuple[float, float]
@@ -456,21 +458,35 @@ class RoadsideRun(_Strict):
     offset_m: float | None = Field(default=None, ge=0.0, le=10.0)
     # a pavement's kerb, or a lowered one, above the road, and a pavement's width (None: as measured there, else 0.1 m,
     # 0.02 m and 1.5 m)
-    height_m: float | None = Field(default=None, ge=0.0, le=0.25)
+    # a railing's or a parapet's: 0.5 to 1.5 m above what it stands on (None: 1 m and 0.8 m)
+    height_m: float | None = Field(default=None, ge=0.0, le=1.5)
     width_m: float | None = Field(default=None, ge=0.8, le=4.3)
     # what a pavement is made of (None: as told from the aerial photo there, else asphalt)
     surface: Literal["slabs", "asphalt", "beige", "cobbles", "gravel", "grass"] | None = None
-    color: Literal["red", "green"] | None = None  # the tape only: all of it this (None: red and white)
+    # the tape: all of it red or green (None: red and white); a railing: any of these (None: the game's own)
+    color: Literal["red", "green", "white", "blue", "turquoise", "yellow"] | None = None
+    # a railing only: upright bars (None), a heavy barrier of three rails, bars behind a guardrail or on a low wall
+    style: Literal["bars", "rails", "guarded", "wall_bars"] | None = None
     poles: Literal["branch", "post"] | None = None  # the barbed wire only: what it is strung on (None: branches)
 
     @model_validator(mode="after")
     def _how_far(self):
-        if self.color is not None and self.kind != "tape_line":
-            raise ValueError(f"{self.kind} has no color: only tape_line")
+        if self.color is not None and self.kind not in ("tape_line", "railing"):
+            raise ValueError(f"{self.kind} has no color: only tape_line and railing")
+        if self.kind == "tape_line" and self.color not in (None, "red", "green"):
+            raise ValueError("tape_line: color is red or green")
         if self.poles is not None and self.kind != "barbed_wire":
             raise ValueError(f"{self.kind} has no poles: only barbed_wire")
-        if self.height_m is not None and self.kind not in ("pavement", "dropped_kerb"):
-            raise ValueError(f"{self.kind} has no height_m: only pavement and dropped_kerb")
+        if self.height_m is not None:
+            if self.kind in ("railing", "parapet"):
+                if self.height_m < 0.5:
+                    raise ValueError(f"{self.kind}: height_m is 0.5 m at least")
+            elif self.kind not in ("pavement", "dropped_kerb"):
+                raise ValueError(f"{self.kind} has no height_m: only railing, parapet, pavement and dropped_kerb")
+            elif self.height_m > 0.25:
+                raise ValueError(f"{self.kind}: height_m is 0.25 m at most")
+        if self.style is not None and self.kind != "railing":
+            raise ValueError(f"{self.kind} has no style: only railing")
         if self.kind == "pavement" and self.height_m is not None and self.height_m < 0.03:
             raise ValueError("pavement: height_m is 0.03 m at least")
         if self.width_m is not None and self.kind != "pavement":
@@ -505,6 +521,7 @@ class RoadsideConfig(_Strict):
     ditches: bool = True  # on the cut side (the ground rises beside the road)
     guardrails: bool = True  # where the ground drops beside the road, and on bridges
     parapets: bool = True  # stone parapets instead of guardrails above the sea (guardrail_sea)
+    railings: bool = True  # on a bridge's side with a pavement, instead of the guardrail
     walls: bool = True  # retaining walls at the foot of steep cuts
     rockfaces: bool = True  # the game's boulders instead of a wall where the steep cut is bare rock
     pavements: bool = True  # with their kerbs, and where these are lowered: measured in the point cloud, not by rules
@@ -527,6 +544,14 @@ class RoadsideConfig(_Strict):
     # none. As the painted lines, whether or not the roadside is enabled
     loose_stones_pct: int = Field(default=100, ge=0, le=200)
     runs: list[RoadsideRun] | None = None  # placed (Terrain: Generate, then edited); None: the rules at build
+
+    @model_validator(mode="before")
+    @classmethod
+    def _railings_unsaid(cls, data):
+        """As the app shows them (_kinds_on)."""
+        if isinstance(data, dict) and "railings" not in data and "guardrails" in data:
+            return data | {"railings": data["guardrails"]}
+        return data
 
     @property
     def built(self) -> bool:
@@ -1259,6 +1284,7 @@ def write_location(folder: Path, location: dict, author: dict | None = None) -> 
 ROADSIDE_TOGGLES = (
     "guardrails",
     "parapets",
+    "railings",
     "ditches",
     "walls",
     "rockfaces",
@@ -1268,6 +1294,7 @@ ROADSIDE_TOGGLES = (
 ROADSIDE_KIND_TOGGLE = {
     "guardrail": "guardrails",
     "parapet": "parapets",
+    "railing": "railings",
     "ditch": "ditches",
     "wall": "walls",
     "rockface": "rockfaces",
@@ -1301,6 +1328,14 @@ ADVANCED_RANGES = {
     },
     "road_lines": {"centre_min_width_m": (3, 8, 0.5), "solid_radius_m": (50, 400, 10)},
 }
+
+
+def _kinds_on(rs: dict) -> dict[str, bool]:
+    """A [roadside] table's kinds: on unless it says so; railings it does not name are as its guardrails, whose place they
+    take on a bridge."""
+    return {k: bool(rs.get(k, rs.get("guardrails", True) if k == "railings" else True)) for k in ROADSIDE_TOGGLES}
+
+
 LOOK_DEFAULTS = {
     "road_look": {},
     **{k: False for k in ROADSIDE_TOGGLES},
@@ -1381,7 +1416,7 @@ def read_look(text: str) -> dict:
     except ValueError as e:
         raise StageError(str(e)) from None
     lines = bool((data.get("road_lines") or {}).get("enabled", True))
-    kinds = {k: on and bool(rs.get(k, True)) for k in ROADSIDE_TOGGLES}
+    kinds = {k: on and v for k, v in _kinds_on(rs).items()}
     return {"road_look": look, "road_lines": lines} | kinds | {"advanced": read_advanced(text)}
 
 
@@ -1426,7 +1461,7 @@ def roadside_block(rs: dict) -> str:
             # a ditch's own depth and lining, a line's own distance from the road, when set
             extra = "".join(
                 f", {k} = {lit(r[k])}"
-                for k in ("depth_m", "finish", "offset_m", "color", "poles", "height_m", "width_m", "surface")
+                for k in ("depth_m", "finish", "offset_m", "color", "poles", "height_m", "width_m", "surface", "style")
                 if r.get(k) is not None
             )
             block += f'  {{ kind = "{r["kind"]}", side = "{r["side"]}", {ends}{extra} }},\n'
@@ -1461,7 +1496,7 @@ def set_roadside_runs(text: str, runs: list[dict] | None) -> str:
     if runs:
         rs["enabled"] = True
     else:
-        rs["enabled"] = any(bool(rs.get(k, True)) for k in ROADSIDE_TOGGLES) and bool(rs.get("enabled", True))
+        rs["enabled"] = any(_kinds_on(rs).values()) and bool(rs.get("enabled", True))
     return replace_blocks(text, {"roadside": roadside_block(rs)})
 
 

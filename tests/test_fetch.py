@@ -268,7 +268,7 @@ def test_ground_cover_the_server_did_not_give_is_asked_for_again(example_locatio
 )
 @pytest.mark.parametrize("state", ["stale", "missing"])
 def test_pavements_count_only_for_a_stage_that_has_some(example_location, monkeypatch, roadside, used, state):
-    """Without any, a build neither reads the point cloud for them nor has something left to do; a Fetch measures them."""
+    """Without any, nor a bridge with railings or parapets by the rules, a build neither reads the point cloud for them nor has something left to do; a Fetch measures them."""
     example_location("ss1")
     path = load_stage("x_t").path
     path.write_text(path.read_text(encoding="utf-8") + "\n" + roadside, encoding="utf-8")

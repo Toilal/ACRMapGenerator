@@ -680,6 +680,7 @@ STEPS: list[Step] = [
         code=_code(
             (
                 "process/pavements.py",
+                "process/bridge_guards.py",
                 "process/pavement_surface.py",
                 "process/groundcover.py",
                 "process/landuse.py",
@@ -785,10 +786,12 @@ STEPS: list[Step] = [
                 "process/surface.py",
                 "export/roadside.py",
                 "process/pavements.py",
+                "process/bridge_guards.py",
                 "process/pavement_surface.py",
                 "process/groundcover.py",
                 "process/landuse.py",
                 "export/concrete_blocks.py",
+                "export/railings.py",
                 "core/planting.py",
                 "core/rally.py",
                 "export/rally.py",
@@ -946,15 +949,28 @@ def _waiting(st: Stage, step: Step) -> str | None:
     return SERVER_FAILED.format(**down) if down else None
 
 
+def _bridges(st: Stage) -> list[dict]:
+    """The road's bridges, {from_m, to_m}; none before its centre line is made."""
+    from .core.files import read_feature
+
+    path = manifest.layer_path(st.area, "centreline")
+    if path is None or not path.exists():
+        return []
+    return read_feature(path)["properties"].get("structures", [])
+
+
 def _unused(st: Stage, step: Step) -> bool:
-    """The pavements of a stage that has none in its build: nothing in the build reads them, and measuring them can need the
-    point cloud's download again. Out of date or not there, they are a Fetch's to measure, for Terrain to place."""
+    """The pavements of a stage that has none in its build, nor bridges with railings or parapets by the rules, which go by
+    what the same step measures there: nothing in the build reads them, and measuring them can need the point cloud's download
+    again. Out of date or not there, they are a Fetch's to measure, for Terrain to place."""
     if step.name != "pavements":
         return False
     from .export.roadside import EXACT_KINDS
 
     rs = st.config.roadside
-    return not rs.built or not (rs.pavements if rs.runs is None else any(r.kind in EXACT_KINDS for r in rs.runs))
+    if rs.runs is not None:
+        return not any(r.kind in EXACT_KINDS for r in rs.runs)
+    return not (rs.enabled and (rs.pavements or (rs.railings or rs.parapets) and _bridges(st)))
 
 
 def _state(st: Stage, step: Step, recorded: dict, fps: dict) -> tuple[str, str]:
