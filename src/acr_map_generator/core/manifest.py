@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .area import Area
+from .files import beside
 from .registry import Provider
 
 # Credit for the tool, written into every export next to the data attribution, and into each stage's CREDITS.md
@@ -132,8 +133,34 @@ def layer_path(area: Area, kind: str) -> Path | None:
     layer = load(area)["layers"].get(kind)
     if not layer:
         return None
-    p = area.data_dir / layer["file"]
+    p = _layer_file(area, layer)
     return p if p.exists() else None
+
+
+def _layer_file(area: Area, layer: dict) -> Path:
+    """A layer's file, within its project (out/ too)."""
+    return beside(area.data_dir, layer["file"], within=area.data_dir.parent.parent)
+
+
+def made_in(area: Area, kind: str) -> str | None:
+    """The working CRS a layer was made in, None where it is not known."""
+    return (load(area).get("layers", {}).get(kind) or {}).get("crs")
+
+
+def drop_other_crs(area: Area, kind: str, names: tuple[str, ...]) -> None:
+    """Remove a layer's files kept between fetches (`names`: patterns, in its folder) when they are in another working
+    CRS: named by their place on its grid, they would be taken for the same place on this one's. The layer's own file
+    goes too: its step is to run again whatever happens next. The layer is then this CRS's, so that what a fetch
+    stopped half way has made is kept."""
+    made = made_in(area, kind)
+    if made is None or made == area.crs:
+        return
+    m = load(area)
+    files = [f for n in names for f in (area.data_dir / kind).glob(n)]
+    for f in [*files, _layer_file(area, m["layers"][kind])]:
+        f.unlink(missing_ok=True)
+    m["layers"][kind]["crs"] = area.crs
+    _write(_path(area), m)
 
 
 def attributions(area: Area) -> list[str]:

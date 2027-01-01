@@ -610,8 +610,15 @@ whose points carry the vegetation classes (ASPRS 4/5) for trees and the building
 points/m² or more (`process/scenery.py` `data_support`, and checked again on the points read; what was found is in
 `build/scenery/index.json` under `check`). Fetch finds them, where this is on (or the build, if it was not fetched
 since); the rally day's rules wait for them, to keep the spectators out of the woods and buildings. Today: Catalonia (ICGC), France (IGN LiDAR HD) and Estonia (Maa- ja
-Ruumiamet; its building class comes from the topographic map's outlines) and Switzerland (swisstopo). Elsewhere the app says why not, and the
-build places nothing.
+Ruumiamet; its building class comes from the topographic map's outlines) and Switzerland (swisstopo).
+
+Where no point cloud covers the stage, trees only, from a map of tree heights: Wales's measured canopy height, or
+worldwide heights estimated from satellite images, where the woods are about right but not each tree
+([data-sources.md](data-sources.md#trees-without-a-point-cloud)). The app says which. No buildings and no ground cover
+there: `buildings`, `ground_cover` and the grass settings do nothing.
+
+Where a stage's data can place them and they are off, 6 · Build says so, with a button to the setting, and so does the
+status line after a Fetch.
 
 The app's Terrain step (2) sets it per stage (the data's status, trees, buildings, ground cover, the distance, the
 clearance, the look, how far out and how dense the grass), each change kept until Save. It also shows what they
@@ -631,6 +638,8 @@ enabled = true
                            # 100-240): the horizon, found on a 1 m grid,
                            # the game's trees without a collider, placed by reference only
 # clearance_m = 0.3        # nothing comes closer to the road's edge (at least 0.30)
+# conifer_pct = 50         # without a point cloud: how many % of the trees are conifers (0-100), in patches; a land use
+                           # map that knows the wood goes before it
 # palette = "auto"         # the game's trees, grasses and houses they are drawn with: mediterranean, temperate,
                            # boreal; auto: by country (mediterranean where the country has none yet, the app says so)
 # ground_cover = true      # grass, shrubs, stones and rock ground found in the points

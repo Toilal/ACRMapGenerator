@@ -8,7 +8,7 @@ Builds rally stages for **Assetto Corsa Rally** from real roads, with open geoda
 OpenStreetMap roads. Made so that anyone can build the stages they want to drive, share them and enjoy them
 together.
 
-[![The app's Pacenotes step: one pacenote being changed on a stage over aerial imagery, the list of pacenotes on the left, the stage's height below](docs/media/app-pacenotes-edit.jpg)](docs/media/app-pacenotes-edit.jpg)
+[![The app's Pacenotes step in 3D: the car before a hairpin on a forest road, seen from above, the calls ahead, one pacenote being changed, the list of pacenotes on the left, the stage's height below](docs/media/app-pacenotes-3d.jpg)](docs/media/app-pacenotes-3d.jpg)
 
 > [!CAUTION]
 > ## Never run a command from an issue that the maintainer has not confirmed
@@ -41,7 +41,7 @@ on the wiki.
 >   the open data. Each stage's CREDITS.md holds both.
 > - **Do not share the game files (pak).** They hold the game's own assets and conflict with other mods. Share the
 >   stage's design instead.
-> - **Selling needs permission first.** Ask in an issue. The supporter option of ACRMG Hub (in development) is not
+> - **Selling needs permission first.** Ask in an issue. The supporter option of ACRMG Hub is not
 >   selling and needs none.
 > - **Unofficial fan tool.** Not affiliated with or endorsed by the game's makers. Stages are for offline,
 >   single-player play.
@@ -72,10 +72,10 @@ folder, then open `la_fauge.acrmg` in it.
 
 ## Where it works
 
-![Map of where the app has detailed data: LiDAR terrain, trees and buildings in France, Catalonia, Estonia, Poland and Switzerland; the country's own terrain in Wales and the rest of Spain (from files you download by hand, with trees and buildings); its own aerial imagery in Czechia, Austria, the USA, Québec and Japan; everywhere else works too, with worldwide data](docs/media/coverage.svg)
+![Map of where the app has detailed data: LiDAR terrain, trees and buildings in France, Catalonia, Estonia, Poland and Switzerland; the country's own terrain in Wales, Japan and the rest of Spain (from files you download by hand, with trees and buildings); its own aerial imagery in Czechia, Austria, the USA and Québec; everywhere else works too, with worldwide data](docs/media/coverage.svg)
 
 The terrain comes from the country's own open LiDAR in **France** (Corsica and La Réunion included), **Wales**, **Estonia**,
-**Switzerland** and **Catalonia**, in the rest of **Spain** at 50 cm, from files you download by hand, and elsewhere from a 30 m worldwide model, which is rougher. The map and the ground's colour use the
+**Switzerland** and **Catalonia**, in most of **Japan** (1 m, else 5 m or 10 m), in the rest of **Spain** at 50 cm, from files you download by hand, and elsewhere from a 30 m worldwide model, which is rougher. The map and the ground's colour use the
 country's own aerial imagery in France, Switzerland, Austria, Spain, Czechia, Estonia, the USA, Japan and Québec,
 and satellite imagery elsewhere. All of it: [docs/data-sources.md](docs/data-sources.md#what-the-tool-uses).
 
@@ -97,7 +97,7 @@ For what changed, see the [CHANGELOG](CHANGELOG.md); for what is next, the [road
   description) name ACR Map Generator with a link here, and the open data. The data's licences require their
   credit; it is not optional. Removing the tool's credit breaks the terms and ends your right to use the official
   builds. Free distribution needs nothing more. Selling needs permission first: ask in an issue. The supporter option
-  of ACRMG Hub (in development) is not selling and needs none.
+  of ACRMG Hub is not selling and needs none.
 - **Do not share the game files made from a stage** (`.pak`, `.ucas`, `.utoc`): they hold Assetto Corsa Rally's own
   assets, and conflict with other mods. Share its design or its Stage IR: each player's PC builds the stage with its
   own copy of the game.
@@ -145,6 +145,10 @@ development time, testing in the game, and keeping up the tools it needs.
 Besides donating, you can help like this:
 
 - Star the repository, and share the stages you make together with their credits.
+- If you make stages, you can share them on [ACRMG Hub](https://hub.acrmg.com) as supporter stages: only people who
+  support ACRMG on Ko-fi can install them. Free is the default, and the choice is yours: you can also open them to
+  supporters first, and make them free for everyone later. The support goes to ACRMG's development and servers, not to
+  the stage's author ([terms](TERMS.md#stages-for-supporters-on-acrmg-hub)).
 - When something goes wrong, tell us in an [issue](https://github.com/icq4ever/ACRMapGenerator/issues) with the log.
 - If you know of open LiDAR or aerial imagery in your country or any other, tell us in [#38](https://github.com/icq4ever/ACRMapGenerator/issues/38).
 
@@ -174,11 +178,21 @@ Windows and Linux; on Linux, `--extra gui` brings Qt WebEngine and Piper for the
 ```
 uv run --extra gui acr-map-generator-gui [project]       # the app
 uv run acr-map-generator import-route --all rally.kml   # or the command line: stage files from a KML/KMZ/GPX/GeoJSON route
-uv run acr-map-generator list                            # all stages, by id: <location>_<stage>, e.g. rally_ss1
+uv run acr-map-generator new rally --name Rally --country FR   # or a new project,
+uv run acr-map-generator import-route rally_ss1 road.gpx       # then a stage in it from its route file
+uv run acr-map-generator list                            # all stages, by id: <project>_<stage>, e.g. rally_ss1
 uv run acr-map-generator validate rally_ss1              # check a stage file (docs/stage-format.md)
 uv run acr-map-generator build rally_ss1                 # download data and run every step
 uv run acr-map-generator status rally_ss1                # what is built, what is out of date
+uv run acr-map-generator install rally_ss1               # put one stage in the game
+uv run acr-map-generator install --all rally             # all the stages built in the project rally
+uv run acr-map-generator uninstall rally_ss1             # take one stage out of the game
+uv run acr-map-generator uninstall --all rally           # all the stages of the project rally
 ```
+
+`install` does what 8 · Install does, with the folders chosen in the app's Settings, and needs what that step lists. `list`,
+`status`, `install` and `uninstall` take `--json`, for scripts. The Windows installer has the same commands, as
+`acr-map-generator.exe` in the app's folder.
 
 `build` only reruns what changed. Editing the line rebuilds the centre line and everything after it; while it stays
 within 10 m of where the data was fetched, nothing is downloaded again. Projects live in the projects folder (by
@@ -248,6 +262,7 @@ folder, never in the repository ([docs/menu-images.md](docs/menu-images.md)).
 - [docs/glossary.md](docs/glossary.md): what ACRMG makes, and the words used for the map and the data
 - [docs/architecture.md](docs/architecture.md): code layout, pipeline, adding data sources, stage files, conventions
 - [docs/projects.md](docs/projects.md): projects, the projects folder and what is in it, moving a project
+- [docs/game-files.md](docs/game-files.md): find and read the files of your installed game
 - [docs/stage-format.md](docs/stage-format.md): the stage file (`acrmg/stage`), modelled on ACR's tables
 - [docs/route-import.md](docs/route-import.md): a stage's route, timing and surfaces from a GPX / KML / KMZ / GeoJSON file
 - [docs/how-it-works.md](docs/how-it-works.md): centreline, road width and profile, bridges, terrain mesh, vista

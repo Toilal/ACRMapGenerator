@@ -33,6 +33,7 @@
   "install.req.work": "Builder work folder on the game's drive",
   "install.req.work.notChosen": "the builder's work folder is not chosen: choose one on the game's drive in Settings",
   "install.req.work.inApp": "{{path}} is in the app's own folder, which is read only: choose another one on the game's drive",
+  "install.req.work.characters": "{{path}} has a character in its path that the builder cannot use (one of , ; [ ]): choose another one on the game's drive",
   "install.req.work.otherDrive": "{{path}} is not on the game's drive ({{game}}): the builder hard-links the game's files",
   "install.req.usmap": "Mappings (usmap) of the game's build",
   "install.req.legacy": "Host level extracted from the game",

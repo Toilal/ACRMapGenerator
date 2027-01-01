@@ -144,6 +144,7 @@ async function commitLineEdit(change) {
 async function commitLine(o, coords) {
   try {
     await api("set_line", o.label, coords);
+    forgetRefining(); // Build's points were of the line before, and its Ctrl+Z would bring that one back
     await refreshOutline(o);
     drawLineHandles();
     delete state.matched[o.label];
@@ -566,7 +567,7 @@ function newStage() {
   if (asked === null) return; // Esc / Cancel: no new stage (OK on an empty box leaves the place empty)
   const place = asked.trim();
   if (state.outlines.some((o) => shown(o).toLowerCase() === name.toLowerCase())) {
-    reportError(t("route.new.taken", { stage: name }));
+    reportText("route.new.taken", { stage: name });
     return;
   }
   setStep(STEP.route); // drawn there, whichever step asked

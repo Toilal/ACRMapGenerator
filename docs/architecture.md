@@ -60,12 +60,14 @@ src/acr_map_generator/
     swisstopo.py                 Switzerland's files from swisstopo's STAC: the newest year of each 1 km tile;
                                  terrain/switzerland_swisstopo.py: swissALTI3D (0.5 m COG); canopy/: surface - terrain;
                                  pointcloud/: swissSURFACE3D, COPC read near the road, else a zipped LAS downloaded whole
+    terrain/japan_gsi.py         GSI elevation tiles (Japan): 1 m, 5 m or 10 m, the finest at each place, joined without a step
     terrain/icgc_met.py          ICGC LiDAR terrain model of Catalonia (50 cm, 1 m, 5 m: one COG each)
     terrain/spain_mdt.py         IGN MDT05, the rest of Spain (5 m, a WCS asked for ArcGrid: its GeoTIFF has whole metres)
     cnig.py                      Spain's files the user downloads: what a stage lacks, links to the site's search, their folders
                                  (the project's _cache/terrain/ and lidar/); read by terrain/spain_mdt50.py (50 cm, the 5 m model where no sheet is)
                                  and pointcloud/spain_pnoa.py (LAZ per 1 km tile, a provider per UTM zone)
     pointcloud/icgc_lidar.py     ICGC LiDAR Territorial 2021-2023 (25 pts/m², classified LAZ per 1 km sheet, downloaded whole)
+    treeheight/meta_chm.py      Canopy Height Maps v2 (worldwide, estimated): trees where there is no point cloud
     landcover/icgc_mcsc.py       ICGC Cobertes del Sòl 2024 (1 m land cover COG): the kind of tree ([scenery])
     landuse/outlines.py          what the land use providers share: layers, their classes and which lies on top, layers at once
     landuse/wfs.py, gml_wfs.py, ogc_api.py   the servers they are read from: a WFS with JSON, one with GML only, an OGC API
@@ -142,7 +144,8 @@ src/acr_map_generator/
                    replay.py (the replay's cameras, placed again at each change by hand),
                    pack_job.py (PackJob: 8 · Install's Export .acrmgpack in a background thread)
   install/         8 · Install: the ACR mod built by builder/ and installed in the game; folders.py (the game, the
-                   builder's work folder, ~mods), stage_spec.py (a stage's ACR id, sky, weather, road look, the spec's
+                   builder's work folder, ~mods), project.py (a project's stages as the
+                   install takes them, for the app and the command line), stage_spec.py (a stage's ACR id, sky, weather, road look, the spec's
                    arguments), needs.py (what the builder needs), status.py (what is installed; out of date when its
                    Stage IR's content is not the one built, or the builder's is not, acr/install/ir-content/; lost when
                    its Stage IR is gone; old_named: built before the AcrMg prefix, taken out before anything is
@@ -154,9 +157,8 @@ src/acr_map_generator/
                    lock.py (one install at a time, of this app or ACRMG Hub),
                    play.py (Test play: the session chosen, its pak made by builder/scripts/play-session.ps1 and linked
                    into ~mods only while the game opens), gamewatch.py (whether the game runs, holds a file open),
-                   game_textures.py (the game's ground and road textures and its models for the 3D view, read from the
-                   user's own install by the builder's acr-textures into game-textures/ in the app data folder: nothing
-                   of the game in the repo)
+                   game_textures.py (the files of the game, for the 3D view and game-files, read from the user's own install by
+                   the builder's acr-textures into game-textures/ in the app data folder: nothing of the game in the repo)
   job.py           Job, the background job BuildJob and InstallJob share (state, step, cancel, snapshot)
   session.py       a project (or a route file being imported) turned into stage files (stages, outlines, per-stage preview data, write),
                    shared by the CLI and the GUI; analyses and OSM roads cached per stage
@@ -299,7 +301,8 @@ breaking changes. The deprecated `acr-map-generator/stage` files are refused wit
 | road_marks | roads, junctions, surface, centreline, road_photos | the painted lines read in those photos: centre and edge lines, arrows, pedestrian crossings, stop and give-way lines, with their wear (`build/road_marks/marks.json`) |
 | scenery | centreline, pointcloud, junctions | trees and buildings within `[scenery] max_distance_m` of the road from a classified point cloud (only with `[scenery]` enabled and a point cloud provider): tree tops, heights, crowns and kinds (land cover), building footprints, grass, shrub and stone samples and bare-rock masks (`cover.json`, `rock_*.npz`); `build/scenery/` |
 | package | terrain, corridor, centreline | stage package |
-| stage_ir | terrain, corridor, vista, imagery, ground_classes, centreline, surface, junctions, road_marks, scenery | Stage IR, one folder per variant (the ground bake's encoded tiles kept in `build/ground_bake/`, encoded again only when their image or the encoder changes) |
+| tree_heights | terrain, corridor, centreline, junctions | in place of `scenery` where no point cloud covers the stage: trees only, from the country's measured canopy height, else the worldwide estimated one (`process/tree_heights.py`); the same files in `scenery/` |
+| stage_ir | terrain, corridor, vista, imagery, ground_classes, centreline, surface, junctions, road_marks, scenery or tree_heights | Stage IR, one folder per variant (the ground bake's encoded tiles kept in `build/ground_bake/`, encoded again only when their image or the encoder changes) |
 | replay_cameras | stage_ir | the replay's cameras of each Stage IR, in its folder (`replay/cameras.json`): where they stand and hand over, and how much of the road they see the car on. Its parameters are the stage file's `[replay]` and each variant's own `replay`, so a camera moved by hand makes this step and the stage's install out of date, not the Stage IR |
 
 Each step's **fingerprint** hashes its parameters (stage-file sections and module constants), the fingerprints
@@ -337,6 +340,8 @@ hold the stage-file values it reads: a value read but not hashed leaves its outp
   [icq4ever/acr-extrastages](https://github.com/icq4ever/acr-extrastages). Merge PRs that touch `builder/` with a
   merge commit (no squash or rebase). Upstream changes:
   `git subtree pull --prefix=builder https://github.com/cherrymcgerry/acr-extrastages main`.
+- **The builder's checks** run on GitHub when a change touches `builder/` (`.github/workflows/builder.yml`): its tools are
+  built and tested, without the game. No stage is built there.
 - **Changing the builder (since 2026-12).** At first `builder/` was kept as close to upstream as possible, so that
   upstream updates would come in cleanly. Upstream has had no commits since 2026-10-24, and the builder here is the one
   that works with ACR 0.7.0 (#72, #83), so it is now changed here where the app needs it (pacenote words #88; each road

@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable
 
 from .. import pipeline
+from ..core.english import in_english
 from ..job import Cancelled, Job
 
 # The steps' progress: a counter that ends its line ("  40/120", "  tile 3/8"), or one in brackets with the figures of
@@ -120,7 +121,7 @@ class BuildJob(Job):
                 row[name] = "built"
             elif ev == "error":
                 row[name] = "failed"
-                self.errors[self.stage] = f"{name}: {e['error']}"
+                self.errors[self.stage] = in_english(f"{name}: {e['error']}")
         if ev == "start":
             self.log(f"{self.stage}: {name}" + (f" ({e['reason']})" if e.get("reason") else ""))
         elif ev == "done":
@@ -150,7 +151,7 @@ class BuildJob(Job):
                     break
                 except Exception as e:  # noqa: BLE001 - shown in the app; the next stage still builds
                     with self._lock:
-                        self.errors[sid] = f"{type(e).__name__}: {e}"
+                        self.errors[sid] = in_english(f"{type(e).__name__}: {e}")
                     self.log(f"{sid}: FAILED: {type(e).__name__}: {e}")
                     state = "failed"
                     continue

@@ -22,6 +22,7 @@ param(
     [Parameter(Mandatory)][string]$Out
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\mods\common\english.ps1')
 Add-Type -AssemblyName System.Drawing
 . (Join-Path $PSScriptRoot 'rally-plate-text.ps1')
 New-Item -ItemType Directory -Force $Out | Out-Null

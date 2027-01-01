@@ -176,6 +176,15 @@ def _ir(root: Path, stage_id: str, when: float) -> Path:
     return f
 
 
+def _container(acr: str, folder: Path, when: float | None = None) -> None:
+    """A stage's whole container: its three files."""
+    for ext in (".utoc", ".ucas", ".pak"):
+        f = install.container(acr, folder).with_suffix(ext)
+        f.write_bytes(b"built")
+        if when is not None:
+            os.utime(f, (when, when))
+
+
 def _installed(
     root: Path,
     acr: str,
@@ -205,9 +214,7 @@ def _installed(
     spec_file.write_text(json.dumps(spec), encoding="utf-8")
     os.utime(spec_file, (when - 10, when - 10))  # written before its container was built
     for folder in (install.dist_dir(work), mods):
-        f = install.container(acr, folder)
-        f.write_bytes(b"")
-        os.utime(f, (when, when))
+        _container(acr, folder, when)
     if record:
         rec = install.content_dir(work) / f"{acr.lower()}.json"
         rec.parent.mkdir(parents=True, exist_ok=True)
@@ -547,6 +554,43 @@ def test_cancel_stops_the_running_step(tmp_path):
     assert snap["steps"][1]["status"] == "waiting"
 
 
+@pytest.mark.parametrize("step", ["install", "uninstall"])
+def test_cancel_lets_a_removal_reach_its_end(tmp_path, step):
+    """Once the stage is out of ~mods, its spec and container go too: the next install would put it back."""
+    seen, started = [], tmp_path / "started"
+    code = f"import pathlib, time; pathlib.Path({str(started)!r}).touch(); time.sleep(1)"
+    job = _job("uninstall", [(None, step, py(code)), (None, "remove", lambda: seen.append("removed"))], tmp_path, [])
+    while not started.exists() and job.running:
+        time.sleep(0.02)
+    job.cancel()
+    job.wait(30)
+    assert job.snapshot()["state"] == "done"
+    assert seen == ["removed"]
+
+
+def test_cancel_before_the_install_step_leaves_the_game_alone(tmp_path):
+    job = install.InstallJob("install", [], env=dict(os.environ), cwd=tmp_path)
+    job.insert(0, (None, "credits", lambda: job.cancel()))  # pressed during a step that ends well
+    job.insert(1, (None, "install", py("print(1)")))
+    job.start().wait(30)
+    snap = job.snapshot()
+    assert (snap["state"], snap["steps"][1]["status"]) == ("cancelled", "waiting")
+
+
+def test_an_install_step_that_fails_after_cancel_says_why(tmp_path):
+    started = tmp_path / "started"
+    code = f"import pathlib, sys, time; pathlib.Path({str(started)!r}).touch(); time.sleep(1); "
+    code += "print('FAIL the level cannot be loaded'); sys.exit(1)"
+    job = _job("install", [(None, "install", py(code))], tmp_path, [])
+    while not started.exists() and job.running:
+        time.sleep(0.02)
+    job.cancel()
+    job.wait(30)
+    snap = job.snapshot()
+    assert (snap["state"], snap["failed_step"]) == ("failed", "install")
+    assert snap["reasons"] == ["the level cannot be loaded"]
+
+
 def test_the_mappings_are_read_on_any_game_build_then_checked(builder, monkeypatch):
     monkeypatch.setattr(install.needs, "game_running", lambda: False)
     monkeypatch.setattr(install.needs, "dotnet_sdk", lambda: "10.0.100")
@@ -759,11 +803,12 @@ def test_uninstall_takes_the_stage_out_and_installs_the_rest(builder, monkeypatc
     assert command.endswith(
         f"-Prefix '{install.PREFIX}' -Stages '{install.menu_specs_dir(work) / 'acrmgperafortss2.json'}'"
     )
-    assert any("lefthere01.json: no container" in line for line in lines)
+    assert any("lefthere01.json: no whole container" in line for line in lines)
     job.plan[1][2]()  # the "remove" step, after the install: a failed one leaves SS1 listed
     assert not (install.specs_dir(work) / "acrmgperafortss1.json").exists()
     assert not install.container("AcrMgPerafortSS1", install.dist_dir(work)).exists()
     assert (install.specs_dir(work) / "acrmgperafortss2.json").exists()
+    install.container("AcrMgPerafortSS1", install.mods_dir(builder / "game")).unlink()  # as the install did
     last = install.uninstall_job(["AcrMgPerafortSS2"], log=lambda line: None)
     assert last.plan[0][1] == "uninstall"
     assert last.plan[0][2][-1] == "-Uninstall"
@@ -825,7 +870,6 @@ def test_a_stage_built_again_with_another_variant_does_not_stop_the_others(build
     shutil.rmtree(ir)
     logo.unlink()
     monkeypatch.setattr(install.needs, "game_running", lambda: False)
-    _installed(builder, "AcrMgPerafortSS3", _ir(builder, "perafort_ss3", now), now)
     got = _menu_spec(install.uninstall_job(["AcrMgPerafortSS3"], log=print), 0, "AcrMgOtherSS2")
     assert (
         Path(got["Location"]["LogoPng"]).read_bytes() == Path(got["Location"]["Plate"]["Png"]).read_bytes() == b"logo"
@@ -908,7 +952,7 @@ def test_the_install_takes_a_stage_installed_for_the_first_time(builder, monkeyp
     job = _install_job(builder, monkeypatch, ["perafort_ss1"])  # no spec yet: gen-ir-spec writes it
     work = builder / "work"
     (install.specs_dir(work) / "acrmgperafortss1.json").write_text("{}")  # what the job's spec and build steps leave
-    install.container("AcrMgPerafortSS1", install.dist_dir(work)).write_bytes(b"")
+    _container("AcrMgPerafortSS1", install.dist_dir(work))
     stage, name, what = job.plan[-1]
     assert name == "install"
     command = what()  # made when the step starts
@@ -1159,6 +1203,24 @@ def test_the_work_folder_is_not_in_the_apps_folder(tmp_path, monkeypatch):
         reqs = {r["key"]: r for r in install.requirements()}
         assert not reqs["work"]["ok"] and "retoc" not in reqs  # nothing else is looked for in it
     assert install.work_problem(tmp_path / "work", None) is None
+
+
+@pytest.mark.parametrize("name", ["ACR, mods", "ACR; mods", "ACR [work]"])
+def test_a_work_folder_the_scripts_cannot_read_is_refused(tmp_path, name):
+    assert f"{tmp_path / name} has a character in its path" in install.work_problem(tmp_path / name, None)
+
+
+@pytest.mark.parametrize("name", ["Jean's mods", "Jean\u2019s mods", "ACR (work) & more $x"])
+def test_a_work_folder_with_other_signs_is_taken(tmp_path, name):
+    assert install.work_problem(tmp_path / name, None) is None
+
+
+def test_the_work_folders_problem_reaches_settings(builder, monkeypatch):
+    api, saved = _settings_api(builder, monkeypatch)
+    assert "has a character in its path" in api.set_builder_work(str(builder / "ACR [work]"))["error"]
+    assert saved["builder_work"] == str(builder / "work")
+    monkeypatch.setattr(install, "work_dir", lambda: builder / "ACR [work]")  # chosen before it was refused
+    assert "has a character in its path" in api._install_settings()["builder_work_problem"]
 
 
 def test_the_road_look_from_the_stretches(tmp_path):
@@ -1485,3 +1547,86 @@ def test_two_apps_do_not_install_at_once(tmp_path):
     third = job(lambda: ran.append(1))
     third.wait(30)
     assert third.state == "done" and ran
+
+
+def _settings_api(builder, monkeypatch):
+    """The app's settings with the work folder read from them, builder/work chosen."""
+    from acr_map_generator.core import paths
+    from acr_map_generator.gui.api import Api
+
+    monkeypatch.setenv("LOCALAPPDATA", str(builder / "appdata"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(builder / "appdata"))
+    saved = {"builder_work": str(builder / "work")}
+    monkeypatch.setattr(paths, "load_settings", lambda: dict(saved))
+    monkeypatch.setattr(paths, "save_settings", lambda s: (saved.clear(), saved.update(s)))
+    monkeypatch.setattr(install.folders, "work_dir", lambda: Path(saved["builder_work"]))
+    monkeypatch.setattr(install, "work_dir", lambda: Path(saved["builder_work"]))
+    monkeypatch.setattr(install, "game_dir", lambda: builder / "game")
+    monkeypatch.setattr(Api, "settings", lambda self: dict(saved))
+    return Api(), saved
+
+
+def test_the_stages_in_the_game_go_along_to_another_work_folder(builder, monkeypatch):
+    """Each install takes the app's files out of ~mods and links what the work folder has: a new one without the
+    earlier stages took them out of the game."""
+    monkeypatch.setattr(install.needs, "game_running", lambda: False)
+    monkeypatch.setattr(install.needs, "usmap", lambda game, work: (None, False))
+    now = time.time()
+    _installed(builder, "AcrMgPerafortSS1", _ir(builder, "perafort_ss1", now), now)
+    _installed(builder, "AcrMgPerafortSS2", _ir(builder, "perafort_ss2", now), now)
+    old, new = builder / "work", builder / "other"
+    install.container("AcrMgPerafortSS2", install.mods_dir(builder / "game")).unlink()  # no longer in the game
+    install.keep_missing(old, set(), lambda line: None)
+    api, saved = _settings_api(builder, monkeypatch)
+    assert "error" not in api.set_builder_work(str(new))
+    assert saved["builder_work"] == str(new.resolve())
+    spec = install.specs_dir(new) / "acrmgperafortss1.json"
+    assert [f.name for f in install.installed_with(new, lambda line: None)] == [spec.name]
+    assert install.kept_ir(spec, new) is not None
+    row = install.stage_states([("SS1", "perafort_ss1")], "perafort", {})["SS1"]
+    assert row["state"] == "installed"
+    assert install.read_state(new) == install.read_state(old)
+    assert len(install.installed_with(old, lambda line: None)) == 2  # the old folder stays as it is
+    install.uninstall_job(["AcrMgPerafortSS1"], log=lambda line: None)  # and it can be taken out from there
+    assert "error" not in api.set_builder_work(str(old))
+    assert len(install.installed_with(old, lambda line: None)) == 2
+
+
+def test_a_work_folder_that_does_not_know_the_stages_in_the_game_stops_the_install(builder, monkeypatch):
+    """Its earlier folder deleted, or changed by an earlier version of the app."""
+    now = time.time()
+    monkeypatch.setattr(install.needs, "ready", lambda reqs: None)
+    monkeypatch.setattr(install.needs, "requirements", lambda: [])
+    monkeypatch.setattr(install.needs, "game_running", lambda: False)
+    monkeypatch.setattr(install.needs, "usmap", lambda game, work: (None, False))
+    mods = install.mods_dir(builder / "game")
+    install.container("AcrMgPerafortSS1", mods).write_bytes(b"")
+    ir = _ir(builder, "perafort_ss2", now)
+    with pytest.raises(RuntimeError, match="would take them out: acrmgperafortss1"):
+        install.install_job([("perafort_ss2", ir, "AcrMgPerafortSS2")], {}, log=lambda line: None)
+    with pytest.raises(RuntimeError, match="acrmgperafortss1"):
+        install.uninstall_job(["AcrMgPerafortSS2"], log=lambda line: None)
+    install.uninstall_job(["AcrMgPerafortSS1"], log=lambda line: None)  # the one taken out: not in the way
+
+
+@pytest.mark.parametrize("part", [".utoc", ".ucas", ".pak"])
+def test_half_a_container_is_no_build(builder, monkeypatch, part):
+    """A build stopped while it was written: another stage's install does not take it along, and does not take the
+    stage out of the game for want of it either. Installing the stage again is not in the way."""
+    now = time.time()
+    monkeypatch.setattr(install.needs, "game_running", lambda: False)
+    monkeypatch.setattr(install.needs, "usmap", lambda game, work: (None, False))
+    _installed(builder, "AcrMgPerafortSS1", _ir(builder, "perafort_ss1", now), now)
+    work, game = builder / "work", builder / "game"
+    assert len(install.installed_with(work, print)) == 1
+    assert install.moved.unknown(work, game, set()) is None
+    f = install.container("AcrMgPerafortSS1", install.dist_dir(work)).with_suffix(part)
+    f.write_bytes(b"")
+    for _ in range(2):  # empty, then not there
+        assert install.installed_with(work, lambda line: None) == []
+        assert "would take them out: acrmgperafortss1" in install.moved.unknown(work, game, set())
+        assert install.moved.unknown(work, game, {"acrmgperafortss1"}) is None
+        f.unlink(missing_ok=True)
+    # another work folder gets the whole one, from the game
+    assert install.moved.bring_along(work, builder / "other", game) == ["AcrMgPerafortSS1"]
+    assert len(install.installed_with(builder / "other", print)) == 1

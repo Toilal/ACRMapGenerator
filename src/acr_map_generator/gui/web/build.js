@@ -89,7 +89,7 @@ function showBuildNone() {
   $("build-title").textContent = t("build.title");
   $("build-meta").replaceChildren(el("div", { className: "muted", textContent: t("build.none") }));
   build.ir = null;
-  for (const id of ["build-steps", "build-result", "build-start", "build-errors", "build-ir", "build-roadside"]) $(id).replaceChildren();
+  for (const id of ["build-steps", "build-result", "build-start", "build-errors", "build-ir", "build-roadside", "build-trees"]) $(id).replaceChildren();
   $("build-progress").hidden = !build.job || !build.job.running;
   updateBuildButtons();
 }
@@ -104,6 +104,7 @@ build.select = async function (o, keepView = false) {
   loadSidePreview(o);
   boxes.load(o); // the props and rally items the legend's boxes show
   renderRoadside(o);
+  renderTreesOff(o);
   if (build.view && build.view.stage_id !== o.stage_id) build.view = build.ir = null; // another stage's: never drawn as this one's
   await loadBuilt(o, !keepView);
 };
@@ -187,6 +188,32 @@ function drawRoadside() {
   );
 }
 
+// the stage's data can place trees, and they are off (the default): said, or the bare stage looks like a fault (#731)
+async function treesOff(label) {
+  const s = await api("scenery", label).catch(() => null);
+  return !!s && s.file && s.support.ok && s.support.trees && !(s.config.enabled && s.config.trees);
+}
+async function renderTreesOff(o) {
+  const box = $("build-trees");
+  box.replaceChildren();
+  const off = await treesOff(o.label);
+  if (state.stage !== o || state.stepNo !== STEP.build) return;
+  if (!off) return box.replaceChildren(); // asked twice in a row: the last answer stands
+  const go = el("button", { textContent: t("build.trees.go") });
+  go.onclick = () => {
+    terrain.seekScenery = true;
+    setStep(STEP.terrain);
+  };
+  box.replaceChildren(el("div", { className: "muted", textContent: t("build.trees.off") }), el("div", { className: "row tight" }, go));
+}
+// after a Fetch: the same in the status line, unless something else has been said since
+async function sayTreesOff(stageIds) {
+  const said = $("status").textContent;
+  const off = [];
+  for (const o of state.outlines.filter((x) => stageIds.includes(x.stage_id))) if (await treesOff(o.label)) off.push(shown(o));
+  if (off.length && $("status").textContent === said) setStatus(`${said} · ${t("build.trees.fetched", { stages: off.join(", ") })}`);
+}
+
 async function loadBuilt(o, fit) {
   const run = (build.asked = (build.asked || 0) + 1);
   const drive = variants.name() || null; // a variant picked: its Stage IR (#530)
@@ -224,7 +251,7 @@ function renderBuilt(v, fit) {
 
 // Build lists the build's own steps; the data steps (fetched in Route: pipeline.FETCH_STEPS, the same list) are one row,
 // "data". A step that waits for its server is no reason to fetch
-const FETCH_STEPS = ["terrain", "roads", "route", "reach", "side_candidates", "canopy", "junctions", "corridor", "pointcloud", "vista", "imagery", "landuse", "ground_classes", "centreline", "road_photos", "scenery"];
+const FETCH_STEPS = ["terrain", "roads", "route", "reach", "side_candidates", "canopy", "junctions", "corridor", "pointcloud", "vista", "imagery", "landuse", "ground_classes", "centreline", "road_photos", "scenery", "tree_heights"];
 function buildRows(rows) {
   const data = rows.filter((r) => FETCH_STEPS.includes(r.step) && r.state !== "n/a");
   const ok = data.every((r) => r.state === "ok" || r.waiting);
@@ -405,7 +432,7 @@ async function moveStart(o, p) {
   else ms.push({ name: word, lat: p.lat, lon: p.lon });
   try {
     await api("set_marks", o.label, ms);
-    (state.undo[o.label] = state.undo[o.label] || []).push({ marks: before });
+    pushUndo(o, { marks: before });
     await refreshOutline(o);
     state.preview = null;
     await refreshStates();
@@ -456,7 +483,7 @@ async function changeSurfaceMark(o, i, p) {
   else ms.splice(i, 1);
   try {
     await api("set_marks", o.label, ms);
-    (state.undo[o.label] = state.undo[o.label] || []).push({ marks: before });
+    pushUndo(o, { marks: before });
     await refreshOutline(o);
     state.preview = null;
     await refreshStates();
@@ -850,6 +877,8 @@ function ir3dNeed(label) {
   const o = state.outlines.find((x) => x.label === label);
   return !!(s.route_changed || (o && o.edited) || (s.todo || []).some((k) => !["stage_ir", "replay_cameras", "package"].includes(k)));
 }
+// still the stage selected: after a Save (a build saves first) the same one is a new object
+const sameStage = (o) => !!state.stage && state.stage.stage_id === o.stage_id;
 // a step that shows the Stage IR (`part`: pacenotes' 3D, cameras) needs it for the line as it is now: when there is none, or the
 // line changed, it is built on demand (asked first; in the background, then `then`). True: it is there. False: not now.
 async function ensureStageIr(o, part, then) {
@@ -865,7 +894,7 @@ async function ensureStageIr(o, part, then) {
   if (!confirm(t(`${part}.ir.confirm`, { stage: shown(o), what }))) return false;
   await startBuild([o.label], ["replay_cameras"], false); // the Stage IR, and the cameras that stand in it
   if (!(build.job && build.job.running)) return false; // not started (edits not saved, or an error)
-  build.whenDone = (j) => j.state === "done" && state.stage === o && then();
+  build.whenDone = (j) => j.state === "done" && sameStage(o) && then();
   setStatus(t(`${part}.ir.building`, { stage: shown(o) }));
   return false;
 }
@@ -981,6 +1010,7 @@ async function pollBuild() {
     const errs = Object.entries(j.errors);
     const ended = ["done", "failed", "cancelled"].includes(j.state) ? `build.status.${j.fetch ? "fetch" : "build"}.${j.state}` : "build.status.ended";
     setStatus(`${t(ended, { state: j.state, seconds: j.seconds })}${errs.length ? `: ${errs.map(([k, v]) => `${k}: ${v}`).join("; ")}` : ""}`);
+    if (j.fetch && j.state === "done") sayTreesOff(j.stages);
     $("build-errors").replaceChildren(...errs.map(([k, v]) => el("div", { textContent: `${k}: ${v}` })));
     await refreshStates();
     refreshFetch().then(() => {
@@ -1462,11 +1492,10 @@ function lineOf(verts, base) {
 
 let committing = false,
   queued = null;
-async function commitRefined(coords) {
-  const o = state.stage;
+async function commitRefined(coords, o = state.stage) {
   if (!o) return;
   if (committing) {
-    queued = coords; // after the one running: only the latest edit
+    queued = { coords, o }; // after the one running: only the latest edit, into its own stage
     return;
   }
   committing = true;
@@ -1487,7 +1516,7 @@ async function commitRefined(coords) {
     if (queued) {
       const next = queued;
       queued = null;
-      commitRefined(next);
+      commitRefined(next.coords, next.o);
     }
   }
 }
@@ -1527,6 +1556,11 @@ function useSuggestion(points) {
     pts = points.slice().reverse();
   }
   editVerts((vs) => vs.splice(a + 1, Math.max(0, b - a - 1), ...pts.slice(1, -1).map(([lon, lat]) => ({ lat, lon, touched: true }))));
+}
+
+// the points and their undo, of a line that is no longer the stage's
+function forgetRefining() {
+  Object.assign(build, { verts: [], base: [], vertsKey: null, undo: [], redo: [] });
 }
 
 function startEditing(o) {
@@ -1612,7 +1646,7 @@ async function redoManual() {
 
 function togglePins(on) {
   build.pinEdit = on === undefined ? !build.pinEdit : on;
-  build.verts = []; // a fresh vertex list each time editing starts
+  if (build.pinEdit) build.verts = []; // a fresh vertex list each time editing starts; kept after it, for Ctrl+Z and Ctrl+Y
   $("map").classList.toggle("pinning", build.pinEdit);
   if (build.view) {
     if (build.show !== "3d") drawBuilt(build.view);
@@ -1730,8 +1764,7 @@ async function drawCanopy(v) {
     legendRow("rgb(18,92,34)", t("build.canopy.tall", { full: cv.full_m })),
     el("div", { className: "legend-sep" }),
     ...roadRows(v),
-    legendRow("#9be15d", underKm ? t("build.canopy.roadUnderKm", { km: underKm.toFixed(2) }) : t("build.canopy.roadUnder"), true),
-    ...roadRows(v)
+    legendRow("#9be15d", underKm ? t("build.canopy.roadUnderKm", { km: underKm.toFixed(2) }) : t("build.canopy.roadUnder"), true)
   );
 }
 

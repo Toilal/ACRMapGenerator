@@ -20,6 +20,7 @@ from rasterio.windows import Window
 
 NODATA = -99999.0
 BEYOND = "ACRMG_BEYOND"  # a grid's tag: the id of the provider that filled what its own one has no data for
+EMPTY = "ACRMG_EMPTY"  # a grid's tag: write_empty's
 HTTP_ENV = {  # remote files: one ranged read per window, no directory listing, a few retries
     "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
     "GDAL_HTTP_MAX_RETRY": "3",
@@ -28,7 +29,14 @@ HTTP_ENV = {  # remote files: one ranged read per window, no directory listing, 
 }
 
 
-def _write(out: Path, grid: np.ndarray, bbox: tuple[float, float, float, float], res: float, crs: str) -> Path:
+def _write(
+    out: Path,
+    grid: np.ndarray,
+    bbox: tuple[float, float, float, float],
+    res: float,
+    crs: str,
+    tags: dict[str, str] | None = None,
+) -> Path:
     """grid (float32, nodata NODATA) to out, written beside it and swapped in whole."""
     tmp = out.with_name(out.name + ".part")
     profile = {
@@ -38,6 +46,8 @@ def _write(out: Path, grid: np.ndarray, bbox: tuple[float, float, float, float],
     }  # fmt: skip
     with rasterio.open(tmp, "w", **profile) as dst:
         dst.write(grid, 1)
+        if tags:
+            dst.update_tags(**tags)
     tmp.replace(out)
     return out
 
@@ -75,6 +85,10 @@ def _window(src, crs: str, bbox: tuple[float, float, float, float], res: float, 
     return (rows, cols) if rows.start < rows.stop and cols.start < cols.stop else None
 
 
+class NoData(RuntimeError):
+    """No source has a value anywhere on the grid: the sea, or beyond the data's edge. Not a failed download."""
+
+
 def write_grid(
     sources: list[str | Path],
     bbox: tuple[float, float, float, float],
@@ -86,8 +100,8 @@ def write_grid(
     workers: int = 1,
 ) -> Path:
     """Write out: band 1 of the sources (paths or URLs, in any CRS), warped onto the grid over bbox (minx, miny, maxx,
-    maxy) at res m in crs; earlier sources first where they overlap, NODATA where none has a value. Raises when none
-    does anywhere. `workers` sources are read at once: for many remote files. On a large
+    maxy) at res m in crs; earlier sources first where they overlap, NODATA where none has a value. Raises NoData when
+    none does anywhere. `workers` sources are read at once: for many remote files. On a large
     grid in its CRS a source is held only where it lies: a long stage's is some hundred million cells."""
     minx, miny, maxx, maxy = bbox
     width, height = round((maxx - minx) / res), round((maxy - miny) / res)
@@ -122,8 +136,31 @@ def write_grid(
             if not empty.any():
                 break
     if empty.all():
-        raise RuntimeError(f"no data over {bbox} in {len(sources)} source(s)")
+        raise NoData(f"no data over {bbox} in {len(sources)} source(s)")
     return _write(out, grid, bbox, res, crs)
+
+
+def write_empty(out: Path, bbox: tuple[float, float, float, float], res: float, crs: str) -> Path:
+    """Write out: a grid as write_grid's without a value (is_empty)."""
+    shape = round((bbox[3] - bbox[1]) / res), round((bbox[2] - bbox[0]) / res)
+    return _write(out, np.full(shape, NODATA, np.float32), bbox, res, crs, {EMPTY: "1"})
+
+
+def is_empty(f: Path) -> bool:
+    """Whether a grid is one of write_empty's."""
+    with rasterio.open(f) as src:
+        return src.tags().get(EMPTY) == "1"
+
+
+def fetch_or_empty(provider, bbox: tuple[float, float, float, float], res: float, out: Path, crs: str) -> bool:
+    """One tile of many from a grid provider; an empty one where its source has nothing (NoData: the sea, or beyond its
+    data), and then False. A failed download still raises. The caller says which tiles may be empty."""
+    try:
+        provider.fetch_bbox(bbox, res, out, crs)
+    except NoData:
+        write_empty(out, bbox, res, crs)
+        return False
+    return True
 
 
 def difference(surface: Path, terrain: Path, out: Path, floor: float = 0.0) -> Path:

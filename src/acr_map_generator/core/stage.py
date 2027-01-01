@@ -546,7 +546,7 @@ class SceneryConfig(_Strict):
     """Trees and buildings beside the road, detected in a classified LiDAR point cloud (process/scenery.py) and placed
     as objects in the Stage IR: trees as the game's own foliage meshes, buildings as boxes. Off unless enabled; built
     only where the data is good enough (process/scenery.data_support: a classified point cloud with vegetation and
-    building classes); otherwise the build says why and places none."""
+    building classes); without a point cloud, trees only, from a map of tree heights (process/tree_heights.py)."""
 
     enabled: bool = False
     trees: bool = True
@@ -560,6 +560,9 @@ class SceneryConfig(_Strict):
     far_trees_m: float = Field(default=100.0, ge=0.0, le=240.0)
     # m: no tree (its crown) or building (its walls) nearer the road's edge than this; never under 0.30 m
     clearance_m: float = Field(default=SCENERY_CLEARANCE_M, ge=SCENERY_CLEARANCE_M, le=5.0)
+    # % of the trees that are conifers where they come from a map of tree heights, which does not tell the kind
+    # (process/tree_heights.py); a point cloud's are told by their shape
+    conifer_pct: float = Field(default=50.0, ge=0.0, le=100.0)
     # the game's trees, grasses and houses to draw them with (export/scenery.PALETTES, HOUSE_STYLES, GRASS_MIX); auto:
     # by the stage's country
     palette: Literal["auto", "mediterranean", "temperate", "boreal"] = "auto"
@@ -964,8 +967,8 @@ def stage_file_for(stage_id: str, location_id: str | None = None) -> Path:
         prefixes = sorted((n for n in folders if stage_id.startswith(n + "_")), key=len, reverse=True)
         if not prefixes:
             raise StageError(
-                f"stage id {stage_id!r}: no project for it (a stage id is <location>_<stage>; "
-                "make the project or give the location)"
+                f"stage id {stage_id!r}: no project for it (a stage id is <project>_<stage>; "
+                "make the project first, in the app or with: new <project> --name NAME --country CC)"
             )
         location_id = prefixes[0]
     rest = stage_id[len(location_id) + 1 :]
@@ -996,8 +999,9 @@ def read_location(folder: Path) -> dict | None:
     return {**loc, "id": folder.name}
 
 
-def _q(value: str) -> str:
-    return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
+def toml_str(value) -> str:
+    """A value as TOML writes it. A JSON string is a TOML one, but for DEL, which only TOML wants escaped."""
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
 def author_text(author: dict | None) -> str:
@@ -1005,10 +1009,10 @@ def author_text(author: dict | None) -> str:
     if not (author or {}).get("name"):
         return ""
     out = "# Who made the location's routes (the route file's author): a name or nickname, an email and a website.\n"
-    out += "[author]\n" + f"name = {_q(author['name'])}\n"
+    out += "[author]\n" + f"name = {toml_str(author['name'])}\n"
     for key in ("email", "url"):
         if author.get(key):
-            out += f"{key} = {_q(author[key])}\n"
+            out += f"{key} = {toml_str(author[key])}\n"
     return out
 
 
@@ -1065,9 +1069,9 @@ def project_block(description: str = "", licence: str = "") -> str:
         return ""
     out = "[project]\n"
     if description:
-        out += f"description = {_q(description)}\n"
+        out += f"description = {toml_str(description)}\n"
     if licence:
-        out += f"licence = {_q(licence)}  # of the stage design: shown in each stage's CREDITS.md\n"
+        out += f"licence = {toml_str(licence)}  # of the stage design: shown in each stage's CREDITS.md\n"
     return out
 
 
@@ -1121,7 +1125,7 @@ def location_text(location: dict, author: dict | None = None) -> str:
     """A new project file: the [location] keys given, the rest as TODOs; [author] when given."""
 
     def q(key: str) -> str:
-        return _q(location.get(key) or "TODO")
+        return toml_str(location.get(key) or "TODO")
 
     return (
         (
@@ -1129,7 +1133,7 @@ def location_text(location: dict, author: dict | None = None) -> str:
             "# under. Each folder <stage>/ with a <stage>.toml is one of its stages; logo.png and tile.png here are its\n"
             "# menu images (docs/menu-images.md).\n\n"
             'schema = "acrmg/project"\nversion = 1\n'
-            f"app_version = {_q(paths.app_version())}  # the app that saved the project last\n\n"
+            f"app_version = {toml_str(paths.app_version())}  # the app that saved the project last\n\n"
             "[location]\n"
             f'id = {q("id")}  # lowercase id, e.g. "lozere"\n'
             f'name = {q("name")}  # menu name, e.g. "Lozère"\n'
@@ -1156,7 +1160,7 @@ def stamp_app_version(folder: Path) -> None:
     if not path.is_file():
         return
     text = path.read_text(encoding="utf-8")
-    line = f"app_version = {_q(paths.app_version())}"
+    line = f"app_version = {toml_str(paths.app_version())}"
     if re.search(r"(?m)^app_version = ", text):
         new = re.sub(r'(?m)^app_version = "[^"\n]*"', lambda m: line, text, count=1)
     elif re.search(r"(?m)^version = \d+[ \t]*$", text):
@@ -1193,12 +1197,14 @@ def project_route_file(folder: Path) -> Path:
     return location_file(folder)
 
 
-def new_project(name: str, country: str, parent: Path | None = None) -> Path:
+def new_project(name: str, country: str, parent: Path | None = None, pid: str | None = None) -> Path:
     """A new, empty project <parent>/<id>/ (parent: the projects folder by default; one elsewhere is remembered):
-    its project file. Returns the project folder."""
+    its project file. pid: its id (default: from the name). Returns the project folder."""
     from ..process.route_import import slug
 
-    pid = slug(name)
+    if pid is not None and pid != slug(pid):
+        raise StageError(f"{pid!r}: a project's id has lowercase letters, digits and _ only")
+    pid = slug(name) if pid is None else pid
     if not pid:
         raise StageError(f"{name!r}: a project name needs letters or digits")
     country = country.strip().upper()

@@ -23,7 +23,8 @@ WFS_URL = "https://data.geopf.fr/wfs/ows"
 TILE_LAYER = "IGNF_LIDAR-HD_METADONNEE:metadata"
 REQUEST_GAP = 1.1  # s between requests (the server's limit is 1 per second)
 WORKERS = 6  # an answer takes about 4 s, and 15 s are lost where none comes: the next ones do not wait for it
-_reader = Reader(gap=REQUEST_GAP, workers=WORKERS)
+# the tile list gives http:// addresses, and on 2027-01-02 the server did not answer there at all
+_reader = Reader(gap=REQUEST_GAP, workers=WORKERS, https=True)
 
 
 class IgnLidarHDPointCloud:
@@ -54,8 +55,8 @@ class IgnLidarHDPointCloud:
     def tiles(self, bbox: tuple[float, float, float, float], cache: Path) -> list[dict]:
         """The 1 km tiles over a bbox in the territory's CRS: [{"name", "url", "points", "acquired"}]."""
         inv = Transformer.from_crs(self.info.crs, "EPSG:4326", always_xy=True)
-        lon0, lat0 = inv.transform(bbox[0], bbox[1])
-        lon1, lat1 = inv.transform(bbox[2], bbox[3])
+        # all around the box, not from two corners: its sides are turned against north away from 3 degrees east
+        lon0, lat0, lon1, lat1 = inv.transform_bounds(*bbox)
         params = {
             "SERVICE": "WFS",
             "VERSION": "2.0.0",

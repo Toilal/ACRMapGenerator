@@ -56,9 +56,8 @@ class SwitzerlandTerrain:
             if urls:
                 try:
                     warp.write_grid(urls, bbox, res, crs, part, workers=WORKERS)
-                except RuntimeError as e:
-                    if not str(e).startswith("no data"):  # tiles of the border, with nothing here
-                        raise
+                except warp.NoData:  # tiles of the border, with nothing here
+                    pass
                 else:
                     with rasterio.open(part) as src:
                         a = src.read(1)

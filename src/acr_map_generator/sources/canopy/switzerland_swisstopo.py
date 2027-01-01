@@ -39,7 +39,7 @@ class SwitzerlandCanopy:
             for name, collection in (("surface", SURFACE), ("terrain", TERRAIN)):
                 urls = rasters(collection, bbox, res, crs)
                 if not urls:
-                    raise RuntimeError(f"no swisstopo {name} tile over {bbox} ({crs}): outside Switzerland?")
+                    raise warp.NoData(f"no swisstopo {name} tile over {bbox} ({crs}): outside Switzerland?")
                 grids.append(warp.write_grid(urls, bbox, res, crs, Path(tmp) / f"{name}.tif", workers=4))
             return warp.difference(*grids, out)
 
