@@ -54,8 +54,8 @@ class IgnLidarHDPointCloud:
     def tiles(self, bbox: tuple[float, float, float, float], cache: Path) -> list[dict]:
         """The 1 km tiles over a bbox in the territory's CRS: [{"name", "url", "points", "acquired"}]."""
         inv = Transformer.from_crs(self.info.crs, "EPSG:4326", always_xy=True)
-        lon0, lat0 = inv.transform(bbox[0], bbox[1])
-        lon1, lat1 = inv.transform(bbox[2], bbox[3])
+        # all around the box, not from two corners: its sides are turned against north away from 3 degrees east
+        lon0, lat0, lon1, lat1 = inv.transform_bounds(*bbox)
         params = {
             "SERVICE": "WFS",
             "VERSION": "2.0.0",

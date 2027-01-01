@@ -87,7 +87,7 @@ class CopernicusDem:
         names = tiles_over(min(lons), min(lats), max(lons), max(lats))
         urls = [u for u in (self._url(n) for n in names) if u]
         if not urls:
-            raise RuntimeError(f"no Copernicus DEM tile over {bbox} ({crs}): the sea?")
+            raise warp.NoData(f"no Copernicus DEM tile over {bbox} ({crs}): the sea?")
         if not quiet:
             print(f"Copernicus DEM: {len(urls)} tile(s), warped to {res} m in {crs}")
         return warp.write_grid(urls, bbox, res, crs, out)

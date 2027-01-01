@@ -197,10 +197,7 @@ def _tiles(stage: Stage, provider, keys: list[tuple[int, int]], out_dir: Path) -
     )
 
     def fetch(bbox, f: Path) -> None:
-        try:
-            provider.fetch_bbox(bbox, RES, f, stage.area.crs)
-        except warp.NoData:  # the sea, or beyond the country's data: no trees known there
-            warp.write_empty(f, bbox, RES, stage.area.crs)
+        warp.fetch_or_empty(provider, bbox, RES, f, stage.area.crs)  # empty: no trees known there
 
     if todo and hasattr(provider, "fetch_bboxes"):
         provider.fetch_bboxes(todo, RES, stage.area.crs)
