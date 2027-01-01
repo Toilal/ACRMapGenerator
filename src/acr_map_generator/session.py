@@ -434,7 +434,7 @@ class Session:
     def _side_missing(self, st: FileStage) -> int | None:
         """How many junctions of the line with side roads in OSM have none in the stage's list; None where the roads are
         not matched yet, or the stage has no list."""
-        a = next((v for k, v in self._analyses.items() if k[0] == st.stage_id), None)
+        a = next((v for k, v in list(self._analyses.items()) if k[0] == st.stage_id), None)
         if a is None or (st.label not in self._side and a.trace.side_roads is None):
             return None
         if st.label in self._side_auto:
