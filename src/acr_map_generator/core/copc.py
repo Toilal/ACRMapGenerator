@@ -111,10 +111,11 @@ class Got:
 
 class Reader:
     """COPC reading for one server: `gap` s at least from one request to the next, whether or not the one before has
-    been answered (`workers` at most at once), chunks within `merge_gap` bytes in one."""
+    been answered (`workers` at most at once), chunks within `merge_gap` bytes in one. `https`: files listed as http://
+    are asked for as https://; what is kept on disk goes by the listed address, so nothing is downloaded again."""
 
-    def __init__(self, gap: float = 0.0, merge_gap: int = MERGE_GAP, workers: int = 1) -> None:
-        self.gap, self.merge_gap, self.workers = gap, merge_gap, workers
+    def __init__(self, gap: float = 0.0, merge_gap: int = MERGE_GAP, workers: int = 1, https: bool = False) -> None:
+        self.gap, self.merge_gap, self.workers, self.https = gap, merge_gap, workers, https
         self._lock = threading.Lock()
         self._next = 0.0  # no request before this (time.monotonic)
 
@@ -178,6 +179,8 @@ class Reader:
         headers = {"User-Agent": USER_AGENT}
         if rng:
             headers["Range"] = f"bytes={rng[0]}-{rng[1] - 1}"
+        if self.https and url.startswith("http://"):
+            url = "https://" + url.removeprefix("http://")
         r, err = None, None
         for attempt, read in enumerate(READS):
             self._turn()
