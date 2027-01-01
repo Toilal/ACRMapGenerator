@@ -399,11 +399,13 @@ function wireProjects() {
   };
   // the open project's LiDAR download (shared by its stages: read through the first one with a stage file)
   let lidarOf = null; // {label, bytes}
+  let lidarText = () => ""; // its line, again in the language chosen
+  const sayLidar = (text) => ($("st-lidar").textContent = (lidarText = text)());
   const showLidar = async () => {
     lidarOf = null;
     $("st-lidar-delete").disabled = true;
-    if (!state.file) return ($("st-lidar").textContent = "No project open.");
-    $("st-lidar").textContent = "…";
+    if (!state.file) return sayLidar(() => t("settings.lidar.noProject"));
+    sayLidar(() => "…");
     for (const o of state.outlines) {
       const s = await api("scenery", o.label).catch(() => null);
       if (s && s.data) {
@@ -411,18 +413,17 @@ function wireProjects() {
         break;
       }
     }
-    $("st-lidar").textContent = !lidarOf || !lidarOf.bytes ? "Nothing downloaded." : `${fmtBytes(lidarOf.bytes)} on this computer`;
+    const size = lidarOf && lidarOf.bytes ? fmtBytes(lidarOf.bytes) : null;
+    sayLidar(() => (size ? t("settings.lidar.size", { size }) : t("settings.lidar.none")));
     $("st-lidar-delete").disabled = !lidarOf || !lidarOf.bytes;
   };
   $("st-lidar-delete").onclick = async () => {
     if (!lidarOf || !lidarOf.bytes) return;
     const freed = fmtBytes(lidarOf.bytes);
-    if (!confirm(`Delete this project's LiDAR download (${freed}), shared by all its stages?
-
-What was found in it stays, so its stages still build. It is downloaded again only when a stage's trees, buildings or road surface must be found again. For a project in Spain, you would have to download it by hand again.`)) return;
+    if (!confirm(t("settings.lidar.delete.confirm", { size: freed }))) return;
     try {
       await api("delete_scenery_data", lidarOf.label);
-      setStatus(`The project's LiDAR download deleted (${freed} freed)`);
+      setStatus(t("settings.lidar.deleted", { size: freed }));
       if (onTerrainStep() && state.stage) terrain.select(state.stage, true);
     } catch (e) {
       reportError(e.message);
@@ -493,7 +494,10 @@ What was found in it stays, so its stages still build. It is downloaded again on
   $("st-builder-change").onclick = install("choose_builder_work");
   $("st-check-updates").onchange = async (e) => showSettings(await api("set_check_updates", e.target.checked));
   // the app's language: kept in the settings, and the page in it at once
-  onLanguage(() => shown && showSettings(shown));
+  onLanguage(() => {
+    if (shown) showSettings(shown);
+    $("st-lidar").textContent = lidarText();
+  });
   $("st-language").onchange = async (e) => {
     const s = await api("set_language", e.target.value);
     if (s.error) return reportError(s.error);
