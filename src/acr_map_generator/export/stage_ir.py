@@ -374,8 +374,8 @@ def start_line(stage: Stage) -> float | None:
 
 
 def _water(stage: Stage, road: _Road, dtm):
-    """The ground with the bed of the water beside the stage, and that water (export/water.py); None without any, or with
-    [water] off."""
+    """The ground with the bed of the water beside the stage, and that water (export/water.py); None without any nor
+    a shore near, or with [water] off."""
     if not stage.config.water.enabled:
         return dtm, None
     from .water import Water, WateredGround, water_shapes
@@ -384,10 +384,21 @@ def _water(stage: Stage, road: _Road, dtm):
     for b in road.props.get("structures", []):
         bridged |= (road.s >= b["from_m"]) & (road.s <= b["to_m"])
     clear = float(max(np.max(road.hl), np.max(road.hr))) + VERGE + 1.0
-    water = Water(water_shapes(stage.area), dtm, road.cl, bridged, CORRIDOR, clear)
+    shapes, shore = water_shapes(stage.area)
+    water = Water(shapes, dtm, road.cl, bridged, CORRIDOR, clear, shore)
     if not water.mask.any():
-        return dtm, None
+        return dtm, water if len(water.shore[0]) else None
     return WateredGround(dtm, water, stage.config.water.depth_m), water
+
+
+def _far_sea(area, water):
+    """The sea as far as the distant scenery goes (export/far_sea.py), None without a shore near the stage."""
+    if water is None or not len(water.shore[0]) or manifest.layer_path(area, "terrain_vista") is None:
+        return None
+    from .far_sea import FarSea
+    from .vista import distant_ground
+
+    return FarSea(water, distant_ground(area)[1])
 
 
 def _roadside_and_ground(stage: Stage, road: _Road, dtm, rock_at, surface: np.ndarray, start: float):
@@ -570,12 +581,12 @@ def _collision(tiles, tree: cKDTree, frame: Frame, rock_at, surfaces: dict) -> t
     return pos, prims
 
 
-def _vista(area, out: Path, frame: Frame, st: np.ndarray, tree: cKDTree, c3: np.ndarray) -> list[dict]:
+def _vista(area, out: Path, frame: Frame, st: np.ndarray, tree: cKDTree, c3: np.ndarray, sea) -> list[dict]:
     """The distant scenery ring (render/vista.glb), when the terrain_vista layer is there: its render entry. Coarsest
     under the drawn corridor (CORRIDOR m around the gates c3), which the builder leaves out."""
     if manifest.layer_path(area, "terrain_vista") is None:
         return []
-    vpts, vtri = build_vista(area, frame, st[:, :2], cover_xy=c3[:, :2], cover_m=CORRIDOR)
+    vpts, vtri = build_vista(area, frame, st[:, :2], cover_xy=c3[:, :2], cover_m=CORRIDOR, sea=sea)
     (out / "render").mkdir()
     vpos = _to_ir(vpts)
     write_glb(out / "render" / "vista.glb", vpos, None, None, {"vista": vtri}, mesh_name="vista")
@@ -612,6 +623,7 @@ def _objects(
     drives=(),
     say_part=lambda part: None,
     water=None,
+    sea=None,
 ) -> tuple[dict | None, dict[str, list[dict]]]:
     """The IR's objects: the roadside's (guardrails, parapets, walls, rockfaces) and the scenery's (trees, buildings,
     ground cover found in the point cloud), the loose stones of its gravel (runs: the road's stretches; menu_surface:
@@ -687,7 +699,7 @@ def _objects(
         from .scenery import merge
         from .water import build_objects as water_objects
 
-        wa_obj, wa_mesh = water_objects(water, origin, stage.config.water.look)
+        wa_obj, wa_mesh = water_objects(water, origin, stage.config.water.look, sea)
         if wa_obj is not None:
             print(f"  water: {water.area_m2 / 1e4:.1f} ha, {wa_obj['render']['triangles']:,} triangles")
             objects = merge(objects, wa_obj)
@@ -901,10 +913,11 @@ def export_stage_ir(
     out.mkdir(parents=True)
     write_glb(out / "collision.glb", pos, None, None, prims, mesh_name="collision")
     say_part("distant ground")
-    render = _vista(area, out, frame, st, tree, g.c3)
+    sea = _far_sea(area, water)
+    render = _vista(area, out, frame, st, tree, g.c3, sea)
     objects, own = _objects(
         stage, out, road, sec, dtm, ground, rs_plan, (ox, oy), (pos, prims), runs, menu_surface["category"], drives,
-        say_part, water,
+        say_part, water, sea,
     )  # fmt: skip
     say_part("ground colour and land cover")
     # Ground colour from aerial imagery (optional: needs the imagery layer)
