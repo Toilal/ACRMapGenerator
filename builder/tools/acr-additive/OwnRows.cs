@@ -23,6 +23,7 @@ internal static class OwnRows
         var textures = Open(Registry.TexturesTable.file, Registry.TexturesTable.rowStruct);
         var layers = Open(Registry.DataLayersTable.file, Registry.DataLayersTable.rowStruct);
         var images = MenuLocations.All.Select(i => Open(i.File, "DBTexture")).ToList();
+        var plates = Open(MenuLocations.Round.File, MenuLocations.PlateStruct);
 
         var roots = specs.Select(s => s.Root).Distinct().ToList();
         bool Ours(string package) => roots.Any(r => package.StartsWith(r + "/", StringComparison.OrdinalIgnoreCase));
@@ -68,13 +69,17 @@ internal static class OwnRows
                 && tracks.ReadDbRefs(its.Bytes, true) is { Count: > 0 } of)
                 l.Set(first, locations.DbRef("TracksVariants", of[0].row));
         }
-        foreach (var t in images)
-            n += t.Rows.RemoveAll(r => Package(t, r, texture) is { } p && roots.FirstOrDefault(x => p.StartsWith($"{x}/Locations/", StringComparison.OrdinalIgnoreCase)) is { } root
-                                       && !locations.Has(p[$"{root}/Locations/".Length..].Split('/')[0]));
+        bool OfNoLocation(DbTable t, DbTable.Row r, int index) =>
+            Package(t, r, index) is { } p && roots.FirstOrDefault(x => p.StartsWith($"{x}/Locations/", StringComparison.OrdinalIgnoreCase)) is { } root
+            && !locations.Has(p[$"{root}/Locations/".Length..].Split('/')[0]);
+        foreach (var t in images) n += t.Rows.RemoveAll(r => OfNoLocation(t, r, texture));
+        var plate = MenuLocations.Plates.Select(i => schema.IndexOf(MenuLocations.PlateStruct, i.Field)).ToList();
+        n += plates.Rows.RemoveAll(r => plate.Any(i => OfNoLocation(plates, r, i)));
 
         if (n == 0) return 0;
         foreach (var (t, file) in new[] { (levels, "Common/DT_Levels"), (tracks, "TrackSelection/DT_Tracks"), (variants, "TrackSelection/DT_TracksVariants"),
-                     (locations, "TrackSelection/DT_TracksLocations"), (textures, Registry.TexturesTable.file), (layers, Registry.DataLayersTable.file) }
+                     (locations, "TrackSelection/DT_TracksLocations"), (textures, Registry.TexturesTable.file), (layers, Registry.DataLayersTable.file),
+                     (plates, MenuLocations.Round.File) }
                      .Concat(images.Zip(MenuLocations.All, (t, i) => (t, i.File))))
             t.Save(Registry.TablePath(legacy, file));
         var stale = listed.Where(id => specs.All(s => s.Id != id)).ToList();

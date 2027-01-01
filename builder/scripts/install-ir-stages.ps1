@@ -60,7 +60,8 @@ function Run([string]$exe) {
 $Tables = @(
     'Common/DT_Levels', 'TrackSelection/DT_Tracks', 'TrackSelection/DT_TracksVariants', 'TrackSelection/DT_TracksLocations',
     'TrackSelection/DT_TracksTextures', 'TrackSelection/DT_TracksLocationsBackgrounds', 'TrackSelection/DT_TracksLocationsLogos',
-    'Common/DT_DataLayers'   # fork extension: a stage's own data layer rows (acr-additive Registry.DataLayersTable)
+    'Common/DT_DataLayers',   # fork extension: a stage's own data layer rows (acr-additive Registry.DataLayersTable)
+    'Customization/DT_StickersTrackLogos'   # fork extension: a location's rally plates (MenuLocations.Round, Wide)
 )
 function TablePath([string]$t) { "acr/Content/Data/Database/Main/$t.uasset" }
 
@@ -97,7 +98,7 @@ function Get-Registries {
         $found += [pscustomobject]@{
             Name = $name; Utoc = $u.FullName; Number = Get-PakNumber $name; Order = Get-PakOrder $name; Tables = $has
             # ticks, not a date string: ConvertFrom-Json would turn an ISO string back into a DateTime and never compare equal
-            Size = (Get-ChildItem ($u.FullName -replace '\.utoc$', '.ucas')).Length; Time = $u.LastWriteTimeUtc.Ticks
+            Size = (Get-Item -LiteralPath ($u.FullName -replace '\.utoc$', '.ucas')).Length; Time = $u.LastWriteTimeUtc.Ticks
         }
     }
     return $found
@@ -136,12 +137,12 @@ function Get-Specs {
 
 # Stage ids of ours listed in a container's DT_Levels (a mod that stacked on top of us copies our rows).
 function Get-OurRowsIn($registry, [string[]]$roots) {
-    $view = Join-Path $installDir "peek\$($registry.Name)"
+    $view = Join-Path $installDir 'peek\mod'   # not the mod's name: with [ ] in it, it would be read as a pattern
     $vp = Join-Path $view 'acr\Content\Paks'
     Remove-Item -Recurse -Force $view -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force $vp | Out-Null
     Get-ChildItem $paksDir -File | ? { Test-Vanilla $_.BaseName } | % { New-Item -ItemType HardLink -Path (Join-Path $vp $_.Name) -Target $_.FullName | Out-Null }
-    Get-ChildItem (Split-Path $registry.Utoc) -File -Filter "$($registry.Name).*" | % { New-Item -ItemType HardLink -Path (Join-Path $vp $_.Name) -Target $_.FullName | Out-Null }
+    Get-ChildItem -LiteralPath (Split-Path $registry.Utoc) -File -Filter "$($registry.Name).*" | % { New-Item -ItemType HardLink -Path (Join-Path $vp $_.Name) -Target $_.FullName | Out-Null }
     $out = Join-Path $view 'levels.json'
     try {   # fork extension: the peek folder goes on every path out
         & $tool db-rows --table /Game/Data/Database/Main/Common/DT_Levels --out $out --game $view 2>&1 | Out-Null
@@ -230,8 +231,9 @@ $env:ACR_GAME_DIR = $Game
 $specs = Get-Specs
 $roots = @($specs | % { if ($_.Spec.Level -match '^/Game/([^/]+)/') { $Matches[1] } } | Sort-Object -Unique)
 foreach ($s in $specs) {
-    $c = Join-Path $dist "${Prefix}_s_$($s.Spec.Id.ToLowerInvariant())_P.utoc"
-    if (-not (Test-Path $c)) { throw "$($s.Spec.Id): no stage container $c - build it first (mods\additive\build.ps1 -Stages ... -Prefix $Prefix)" }
+    $c = Join-Path $dist "${Prefix}_s_$($s.Spec.Id.ToLowerInvariant())_P"
+    $whole = @('.utoc', '.ucas', '.pak' | % { Get-Item "$c$_" -ErrorAction SilentlyContinue } | ? Length).Count -eq 3
+    if (-not $whole) { throw "$($s.Spec.Id): no whole stage container $c.utoc, .ucas, .pak - build it first (mods\additive\build.ps1 -Stages ... -Prefix $Prefix)" }
 }
 
 Write-Host "stage mods with menu tables in $paksDir"
@@ -250,11 +252,11 @@ Remove-Item -Recurse -Force $base -ErrorAction SilentlyContinue
 if ($LASTEXITCODE -ge 8) { throw 'copying the vanilla tables failed' }
 foreach ($g in @($Tables | ? { $winners[$_] } | Group-Object { $winners[$_].Name })) {
     $r = $winners[$g.Group[0]]
-    $tmp = Join-Path $installDir "extract\$($r.Name)"
+    $tmp = Join-Path $installDir 'extract\mod'   # not the mod's name: with [ ] in it, it would be read as a pattern
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force "$tmp\in" | Out-Null
     Get-ChildItem $paksDir -File -Filter 'global.*' | % { New-Item -ItemType HardLink -Path (Join-Path "$tmp\in" $_.Name) -Target $_.FullName | Out-Null }
-    Get-ChildItem (Split-Path $r.Utoc) -File -Filter "$($r.Name).*" | % { New-Item -ItemType HardLink -Path (Join-Path "$tmp\in" $_.Name) -Target $_.FullName | Out-Null }
+    Get-ChildItem -LiteralPath (Split-Path $r.Utoc) -File -Filter "$($r.Name).*" | % { New-Item -ItemType HardLink -Path (Join-Path "$tmp\in" $_.Name) -Target $_.FullName | Out-Null }
     Run $Retoc to-legacy --version UE5_6 --no-shaders @($g.Group | % { '--filter'; "Data/Database/Main/$_" }) "$tmp\in" "$tmp\out"
     foreach ($t in $g.Group) {
         foreach ($ext in '.uasset', '.uexp') {
