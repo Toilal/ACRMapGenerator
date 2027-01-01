@@ -171,17 +171,9 @@ class AppApi:
     @_safe
     def set_acr_dir(self, folder: str | None) -> dict:
         """The game's folder (None: found in the Steam libraries again)."""
-        from ..codriver import BANK
-        from ..core import paths
+        from ..install import folders
 
-        s = paths.load_settings()
-        if folder:
-            if not (Path(folder) / BANK).exists():
-                raise ValueError(f"{folder} is not an Assetto Corsa Rally folder (no {BANK.parts[0]}/Content in it)")
-            s["acr_dir"] = str(Path(folder).resolve())
-        else:
-            s.pop("acr_dir", None)
-        paths.save_settings(s)
+        folders.set_game_dir(folder)
         return self.settings()
 
     @_safe
@@ -202,21 +194,11 @@ class AppApi:
     def set_builder_work(self, folder: str | None) -> dict:
         """The builder's work folder (None: none chosen). It must be on the game's drive (the builder hard-links the
         game's files) and outside the app's folder. What is in the old one (tools, mappings, builds) stays there."""
-        from .. import install
-        from ..core import paths
+        from ..install import folders
 
         if self._install and self._install.running:
             raise RuntimeError("an install is running: change the folder once it is done")
-        s = paths.load_settings()
-        if folder:
-            work = Path(folder).resolve()
-            problem = install.work_problem(work, install.game_dir())
-            if problem:
-                raise ValueError(problem)
-            s["builder_work"] = str(work)
-        else:
-            s.pop("builder_work", None)
-        paths.save_settings(s)
+        folders.set_work_dir(folder)
         return self.settings()
 
     @_safe
