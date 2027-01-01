@@ -404,7 +404,8 @@ def replace_blocks(text: str, new: dict[str, str]) -> str:
     return out
 
 
-_KEY_LINE = re.compile(r"""^(\s*)([A-Za-z_]+)(\s*=\s*)("[^"]*"|'[^']*')(.*)$""")
+# a key with a one-line string: in "..." an escaped quote (\") is part of the value
+_KEY_LINE = re.compile(r"""^(\s*)([A-Za-z_]+)(\s*=\s*)("(?:[^"\\]|\\.)*"(?!")|'[^']*'(?!'))(.*)$""")
 
 
 def set_keys(text: str, table: str, values: dict[str, str]) -> str:
