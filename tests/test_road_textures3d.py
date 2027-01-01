@@ -37,6 +37,7 @@ console.log(JSON.stringify({
   asphalt: r.roadLayers(roads.styles.tarmac, asphalt),
   gravel: r.roadLayers({ soils: {}, edge: null }, gravel),
   dirt: r.roadLayers(roads.styles.gravel_dirt, gravel),
+  kerbs: [10, 30].map((x) => r.roadBorder([part("TSD+", 0, -3, 20, 3), part("TSD+", 20, -3, 40, 3), part("Kerb", 0, 3, 20, 3), part("Kerb", 0, 3, 20, 3.2)], roads.codes)(x, 2)),
   none: [r.roadLayers(roads.styles.tarmac, undefined), r.roadMaterials(null)],
 }));
 """
@@ -94,6 +95,10 @@ def test_without_a_road_line_there_are_none():
 def test_the_road_line_keeps_its_ends_and_its_length():
     line = scene3d._road_line([[0.0, 9.0, 0.0, 6.0], [1.0, 9.0, 0.0, 6.0], [2.0, 9.0, 0.0, 6.0], [2.5, 9.0, 0.0, 5.0]])
     assert line == [[0.0, 0.0, 6.0, 0.0], [2.0, 0.0, 6.0, 2.0], [2.5, 0.0, 5.0, 2.5]]
+
+
+def test_the_border_is_not_along_a_kerb(got):
+    assert got["kerbs"] == [5, 1]
 
 
 def test_where_a_point_is_across_the_road(got):

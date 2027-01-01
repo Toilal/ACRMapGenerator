@@ -108,6 +108,7 @@ LAND_COVER_STYLES: dict[str, dict[str, tuple[tuple[str, ...], float]]] = {
 # what the builder draws ditches, bare rock and the edge strip in, whatever the Ground look ([textured] ground_look_<code>
 # in its config/visuals.toml), besides those of the classes
 LINING_TEXTURES = (
+    "/Game/Environments/RallyShared/TileableMaterialsTextures/T_DirtyConcreteTjencicew_B",
     "/Game/Environments/RallyShared/TileableMaterialsTextures/T_StonePavementUmkiahog_B",
     "/Game/Environments/RallyShared/TileableMaterialsTextures/T_StonePavementSciodjp_B",
     "/Game/Environments/AlsaceShared/AsphaltTextures/T_AlsaceAsphalt1_C",

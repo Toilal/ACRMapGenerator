@@ -112,3 +112,18 @@ def test_bc3_keeps_the_alpha(tmp_path):
     size = write_bc3_dds(tmp_path / "x.dds", np.dstack([np.full((16, 16, 3), 200, np.uint8), alpha]))
     data = (tmp_path / "x.dds").read_bytes()
     assert data[84:88] == b"DXT5" and size == len(data) == 128 + 16 * (16 + 4 + 1 + 1 + 1)
+
+
+def test_no_edge_line_is_laid_along_a_kerb():
+    cl, _ = road()
+    line = lambda y: np.column_stack([cl[:, 0], np.full(len(cl), 5000.0 + y)])  # noqa: E731
+    hw = (np.full(len(cl), 3.0), np.full(len(cl), 3.0))
+    kerbs = {"left": cl[:, 0] >= 1050, "right": np.zeros(len(cl), bool)}
+    marks = rm.Marks([("edge", line(y), 0.15, 2) for y in (2.7, 1.5, -2.7)] + [("centre", line(2.7), 0.1, 1)])
+    kept = rm.clear_of_kerbs(marks, cl, hw, kerbs).lines
+    assert [(k, p[0, 1] - 5000, len(p)) for k, p, *_ in kept] == [
+        ("edge", pytest.approx(2.7), 50),
+        ("edge", pytest.approx(1.5), 101),
+        ("edge", pytest.approx(-2.7), 101),
+        ("centre", pytest.approx(2.7), 101),
+    ]

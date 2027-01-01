@@ -40,6 +40,7 @@ RULED = 10.0  # m from the rules' centre line, over the gaps of its dashes: ther
 ASIDE = 5.0  # m a line read can be from the middle of the road built
 UNSEEN = 8.0  # m from the middle of a road no photo shows: its lines are the rules'
 STEP = 1.0  # m between two rows of a strip: the road under it is flat to a few millimetres
+KERB_M = 0.75  # m from a kerb: a line there is the kerb itself, or beside it
 GREY = 200  # sRGB, as the game's marks
 # each level's paint left (share of the area) and how opaque that is
 LEFT = {1: (0.96, 0.97), 2: (0.86, 0.91), 3: (0.74, 0.85), 4: (0.58, 0.74), 5: (0.42, 0.62)}
@@ -169,6 +170,27 @@ def paved(prims: dict, surfaces: dict) -> dict:
     grass or snow. surfaces: the stage's code of each mesh material."""
     codes = {surfaces[s.mesh_material] for s in SURFACES.values() if s.category == "Tarmac"}
     return {code: v for code, v in prims.items() if code in codes and code != surfaces["terrain"]}
+
+
+def clear_of_kerbs(marks: Marks, cl: np.ndarray, hw, kerbs: dict) -> Marks:
+    """The marks without the edge lines within KERB_M of a kerb: from above a pale kerb stone looks like one. kerbs: per
+    side ("left", "right") whether one is there, hw: (left, right) half widths, both per vertex of the centreline cl."""
+    p = np.asarray(cl, float)[:, :2]
+    d = np.gradient(p, axis=0)
+    n = np.column_stack([-d[:, 1], d[:, 0]]) / np.maximum(np.hypot(*d.T), 1e-9)[:, None]  # to the left
+    tree = cKDTree(p)
+    out = []
+    for kind, q, width, wear in marks.lines:
+        if kind != "edge":
+            out.append((kind, q, width, wear))
+            continue
+        i = tree.query(q)[1]
+        off = ((q - p[i]) * n[i]).sum(axis=1)
+        left = off > 0
+        kerb = np.where(left, kerbs["left"][i], kerbs["right"][i])
+        by_it = kerb & (np.abs(np.abs(off) - np.where(left, hw[0][i], hw[1][i])) < KERB_M)
+        out += [(kind, q[a:b], width, wear) for a, b in _runs(~by_it) if b - a > 1]
+    return Marks(out, marks.shapes)
 
 
 def planned(lines, cl: np.ndarray, hw) -> Marks:

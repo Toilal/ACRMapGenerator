@@ -12,7 +12,7 @@ from pathlib import Path
 from ..core import paths
 from ..core import stage as stage_mod
 from ..export import menu_images
-from ..install import play, stage_spec, status
+from ..install import game_textures, play, stage_spec, status
 from ..install.installer import Project
 from ..job import Cancelled, Job, check_cancelled
 from . import files
@@ -21,6 +21,7 @@ from .client import CALL_S, LONG_S, Link, Machine, NoAnswer, NotPaired, differs
 POLL_S = 1.0
 SILENT_S = 10.0  # the game not asked about after no answer
 AGAIN_S = 3.0  # between two tries while the PC does not answer
+TEXTURES_S = 600.0  # the PC with the game may have to build the tool that reads them first
 IR_CHANGED = "the Stage IR was built again"
 
 
@@ -263,6 +264,69 @@ class RemoteInstaller:
     def read_cars(self) -> list[dict]:
         self._cars = self._link.call("cars", timeout=LONG_S)["cars"]
         return self._cars
+
+    # --- the files of the game ---
+
+    def game_textures(self, wanted: list[str]) -> game_textures.Found:
+        """Files of the game there, copied here when they are not kept or are of another build of it."""
+        why = detail = ""
+        link = Link(self.machine)  # of its own: a job's Cancel and progress go on during a reading there
+        try:
+            if differs(link.hello()):
+                why = "version"
+            else:
+                for i in range(0, len(wanted), game_textures.BATCH):  # each copied as it is read there
+                    batch = wanted[i : i + game_textures.BATCH]
+                    try:
+                        there = link.call("textures", timeout=TEXTURES_S, wanted=batch)
+                        if there["why"] and not why:
+                            why, detail = str(there["why"]), str(there["detail"])
+                        self._copy_textures(link, there["textures"], batch)
+                    except (NotPaired, NoAnswer):
+                        raise
+                    except (OSError, RuntimeError, ValueError, KeyError, TypeError) as e:  # the other batches may do
+                        if not why:
+                            why, detail = "failed", str(e)
+        except NotPaired:
+            why = "unpaired"
+        except NoAnswer:
+            why = "noAnswer"
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError) as e:
+            why, detail = "failed", str(e)
+        finally:
+            link.close()
+        return game_textures.Found(game_textures.kept(wanted), why, detail)
+
+    def find_files(self, text: str) -> game_textures.Names:
+        link = Link(self.machine)
+        try:
+            return game_textures.Names(**link.call("find_files", timeout=TEXTURES_S, text=text))
+        finally:
+            link.close()
+
+    def _copy_textures(self, link: Link, there: dict, wanted: list[str]) -> None:
+        """Each is kept as it comes: a connection lost, or one that cannot be had, does not lose the others."""
+        failed = None
+        with game_textures.reading, game_textures.incoming() as tmp:
+            game_textures.drop_damaged(wanted)
+            have = game_textures.entries(wanted)
+            for path in wanted:
+                if path not in there or there[path] == have.get(path):
+                    continue
+                if not game_textures.is_entry(there[path]):
+                    raise ValueError("not a file of the game")
+                sha, size, game = there[path]
+                file = Path(tmp) / "one"
+                try:
+                    link.fetch(sha, size, file)
+                except (NotPaired, NoAnswer):
+                    raise
+                except RuntimeError as e:
+                    failed = failed or e
+                    continue
+                game_textures.keep({path: (file, game)})
+        if failed:
+            raise failed
 
     def play_job(self, project: Project, label: str, choice: dict, log) -> RemoteJob:
         return self._job("play", "play", log, project=project.id, stages=[project.stage_id(label)], choice=choice)

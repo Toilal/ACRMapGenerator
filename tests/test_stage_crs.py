@@ -135,6 +135,7 @@ KEPT = {
     "imagery": ("imagery", "ign_bdortho/low_3_18.jpg"),
     "landuse": ("landuse", "ign_bdtopo_rpg/sq_0_1.json"),
     "groundcover": ("groundcover", "ign_cosia/cover_3_18.npz"),
+    "road_photos": ("road_photos", "ign_bdortho/road_20cm_1024_3_18.jpg"),
     "scenery": ("scenery", "lc_esa_0.5_256_16_3_18.tif"),
 }
 

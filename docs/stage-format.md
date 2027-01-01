@@ -910,9 +910,10 @@ sorted as the builder sorts it: the road, the verge and the ditches by their sur
 steep faces by `dirt_slope_deg` and `rock_slope_deg`, then the land cover map (with `land_cover`), then `grass`. Each
 is in the game's own texture, at the builder's size, saturation and tint (`config/native-ground.toml`;
 `builds/ground_look.py`), two of a kind in patches; the patches and the borders are not at the same places as in the game,
-and the ground has no relief or gloss. The textures are read from the installed game the first time the view needs them,
-once 8 · Install has got the builder ready for this version of the game, and kept in the app data folder
-(`game-textures/`); nothing of the game is in a project, a Stage IR or a stage pack. Without them a kind is in the plain colour the game draws its texture in, and a line under the buttons says
+and there is no relief or gloss. The road keeps a plain colour. The textures are read from the installed game
+([remote-mode.md](remote-mode.md): from the PC that has it) the first time the view needs them, once 8 · Install
+has got the builder ready for this version of the game, and kept in the app data folder (`game-textures/`); nothing of the game is in a project, a Stage IR
+or a stage pack. Without them a kind is in the plain colour the game draws its texture in, and a line under the buttons says
 why. Beside an asphalt look with a worn edge (the builder's
 `road_edge`), the verge, the edge strip and the unlined ditches are drawn as the ground around them, as the game draws
 them. It follows the Terrain step's settings as they are, before a new build; untick it for the aerial imagery.

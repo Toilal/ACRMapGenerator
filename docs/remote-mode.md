@@ -40,6 +40,11 @@ paired or has another version of the app. Closing the console stops remote mode,
 - A stage of the PC with the game, or of another paired app, that has the same name in the game is never replaced.
 - **Test play** opens the game on the other PC, at the stage. The cars and the variants are those of the game there; what
   you choose is kept on the PC you draw on. Steam must be installed there, and someone signed in to Windows.
+- The 3D view's ground in the game's own textures ([stage-format.md](stage-format.md), Ground look), and its trees,
+  houses, plants, stones, roadside and rally items: the PC with the game reads them from it when the view first asks for them, and they are copied to the PC you draw on, where they stay for when
+  the other one is off. After an update of the game they are read and copied again.
+- Any other file of the game can be had from there too, with no list to change and no restart: [The files of the
+  game](#the-files-of-the-game).
 - After an update of the game, its mappings are of another version and its base files changed: remote mode sees it as it
   starts and before each install, and makes them again. To have them made again anyway: `acr-map-generator --remote
   --refresh-game-data`.
@@ -47,6 +52,30 @@ paired or has another version of the app. Closing the console stops remote mode,
 On the command line, `install` and `uninstall` act on the other PC too, and say so.
 
 To install on this PC again, uncheck **Install on ...** in Settings. The pairing stays.
+
+## The files of the game
+
+`acr-map-generator game-files` finds and reads the files of the installed game: on this PC, or on the other one when 8 ·
+Install goes there. That PC must be in remote mode, and have been made ready for an install once.
+
+```
+acr-map-generator game-files find fence sm_             each of these words in the path; * and ? as in a file's name
+acr-map-generator game-files get /Game/Props/Walls/ConcreteWallA/SM_ConcreteWallA1 --out somewhere
+```
+
+| Asked for | What comes |
+|---|---|
+| `/Game/...`, `/Engine/...`, `/<plugin>/...` | what the 3D view draws: a texture as `.dds` (1024 pixels at most, but for those of the ground and the roads), a mesh of `/Game/` or a material as `.model` |
+| the same and `.json` | all that is read in it: a material's parameters, a mesh's slots, a level's actors |
+| a path as `acr/Content/....uasset`, `Engine/Config/....ini` | the file itself, as the game has it |
+
+`find` gives the names to ask for, 1000 at most, with their bytes. The package's own file, for its bytes, is its name with
+`/Game/` written `acr/Content/` and `.uasset` (a level: `.umap`) at its end.
+
+What was read is kept on both PCs, in `game-textures/` of the app data folder, and is there again with the other PC off.
+Some files have several hundred MB: delete that folder to have the room back, what is needed is read again.
+
+They are the game's, for you only: never in the repository, a project or a pack.
 
 ## The copies
 
@@ -66,4 +95,6 @@ internet.
   kept on the PC with the game, for its user only, and pairs any app until it is regenerated. After Unpair, regenerate it
   too when someone else knows it. An app not paired can only read the version and try to pair.
 - A paired app can send a project's files, install, take out and check its own stages, open the game at one of them, take out
-  stages whose Stage IR is gone, and nothing else: no command, no other folder. Still, the builder runs on what it sends: pair only your own PCs.
+  stages whose Stage IR is gone, read any file of the installed game (only those in its own
+  paks, by their name there), and nothing else: no command, no other folder or file of that PC. Still, the builder runs on
+  what it sends: pair only your own PCs.
