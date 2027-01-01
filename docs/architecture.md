@@ -155,9 +155,8 @@ src/acr_map_generator/
                    lock.py (one install at a time, of this app or ACRMG Hub),
                    play.py (Test play: the session chosen, its pak made by builder/scripts/play-session.ps1 and linked
                    into ~mods only while the game opens), gamewatch.py (whether the game runs, holds a file open),
-                   game_textures.py (the game's ground and road textures and its models for the 3D view, read from the
-                   user's own install by the builder's acr-textures into game-textures/ in the app data folder: nothing
-                   of the game in the repo)
+                   game_textures.py (the files of the game, for the 3D view and game-files, read from the user's own install by
+                   the builder's acr-textures into game-textures/ in the app data folder: nothing of the game in the repo)
   job.py           Job, the background job BuildJob and InstallJob share (state, step, cancel, snapshot)
   session.py       a project (or a route file being imported) turned into stage files (stages, outlines, per-stage preview data, write),
                    shared by the CLI and the GUI; analyses and OSM roads cached per stage
@@ -339,6 +338,8 @@ hold the stage-file values it reads: a value read but not hashed leaves its outp
   [icq4ever/acr-extrastages](https://github.com/icq4ever/acr-extrastages). Merge PRs that touch `builder/` with a
   merge commit (no squash or rebase). Upstream changes:
   `git subtree pull --prefix=builder https://github.com/cherrymcgerry/acr-extrastages main`.
+- **The builder's checks** run on GitHub when a change touches `builder/` (`.github/workflows/builder.yml`): its tools are
+  built and tested, without the game. No stage is built there.
 - **Changing the builder (since 2026-12).** At first `builder/` was kept as close to upstream as possible, so that
   upstream updates would come in cleanly. Upstream has had no commits since 2026-10-24, and the builder here is the one
   that works with ACR 0.7.0 (#72, #83), so it is now changed here where the app needs it (pacenote words #88; each road

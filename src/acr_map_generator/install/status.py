@@ -157,15 +157,15 @@ def ir_changed(ir: Path, acr: str, work: Path, installed_at: float) -> bool:
 
 
 def installed_with(work: Path, log: Callable[[str], None]) -> list[Path]:
-    """The specs to install: each one whose container is built. A spec without one (left from a build by hand, never
-    built) is left out, said in the log."""
+    """The specs to install: each one whose container is built (folders.built). A spec without one (left from a build by
+    hand, never built, or only in part) is left out, said in the log."""
     out = []
     for f in sorted(folders.specs_dir(work).glob("*.json")):
         key = f.stem.lower()
-        if folders.container(key, folders.dist_dir(work)).is_file():
+        if folders.built(key, folders.dist_dir(work)):
             out.append(f)
         else:
-            log(f"  {f.name}: no container built for it ({folders.dist_dir(work)}): left out of the install")
+            log(f"  {f.name}: no whole container built for it ({folders.dist_dir(work)}): left out of the install")
     return out
 
 

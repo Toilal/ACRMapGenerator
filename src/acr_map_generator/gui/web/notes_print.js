@@ -27,7 +27,7 @@ const printInline = (html) =>
     .trim();
 
 // a CSS string (the page's margin boxes)
-const cssText = (s) => `"${String(s).replace(/["\\]/g, "\\$&").replace(/\n/g, " ")}"`;
+const cssText = (s) => `"${String(s).replace(/["\\]/g, "\\$&").replace(/\n/g, " ").replace(/</g, "\\3c ")}"`; // "<": nothing in a name ends the style
 
 // the calls, one line each: [{call, left, km, line, dist, flow}]
 notes.printRows = function (v) {
@@ -174,13 +174,15 @@ notes.setMemo = async function (text) {
     v = notes.view;
   if (!o || !v || text.trim() === (v.memo || "")) return;
   try {
-    const nv = await api("set_pacenote_edits", o.label, notes.plain(v.edits), v.versions || null, !!v.crests, text, notes.variant || null);
-    if (state.stage !== o) return;
+    const variant = notes.variant || null;
+    v.memo = text.trim(); // at once, as the calls' changes (notes.setEdits)
+    const nv = await notes.send(o, variant, { edits: notes.plain(v.edits), versions: v.versions, crests: v.crests, memo: text });
+    if (!nv || (notes.variant || null) !== variant) return;
     notes.view = nv;
     notes.showSaved();
     refreshStates();
   } catch (e) {
-    reportError(e.message);
+    notes.refused(o, e);
   }
 };
 

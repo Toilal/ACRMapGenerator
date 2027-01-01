@@ -47,6 +47,7 @@ def main() -> None:
         window_title(), str(WEB / "index.html"), js_api=api, width=1400, height=900, min_size=(900, 600)
     )
     api._window = window
+    stay_on_page(window)
     window.events.closing += lambda: confirm_close(api)
     window.events.closed += lambda: setattr(api, "_closed", True)
     handover.listen(handover.taker(api))
@@ -65,6 +66,70 @@ def main() -> None:
         storage_path=str(storage_dir()),  # the app's own browser data: not shared with other WebView2 windows
     )
     clean_play()  # closed in the seconds the game was opening
+    end_calls()
+
+
+def end_calls() -> None:
+    """Once the window has closed: the page's calls going on end, a Save for one, then the app does. pywebview answers the
+    page from the call's thread, and can wait for ever for a window that closed meanwhile: when only such threads are
+    left, the process ends here, as Python would wait for them."""
+    import threading
+    import time
+
+    while True:
+        calls = [th for th in threading.enumerate() if not th.daemon and th is not threading.main_thread()]
+        if not calls:
+            return
+        frames = sys._current_frames()
+        if all(_answers_the_page(frames.get(th.ident)) for th in calls):
+            for out in (sys.stdout, sys.stderr):
+                if out is not None:  # None: the packaged app, which has no console
+                    out.flush()
+            os._exit(0)
+        time.sleep(0.05)
+
+
+def _answers_the_page(frame) -> bool:
+    """Whether a thread, by its innermost frame, is in pywebview's evaluate_js."""
+    while frame is not None:
+        if frame.f_code.co_name == "evaluate_js" and frame.f_globals.get("__name__", "").split(".")[0] == "webview":
+            return True
+        frame = frame.f_back
+    return False
+
+
+def stay_on_page(window) -> None:
+    """Windows: the web view goes to no other address than the page's own server. pywebview gives whatever page is in the
+    window the app's calls, reading and writing files among them. Elsewhere the page sees to it itself
+    (web/only_this_page.js). ACRMG Hub's window too."""
+    from urllib.parse import urlsplit
+
+    def same(url: str) -> bool:
+        here, there = urlsplit(window.real_url or ""), urlsplit(url)
+        return url == "about:blank" or (there.scheme, there.netloc) == (here.scheme, here.netloc)
+
+    def starting(_sender, args) -> None:
+        if not same(str(args.Uri)):
+            args.Cancel = True
+
+    def guard() -> None:
+        view = getattr(getattr(window.native, "browser", None), "webview", None)
+        if hasattr(view, "NavigationStarting"):
+            view.NavigationStarting += starting
+
+    window.events.loaded += once(guard)
+
+
+def once(call):
+    """`call` the first time only: the page's loaded event comes again with each reload."""
+    done = []
+
+    def run() -> None:
+        if not done:
+            done.append(True)
+            call()
+
+    return run
 
 
 def window_toolkit() -> str | None:

@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from ..core import manifest
+from ..core.files import beside
 from ..core.planting import planted
 from ..core.stage import load_stage, terrain_text
 from . import view_cache
@@ -47,7 +48,8 @@ def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
 
     o = ir["coordinates"]["origin"]
     e0, n0 = o["easting"], o["northing"]
-    inst = ir.get("objects", {}).get("instances", [])
+    objects = ir.get("objects") or {}
+    inst = objects.get("instances", [])
     out_t, tree_at = [], {}
     try:
         trees = json.loads((scenery_dir / "trees.json").read_text(encoding="utf-8"))["trees"]
@@ -90,7 +92,7 @@ def ir_scenery(ir: dict, scenery_dir: Path, by_hand: list[dict] = ()) -> dict:
         building_of[n] = len(out_b)
         out_b.append([x, y, z, round(length, 2), round(width, 2), round(angle, 5), round(height, 2)])
     known = {m.path for m in (*HOUSES.values(), *TREE_MESHES.values())}
-    drawn = {k: t["acr_render"] for k, t in ir.get("objects", {}).get("templates", {}).items() if t.get("acr_render")}
+    drawn = {k: t["acr_render"] for k, t in objects.get("templates", {}).items() if t.get("acr_render")}
     meshes, at = {}, []
     for n, i in enumerate(inst):
         r = drawn.get(i["template"])
@@ -370,7 +372,7 @@ def _ground_texture(st, area: list[float], out: Path, ir_json: Path) -> Path | N
         x1, y1 = round((ce1 - e0) * scale), round((n1 - cn0) * scale)
         if x1 - x0 < 1 or y1 - y0 < 1:
             continue
-        with Image.open(index.parent / t["file"]) as tile:
+        with Image.open(beside(index.parent, t["file"])) as tile:
             px_m = tile.width / (te1 - te0)  # tile pixels per metre
             box = ((ce0 - te0) * px_m, (tn1 - cn1) * px_m, (ce1 - te0) * px_m, (tn1 - cn0) * px_m)
             part = tile.convert("RGB").resize((x1 - x0, y1 - y0), Image.Resampling.BILINEAR, box=box)

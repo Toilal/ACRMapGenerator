@@ -185,7 +185,7 @@ internal static class Registry
         if (MenuLocations.Any(specs))
             t.AddRange(MenuLocations.All.Where(i => MenuLocations.NewLocations(specs).Any(l => MenuLocations.For(l).Contains(i))).Select(i => (i.Table, i.File, "DBTexture")));
         if (MenuLocations.NewLocations(specs).Any(l => MenuLocations.For(l).Contains(MenuLocations.Round)))
-            t.Add((MenuLocations.Round.Table, MenuLocations.Round.File, "DBTrackLogoTextures"));
+            t.Add((MenuLocations.Round.Table, MenuLocations.Round.File, MenuLocations.PlateStruct));
         return t.ToArray();
     }
 
@@ -308,7 +308,7 @@ internal static class Registry
             {
                 NewRow(s.Id, MenuLocations.Round.Table, key, t, vanilla);
                 var row = st["Default"].Clone(key);
-                foreach (var img in plates) row.Set(I("DBTrackLogoTextures", img.Field), st.SoftPath(MenuLocations.ObjectPath(s.Location, img.Kind)));
+                foreach (var img in plates) row.Set(I(MenuLocations.PlateStruct, img.Field), st.SoftPath(MenuLocations.ObjectPath(s.Location, img.Kind)));
                 st.Rows.Add(row);
             }
         }

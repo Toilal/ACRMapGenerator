@@ -8,6 +8,8 @@ import re
 import traceback
 from pathlib import Path
 
+from ..core.english import in_english
+
 
 def _safe(fn):
     def call(self, *args):
@@ -17,7 +19,7 @@ def _safe(fn):
             traceback.print_exc()
             msg = e.args[0] if isinstance(e, KeyError) and e.args else str(e)
             self._errors.extend(error_lines(fn.__name__, e))
-            return {"error": msg or type(e).__name__}
+            return {"error": in_english(str(msg)) or type(e).__name__}
 
     call.__name__ = fn.__name__
     call.__doc__ = fn.__doc__
@@ -29,7 +31,7 @@ def error_lines(call: str, e: BaseException, frames: int = 4) -> list[str]:
     file name, line and function (no folders: the user's name stays out of a report), the error's type and message."""
     tb = traceback.extract_tb(e.__traceback__)[-frames:]
     where = [f"  at {Path(f.filename).name}:{f.lineno} {f.name}" for f in tb]
-    return [f"error in {call}: {type(e).__name__}: {e}", *where]
+    return [in_english(f"error in {call}: {type(e).__name__}: {e}"), *where]
 
 
 def _app_info(name: str = "ACR Map Generator") -> dict:
@@ -201,7 +203,8 @@ class AppApi:
     @_safe
     def set_builder_work(self, folder: str | None) -> dict:
         """The builder's work folder (None: none chosen). It must be on the game's drive (the builder hard-links the
-        game's files) and outside the app's folder. What is in the old one (tools, mappings, builds) stays there."""
+        game's files) and outside the app's folder. What is in the old one (tools, mappings, builds) stays there; the stages in the game are taken
+        into the new one too (install.bring_along), or its first install would take them out of the game."""
         from .. import install
         from ..core import paths
 
@@ -213,6 +216,7 @@ class AppApi:
             problem = install.work_problem(work, install.game_dir())
             if problem:
                 raise ValueError(problem)
+            install.bring_along(install.work_dir(), work, install.game_dir())  # first: a failure changes nothing
             s["builder_work"] = str(work)
         else:
             s.pop("builder_work", None)

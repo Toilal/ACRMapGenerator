@@ -1371,17 +1371,22 @@ terrain.cancelAdd = function (quiet = false) {
 // one change at a time, in the order made: two quick ticks each get the other's answer
 let terrainLookQueue = Promise.resolve();
 function terrainSetLook(change) {
-  terrainLookQueue = terrainLookQueue.then(() => terrainSendLook(change));
+  const o = state.stage; // the stage the change is for, whichever is selected when its turn comes
+  terrainLookQueue = terrainLookQueue.then(() => terrainSendLook(change, o));
   return terrainLookQueue;
 }
-async function terrainSendLook(change) {
-  const o = state.stage;
+async function terrainSendLook(change, o) {
   if (!o) return;
   try {
     const res = await api("set_look", o.label, change);
     if (res.stage.file) terrain.markUnsaved(o);
+    if (state.stage !== o) return; // another picked meanwhile: its own show
     terrain.look = res.stage;
-    if (terrain.view && terrain.view.built) terrain.view = await api("roadside_view", o.label);
+    if (terrain.view && terrain.view.built) {
+      const v = await api("roadside_view", o.label);
+      if (state.stage !== o) return;
+      terrain.view = v;
+    }
     terrain.render();
     setStatus(t(res.stage.file ? "terrain.status.saveKeeps" : "terrain.status.untilFetched", { stage: shown(o) }));
   } catch (e) {
@@ -1883,7 +1888,7 @@ $("scenery-clearance").onchange = (e) => {
   const max = Number(e.target.max) || 5;
   const v = Math.round(Number(e.target.value) * 100) / 100;
   if (e.target.value === "" || !Number.isFinite(v) || v < min - 1e-9 || v > max) {
-    reportError(t("terrain.scenery.clearance.bad", { min: min.toFixed(2), max: max.toFixed(2) }));
+    reportText("terrain.scenery.clearance.bad", { min: min.toFixed(2), max: max.toFixed(2) });
     return terrain.renderScenery();
   }
   terrain.setScenery({ clearance_m: v }, t("terrain.scenery.clearance.set", { m: v.toFixed(2) }));
