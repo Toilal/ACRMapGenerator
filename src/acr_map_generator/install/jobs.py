@@ -18,7 +18,7 @@ from .. import menu_pictures
 from .. import native_terrain_texturing as ntt
 from ..core.files import console_text
 from ..job import Cancelled, Job
-from . import folders, kept, lock, needs, prebuilt, stage_spec, status
+from . import folders, kept, lock, moved, needs, prebuilt, stage_spec, status
 
 # a job's steps: (stage or None for them all, the step's name, what it does: InstallJob)
 Steps = Sequence[tuple[str | None, str, "list[str] | Callable"]]
@@ -491,6 +491,9 @@ def install_items(
     gone = lost_ir(work, {acr.lower() for _, _, acr in stages})
     if gone:
         raise RuntimeError(gone)
+    unknown = moved.unknown(work, game, {acr.lower() for _, _, acr in stages})
+    if unknown:
+        raise RuntimeError(unknown)
     kept.keep_missing(work, {acr.lower() for _, _, acr in stages}, log)
     steps: list = list(first)
     pending = folders.pending_dir(work)
@@ -531,6 +534,9 @@ def uninstall_job(acr_ids: list[str], log: Callable[[str], None], last: Steps = 
     gone = lost_ir(work, drop)
     if gone:
         raise RuntimeError(gone)
+    unknown = moved.unknown(work, game, drop)
+    if unknown:
+        raise RuntimeError(unknown)
 
     def remove() -> None:
         remove_ids(work, drop, log)

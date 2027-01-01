@@ -764,6 +764,7 @@ def test_uninstall_takes_the_stage_out_and_installs_the_rest(builder, monkeypatc
     assert not (install.specs_dir(work) / "acrmgperafortss1.json").exists()
     assert not install.container("AcrMgPerafortSS1", install.dist_dir(work)).exists()
     assert (install.specs_dir(work) / "acrmgperafortss2.json").exists()
+    install.container("AcrMgPerafortSS1", install.mods_dir(builder / "game")).unlink()  # as the install did
     last = install.uninstall_job(["AcrMgPerafortSS2"], log=lambda line: None)
     assert last.plan[0][1] == "uninstall"
     assert last.plan[0][2][-1] == "-Uninstall"
@@ -825,7 +826,6 @@ def test_a_stage_built_again_with_another_variant_does_not_stop_the_others(build
     shutil.rmtree(ir)
     logo.unlink()
     monkeypatch.setattr(install.needs, "game_running", lambda: False)
-    _installed(builder, "AcrMgPerafortSS3", _ir(builder, "perafort_ss3", now), now)
     got = _menu_spec(install.uninstall_job(["AcrMgPerafortSS3"], log=print), 0, "AcrMgOtherSS2")
     assert (
         Path(got["Location"]["LogoPng"]).read_bytes() == Path(got["Location"]["Plate"]["Png"]).read_bytes() == b"logo"
@@ -1485,3 +1485,63 @@ def test_two_apps_do_not_install_at_once(tmp_path):
     third = job(lambda: ran.append(1))
     third.wait(30)
     assert third.state == "done" and ran
+
+
+def _settings_api(builder, monkeypatch):
+    """The app's settings with the work folder read from them, builder/work chosen."""
+    from acr_map_generator.core import paths
+    from acr_map_generator.gui.api import Api
+
+    monkeypatch.setenv("LOCALAPPDATA", str(builder / "appdata"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(builder / "appdata"))
+    saved = {"builder_work": str(builder / "work")}
+    monkeypatch.setattr(paths, "load_settings", lambda: dict(saved))
+    monkeypatch.setattr(paths, "save_settings", lambda s: (saved.clear(), saved.update(s)))
+    monkeypatch.setattr(install.folders, "work_dir", lambda: Path(saved["builder_work"]))
+    monkeypatch.setattr(install, "work_dir", lambda: Path(saved["builder_work"]))
+    monkeypatch.setattr(install, "game_dir", lambda: builder / "game")
+    monkeypatch.setattr(Api, "settings", lambda self: dict(saved))
+    return Api(), saved
+
+
+def test_the_stages_in_the_game_go_along_to_another_work_folder(builder, monkeypatch):
+    """Each install takes the app's files out of ~mods and links what the work folder has: a new one without the
+    earlier stages took them out of the game."""
+    monkeypatch.setattr(install.needs, "game_running", lambda: False)
+    monkeypatch.setattr(install.needs, "usmap", lambda game, work: (None, False))
+    now = time.time()
+    _installed(builder, "AcrMgPerafortSS1", _ir(builder, "perafort_ss1", now), now)
+    _installed(builder, "AcrMgPerafortSS2", _ir(builder, "perafort_ss2", now), now)
+    old, new = builder / "work", builder / "other"
+    install.container("AcrMgPerafortSS2", install.mods_dir(builder / "game")).unlink()  # no longer in the game
+    install.keep_missing(old, set(), lambda line: None)
+    api, saved = _settings_api(builder, monkeypatch)
+    assert "error" not in api.set_builder_work(str(new))
+    assert saved["builder_work"] == str(new.resolve())
+    spec = install.specs_dir(new) / "acrmgperafortss1.json"
+    assert [f.name for f in install.installed_with(new, lambda line: None)] == [spec.name]
+    assert install.kept_ir(spec, new) is not None
+    row = install.stage_states([("SS1", "perafort_ss1")], "perafort", {})["SS1"]
+    assert row["state"] == "installed"
+    assert install.read_state(new) == install.read_state(old)
+    assert len(install.installed_with(old, lambda line: None)) == 2  # the old folder stays as it is
+    install.uninstall_job(["AcrMgPerafortSS1"], log=lambda line: None)  # and it can be taken out from there
+    assert "error" not in api.set_builder_work(str(old))
+    assert len(install.installed_with(old, lambda line: None)) == 2
+
+
+def test_a_work_folder_that_does_not_know_the_stages_in_the_game_stops_the_install(builder, monkeypatch):
+    """Its earlier folder deleted, or changed by an earlier version of the app."""
+    now = time.time()
+    monkeypatch.setattr(install.needs, "ready", lambda reqs: None)
+    monkeypatch.setattr(install.needs, "requirements", lambda: [])
+    monkeypatch.setattr(install.needs, "game_running", lambda: False)
+    monkeypatch.setattr(install.needs, "usmap", lambda game, work: (None, False))
+    mods = install.mods_dir(builder / "game")
+    install.container("AcrMgPerafortSS1", mods).write_bytes(b"")
+    ir = _ir(builder, "perafort_ss2", now)
+    with pytest.raises(RuntimeError, match="would take them out: acrmgperafortss1"):
+        install.install_job([("perafort_ss2", ir, "AcrMgPerafortSS2")], {}, log=lambda line: None)
+    with pytest.raises(RuntimeError, match="acrmgperafortss1"):
+        install.uninstall_job(["AcrMgPerafortSS2"], log=lambda line: None)
+    install.uninstall_job(["AcrMgPerafortSS1"], log=lambda line: None)  # the one taken out: not in the way
