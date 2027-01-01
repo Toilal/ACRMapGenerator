@@ -588,7 +588,7 @@ class WaterConfig(_Strict):
     """Rivers, lakes and ponds of the land cover's map, in the game's water material (export/water.py)."""
 
     enabled: bool = True
-    look: Literal["river", "sea"] = "river"  # which of the game's waters (export/water.LOOKS)
+    look: Literal["auto", "river", "sea"] = "auto"  # which of the game's waters (export/water.LOOKS); auto: by the map
     depth_m: float = Field(default=1.5, gt=0, le=10)  # the bed under the water's level
 
 
