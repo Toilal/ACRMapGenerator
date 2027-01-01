@@ -137,8 +137,8 @@ ESA, LiDAR와 항공사진을 공개하는 각국과 지역의 측량 기관(프
 
 - 저장소에 별(Star)을 눌러 주시고, 만든 스테이지를 크레딧과 함께 공유해 주세요.
 - 스테이지를 만드신다면 [ACRMG Hub](https://hub.acrmg.com)에 후원자용으로 공유해 주셔도 도움이 됩니다. Ko-fi로 ACRMG를
-  후원한 사람만 설치할 수 있습니다. 기본은 무료이고, 선택은 제작자의 몫입니다. 후원금은 스테이지 제작자가 아니라
-  ACRMG의 개발과 서버에 쓰입니다([이용약관](TERMS.md#stages-for-supporters-on-acrmg-hub)).
+  후원한 사람만 설치할 수 있습니다. 기본은 무료이고, 선택은 제작자의 몫입니다. 처음에는 후원자용으로 열었다가
+  나중에 모두에게 무료로 바꿔도 됩니다. 후원금은 스테이지 제작자가 아니라 ACRMG의 개발과 서버에 쓰입니다([이용약관](TERMS.md#stages-for-supporters-on-acrmg-hub)).
 - 문제가 생기면 로그와 함께 [이슈](https://github.com/icq4ever/ACRMapGenerator/issues)로 알려 주세요.
 - 우리나라나 다른 나라의 공개 LiDAR·항공사진을 알고 있다면 [#38](https://github.com/icq4ever/ACRMapGenerator/issues/38)에 알려 주세요.
 

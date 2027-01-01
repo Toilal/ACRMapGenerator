@@ -146,8 +146,9 @@ Besides donating, you can help like this:
 
 - Star the repository, and share the stages you make together with their credits.
 - If you make stages, you can share them on [ACRMG Hub](https://hub.acrmg.com) as supporter stages: only people who
-  support ACRMG on Ko-fi can install them. Free is the default, and the choice is yours. The support goes to ACRMG's
-  development and servers, not to the stage's author ([terms](TERMS.md#stages-for-supporters-on-acrmg-hub)).
+  support ACRMG on Ko-fi can install them. Free is the default, and the choice is yours: you can also open them to
+  supporters first, and make them free for everyone later. The support goes to ACRMG's development and servers, not to
+  the stage's author ([terms](TERMS.md#stages-for-supporters-on-acrmg-hub)).
 - When something goes wrong, tell us in an [issue](https://github.com/icq4ever/ACRMapGenerator/issues) with the log.
 - If you know of open LiDAR or aerial imagery in your country or any other, tell us in [#38](https://github.com/icq4ever/ACRMapGenerator/issues/38).
 
