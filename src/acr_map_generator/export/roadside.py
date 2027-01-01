@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import json
 import zlib
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -135,6 +136,8 @@ PARAPET_FOOT = 0.5  # m beyond the edge: the parapet's face (on the level should
 PARAPET_HEIGHT = 0.8  # m: its top above the road's edge
 PARAPET_THICK = 0.45  # m
 RAILING_FROM = 0.9  # m: what is measured that high at a bridge's edge and is no wall is a railing, pavement or not
+SEEN_LOW = ("bars", "guarded", "wall_bars")  # styles told from the photos whatever the height: a heavy rail lower than
+# that is a guardrail's
 RAILING_PAVED = 1.0  # m of pavement a side of a bridge has at least to get a railing rather than a guardrail
 RAILING_SHARE = 0.5  # of the bridge, there
 GAME_SPARE = 1.04  # the line at the bridge's edge can be this much longer than the road, outside a bend
@@ -685,7 +688,7 @@ def plan_roadside(
     rock_slope = np.tan(np.radians(cfg.rockface_min_slope_deg))
     ditch, ditch_om, ditch_w, ditch_fin, guard, wall, excluded = {}, {}, {}, {}, {}, {}, {}
     parapet, railing, blocks, rockface, lip_rise, lip_far, lip_need = {}, {}, {}, {}, {}, {}, {}
-    guard_high = {}  # per sample the measured height of what stands at a bridge's edge, or None
+    looks = {}  # per sample what is known of what stands at a bridge's edge (height_m, style, ...), or None
     tree = on_tarmac = None
     if tarmac is not None and np.any(tarmac):  # faded in and out where the surface changes, as a ditch at its ends
         win_t = int(round(DITCH_TAPER / STEP)) | 1
@@ -757,12 +760,14 @@ def plan_roadside(
                 )
                 if any(g.wall for g in there):
                     continue
-                if walked_on or any(g.height_m >= RAILING_FROM for g in there):
+                if walked_on or any(g.height_m >= RAILING_FROM or g.style in SEEN_LOW for g in there):
                     rail |= on & ~taken & ~ex
         railing[side] = rail
-        guard_high[side] = np.full(n, None, dtype=object)
+        looks[side] = {key: np.full(n, None, dtype=object) for key in ("height_m", "style", "color", "wall_m")}
         for g, on in measured:
-            guard_high[side][on] = g.height_m
+            look = looks[side]
+            look["height_m"][on] = None if g.style == "guarded" and g.height_m < RAILING_FROM else g.height_m
+            look["style"][on], look["color"][on], look["wall_m"][on] = g.style, g.color, g.wall_m
 
         bridge_guard = np.zeros(n, dtype=bool)
         for st in structures:
@@ -878,10 +883,8 @@ def plan_roadside(
         ):
             own = {}  # what the placed ones say of themselves
             if kind in ("railing", "parapet"):
-                keys = ("height_m", *(("style", "color") if kind == "railing" else ()))
-                own = (
-                    {key: given(kind, side, key)[1] for key in keys} if placed(kind) else {"height_m": guard_high[side]}
-                )
+                keys = ("height_m", *(("style", "color", "wall_m") if kind == "railing" else ()))
+                own = {key: given(kind, side, key)[1] if placed(kind) else looks[side][key] for key in keys}
             for a, b in _alike(mask, *own.values()):
                 r = {"kind": kind, "side": side, "from_m": float(s[a]), "to_m": float(s[b])}
                 if kind == "ditch":
@@ -1053,7 +1056,7 @@ def rock_mesh(name: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return box(-r.ex / 2, r.ex / 2, r.z0, r.top, -r.ey / 2, r.ey / 2)
 
 
-def templates() -> dict:
+def templates(own_colours: Iterable[str] = ()) -> dict:
     """Object templates in the builder's format (docs/stage-ir.md "objects"): one static body, one box collider."""
 
     def tpl(name, dims, centre, shape_class, wall, game=None):
@@ -1095,7 +1098,7 @@ def templates() -> dict:
                 ),
                 **railings.dress(k),
             }
-            for k in railings.templates()
+            for k in (*railings.templates(), *(u.removeprefix(RAILING_TEMPLATE) for u in own_colours))
         },
         # a piece of the game's at a bridge's edge, 1 m high as ours: a box over it
         **{
@@ -1295,12 +1298,12 @@ def _parts(r: dict, bridge: bool = False) -> list[dict]:
     if r["kind"] != "railing":
         return [r]
     style, high = r.get("style") or "bars", r.get("height_m") or railings.HEIGHT
-    r = {**r, "game": railings.pick(style, high, r.get("color"))}
+    r = {**r, "game": None if r.get("wall_m") else railings.pick(style, high, r.get("color"))}
     if style == "guarded":
         return [r, {**r, "kind": "guardrail", "game": None}]
     if style != "wall_bars" or r["game"]:
         return [r]
-    wall = min(railings.LOW_WALL, high / 2)
+    wall = min(r.get("wall_m") or railings.LOW_WALL, high - railings.LEAST_BARS)
     return [{**r, "height_m": high - wall, "lift": wall}, {**r, "kind": "parapet", "height_m": wall}]
 
 
@@ -1589,7 +1592,8 @@ def build_objects(
         meshes[WALL_TEMPLATE] = (*wall_mesh(), "retaining_wall_stone")
     if PARAPET_TEMPLATE in used:
         meshes[PARAPET_TEMPLATE] = (*wall_mesh(PARAPET_SEG, PARAPET_THICK), "parapet_stone")
-    for k in railings.templates():
+    own_colours = sorted(used - set(templates()))
+    for k in (*railings.templates(), *(u.removeprefix(RAILING_TEMPLATE) for u in own_colours)):
         if RAILING_TEMPLATE + k in used:
             shape, colour = k.split("_")
             mesh = _merge(*(box(*b, bottom=True) for b in railings.boxes(shape)))
@@ -1615,7 +1619,7 @@ def build_objects(
     if not instances:
         return None, {}, lines
     unique_ids(instances)  # two runs of a kind on a side starting in the same metre name their pieces alike
-    tpls = {k: v for k, v in templates().items() if k in used}
+    tpls = {k: v for k, v in templates(own_colours).items() if k in used}
     obj = {
         "sources": {"producer": "acr-map-generator roadside (procedural: rules on the terrain model, not surveyed)"},
         "corridor_m": None,
@@ -1711,7 +1715,7 @@ def runs_in_metres(stage, cl: np.ndarray, s: np.ndarray) -> tuple[list[dict], li
             out.append(
                 {"kind": r.kind, "side": r.side, "from_m": a, "to_m": b, "depth_m": r.depth_m, "finish": r.finish,
                  "offset_m": r.offset_m, "color": r.color, "poles": r.poles, "height_m": r.height_m, "width_m": r.width_m,
-                 "surface": r.surface, "style": r.style}
+                 "surface": r.surface, "style": r.style, "wall_m": r.wall_m}
             )  # fmt: skip
     return out, skipped
 
@@ -1851,7 +1855,8 @@ def generate_runs(stage, kinds=None) -> list[dict]:
     c = centreline_inputs(stage)
     if c is None:
         raise ValueError(f"{stage.name}: no centre line yet: Fetch the stage first (Route)")
-    from ..process.pavements import load_guards, load_pavements, stretches
+    from ..process.bridge_photos import load_guards
+    from ..process.pavements import load_pavements, stretches
     from ..process.scenery import rock_at
     from .stage_ir import start_line
 
@@ -1885,7 +1890,7 @@ def generate_runs(stage, kinds=None) -> list[dict]:
     ends = _lonlat(stage, c["cl"], c["s"], np.array([m for r in plan.runs for m in (r["from_m"], r["to_m"])]))
     return [
         {"kind": r["kind"], "side": r["side"], "start": ends[2 * i].tolist(), "end": ends[2 * i + 1].tolist()}
-        | ({"height_m": r["height_m"]} if r["kind"] in ("railing", "parapet") and "height_m" in r else {})
+        | {k: r[k] for k in ("height_m", "style", "color", "wall_m") if r["kind"] in ("railing", "parapet") and k in r}
         for i, r in enumerate(plan.runs)
     ]
 

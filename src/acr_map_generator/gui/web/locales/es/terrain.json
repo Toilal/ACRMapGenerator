@@ -254,6 +254,8 @@
   "terrain.barrier.rails": "Barrera pesada",
   "terrain.barrier.parapet": "Parapeto",
   "terrain.barrier.height": "Altura",
+  "terrain.barrier.low": "Altura del murete",
+  "terrain.barrier.color.own": "Otro color",
   "terrain.barrier.both": "Ambos lados del puente",
   "terrain.barrier.did": "Ahora: {{name}}",
   "terrain.barrier.high": "Altura ajustada: {{m}}",

@@ -18,7 +18,8 @@ from .game_assets import BRIDGE_GUARDS
 SEG = 2.0  # m per piece, a post at both ends
 THICK = 0.12  # m
 HEIGHT = 1.0  # m above what it stands on: 1 to 1.1 m on most large bridges in the point cloud
-LOW_WALL = 0.45  # m: the wall under `wall_bars`
+LOW_WALL = 0.45  # m: the wall under `wall_bars`, when its run does not say
+LEAST_BARS = 0.25  # m of bars over it, at least
 STYLES = {"bars": "bars", "rails": "rails", "guarded": "bars", "wall_bars": "bars"}  # style -> its mesh
 METAL = "/Game/Props/AlsaceProps/SaverneCityGuardrailA/MI_SaverneCityGuardrailA"  # a town railing's light grey
 METAL_SCALE = 1 / 4.41  # of its UV0 per m, as on the game's railing; its cleanest strip: u 0.01 to 0.14, v from 0.2
@@ -32,6 +33,7 @@ COLOURS = {
     "yellow": (206, 176, 78),
 }
 TEXTURE = "render/railings.dds"
+OWN_TEXTURE = "render/railing_{}.dds"  # of a colour that is none of them: its "rrggbb"
 STRETCH = (0.55, 1.5)  # how much a piece of the game's is stretched to the height, at most
 SIZE, BAND = 256, 32  # px: the picture, a colour's band
 
@@ -89,7 +91,7 @@ def stand_in(name: str) -> tuple[list[tuple], str]:
 
 def template(style: str | None, colour: str | None) -> str:
     """The name of the pieces of a railing, after roadside.RAILING_TEMPLATE."""
-    return f"{STYLES[style or 'bars']}_{colour or 'metal'}"
+    return f"{STYLES[style or 'bars']}_{(colour or 'metal').lstrip('#')}"
 
 
 def templates() -> list[str]:
@@ -114,12 +116,17 @@ def boxes(mesh: str) -> list[tuple]:
 
 def dress(name: str) -> dict:
     """What the builder draws that template's mesh in."""
-    return {"acr_material": METAL} if name.endswith("_metal") else {"acr_texture": TEXTURE}
+    colour = name.split("_")[1]
+    if colour == "metal":
+        return {"acr_material": METAL}
+    return {"acr_texture": TEXTURE if colour in COLOURS else OWN_TEXTURE.format(colour)}
 
 
 def uv(mesh: str, colour: str, pos: np.ndarray, nrm: np.ndarray) -> np.ndarray:
     """Of `boxes(mesh)` as one mesh: the middle of the colour's band; the metal at the game's own scale, along each part's
     length, each from another place of the picture's cleanest strip."""
+    if colour != "metal" and colour not in COLOURS:
+        return np.full((len(pos), 2), 0.5)
     if colour != "metal":
         return np.tile([0.5, (list(COLOURS).index(colour) + 0.5) * BAND / SIZE], (len(pos), 1))
     parts = pos.reshape(len(boxes(mesh)), -1, 3)
@@ -141,3 +148,14 @@ def write_texture(ir_dir: Path) -> int:
     path = Path(ir_dir) / TEXTURE
     path.parent.mkdir(parents=True, exist_ok=True)
     return write_bc1_dds(path, img)
+
+
+def write_own_colours(ir_dir: Path, textures) -> None:
+    """The pictures, one colour each, of those of the templates' acr_texture that are OWN_TEXTURE's."""
+    before, after = OWN_TEXTURE.split("{}")
+    for name in textures:
+        if name and name.startswith(before):
+            rgb = bytes.fromhex(name.removeprefix(before).removesuffix(after))
+            path = Path(ir_dir) / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            write_bc1_dds(path, np.tile(np.frombuffer(rgb, np.uint8), (16, 16, 1)))

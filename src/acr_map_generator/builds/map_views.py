@@ -854,7 +854,9 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
     todo = [
         k
         for k, v in rows.items()
-        if v != "ok" and (k not in ("scenery", "tree_heights", "pavements") or v == "missing")
+        if v != "ok"
+        and (k not in ("scenery", "tree_heights", "pavements") or v == "missing")
+        and k != "bridge_photos"  # the stage goes without them
     ]
     fb = _imagery_fallback_view(st)
     if fb and "imagery" in todo:
@@ -872,7 +874,12 @@ def fetch_view(stage_id: str, line: list[tuple[float, float]], answers: dict | N
     state = "update" if missing or todo else "current"
     out = {"state": state, "missing": missing, "todo": todo, "steps": steps, "have": have, "none": none}
     photos = "road_photos" in waiting and not fb  # the imagery's server is theirs: while it is down, no Fetch for them
-    if more - {"road_photos"} or photos or rows.get("pavements") == "stale":
+    if (
+        more - {"road_photos"}
+        or photos
+        or rows.get("pavements") == "stale"
+        or rows.get("bridge_photos") not in (None, "ok")
+    ):
         out["can_fetch"] = True
     if photos:
         out["road_photos_failed"] = {"title": registry.select("imagery", st.area).info.title}

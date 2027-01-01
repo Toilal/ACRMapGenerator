@@ -252,6 +252,8 @@
   "terrain.barrier.rails": "대형 방호 난간",
   "terrain.barrier.parapet": "석조 난간",
   "terrain.barrier.height": "높이",
+  "terrain.barrier.low": "낮은 벽 높이",
+  "terrain.barrier.color.own": "다른 색",
   "terrain.barrier.both": "다리 양쪽",
   "terrain.barrier.did": "이제: {{name}}",
   "terrain.barrier.high": "높이: {{m}}",

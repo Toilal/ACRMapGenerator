@@ -254,6 +254,8 @@
   "terrain.barrier.rails": "Barrière lourde",
   "terrain.barrier.parapet": "Parapet",
   "terrain.barrier.height": "Hauteur",
+  "terrain.barrier.low": "Hauteur du muret",
+  "terrain.barrier.color.own": "Une autre couleur",
   "terrain.barrier.both": "Des deux côtés du pont",
   "terrain.barrier.did": "Maintenant : {{name}}",
   "terrain.barrier.high": "Hauteur réglée : {{m}}",

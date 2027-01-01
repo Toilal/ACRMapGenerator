@@ -381,8 +381,8 @@ def _roadside_and_ground(stage: Stage, road: _Road, dtm, rock_at, surface: np.nd
     cl, s = road.cl, road.s
     rs_plan = None
     if stage.config.roadside.built:  # turned on, or runs placed (built whatever kind is ticked)
+        from ..process.bridge_photos import load_guards
         from ..process.junctions import side_road_lines
-        from ..process.pavements import load_guards
         from .roadside import plan_roadside, runs_in_metres
 
         placed = None  # by the rules, unless the stage file lists where they go (the app's Terrain step)
@@ -623,6 +623,7 @@ def _objects(
             for name, own in (("concrete blocks", concrete_blocks), ("railings", railings)):
                 if own.TEXTURE in drawn_with:
                     print(f"  {name}: texture {own.TEXTURE} ({own.write_texture(out) / 1024:.0f} KB)")
+            railings.write_own_colours(out, drawn_with)
         write_preview(out / "roadside.geojson", stage.area.crs, rs_plan, lines, cl, hw)
     if stage.config.scenery.enabled or stage.config.planting.trees:
         say_part("scenery")

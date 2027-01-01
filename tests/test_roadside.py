@@ -1772,9 +1772,13 @@ def test_what_a_railing_can_say_in_a_stage_file():
 
     at = {"side": "left", "start": (0, 0), "end": (0, 1)}
     assert RoadsideRun(kind="railing", style="rails", height_m=1.1, **at).style == "rails"
+    own = RoadsideRun(kind="railing", style="wall_bars", wall_m=0.6, color="#12ab9f", **at)
+    assert (own.wall_m, own.color) == (0.6, "#12ab9f")
     for bad in (
         {"kind": "guardrail", "style": "bars"}, {"kind": "guardrail", "height_m": 1.0}, {"kind": "railing", "height_m": 0.2},
         {"kind": "pavement", "height_m": 0.4}, {"kind": "guardrail", "color": "red"}, {"kind": "tape_line", "color": "blue"},
+        {"kind": "railing", "color": "#12AB9F0"}, {"kind": "railing", "color": "beige"}, {"kind": "railing", "wall_m": 0.5},
+        {"kind": "tape_line", "color": "#12ab9f"},
     ):  # fmt: skip
         with pytest.raises(ValidationError):
             RoadsideRun(**bad, **at)
@@ -1927,3 +1931,33 @@ def test_what_is_measured_at_a_bridges_edge_is_what_it_gets():
     assert kinds(Guard(100.0, 230.0, 0.83, True)) == {"parapet": 0.83}
     assert kinds(Guard(100.0, 230.0, 0.75, False)) == {"guardrail": None}
     assert kinds(Guard(100.0, 230.0, 0.83, True), parapets=False) == {"guardrail": None}
+
+
+def test_a_bridge_gets_the_railing_its_photos_show(tmp_path):
+    """Its style, its colour and its low wall's height; a heavy rail as low as a guardrail is one."""
+    from acr_map_generator.process.bridge_guards import Guard
+
+    cl, hw, cf = road()
+
+    def built(guard):
+        plan = rs.plan_roadside(
+            Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), structures=BRIDGE, guards={"right": [guard]}
+        )
+        there = [r for r in plan.runs if r["side"] == "right" and r["from_m"] < 200 and r["to_m"] > 130]
+        return there, rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
+
+    seen = Guard(100.0, 230.0, 1.1, False, 4.0, 0.0, "wall_bars", "#12ab9f", 0.6)
+    (run,), (obj, meshes, _) = built(seen)
+    assert (run["style"], run["color"], run["wall_m"], run["height_m"]) == ("wall_bars", "#12ab9f", 0.6, 1.1)
+    name = rs.RAILING_TEMPLATE + "bars_12ab9f"
+    texture = obj["templates"][name]["acr_texture"]
+    assert meshes[name][3] == "railing_12ab9f"
+    assert {round(i["transform"]["scale"][1], 2) for i in obj["instances"] if i["template"] == name} == {0.5}
+    rs.railings.write_own_colours(tmp_path, {None, rs.railings.TEXTURE, texture})
+    assert [p.name for p in (tmp_path / "render").iterdir()] == ["railing_12ab9f.dds"]
+
+    low = seen._replace(height_m=0.75, wall_m=None)
+    (run,), _ = built(low._replace(style="rails"))
+    assert run["kind"] == "guardrail"
+    (run,), _ = built(low._replace(style="guarded"))
+    assert (run["kind"], run.get("height_m")) == ("railing", None)  # what was measured is the guardrail before it

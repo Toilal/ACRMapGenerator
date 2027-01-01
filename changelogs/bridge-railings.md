@@ -6,4 +6,8 @@
   its height and its colour, for one side or both. The walls are the game's own pieces; the
   railings and the heavy barrier, which the game has none of, are the generator's own in the metal of one of the game's
   railings, or in the colour you choose.
+- **What the railings really look like** is read in the open street photos of Panoramax during Fetch, where there are
+  some of the bridge: upright bars, a heavy barrier, bars behind a guardrail or on a low wall (with its height), and
+  their colour. Without photos nothing changes, and what was read can be changed in Props, which now takes any colour
+  and the low wall's height. Stages that used photos credit Panoramax's contributors.
 - **Pavements on bridges** are measured too, from the deck's points in the point cloud.

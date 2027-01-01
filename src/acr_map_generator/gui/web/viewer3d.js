@@ -1013,7 +1013,8 @@ async function roadsidePieces(rs, loader, offset) {
     } catch (e) {
       console.error(tpl, e); // its box then
     }
-    const colour = ROADSIDE_COLOURS[node.material?.name] ?? 0x9a9a9a;
+    const painted = /^railing_([0-9a-f]{6})$/.exec(node.material?.name); // a railing's own colour
+    const colour = painted ? parseInt(painted[1], 16) : ROADSIDE_COLOURS[node.material?.name] ?? 0x9a9a9a;
     shape = shape || [{ geometry: node.geometry, material: new THREE.MeshLambertMaterial({ color: colour, side: THREE.DoubleSide }) }];
     const placed = ([x, y, z, qx, qy, qz, qw, sx, sy, sz]) => m.compose(p.set(x, y, z), q.set(qx, qy, qz, qw), k.set(sx, sy, sz));
     const meshes = shape.map(({ geometry, material }) => {

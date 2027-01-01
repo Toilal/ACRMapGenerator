@@ -1209,7 +1209,7 @@ def _runs(stage, road, dtm, roads, start: float) -> list[dict]:
         return []
     if rs.runs is not None:
         return dug_runs(runs_in_metres(stage, road.cl, road.s)[0], start)
-    from ..process.pavements import load_guards
+    from ..process.bridge_photos import load_guards
     from ..process.scenery import rock_at
 
     return plan_roadside(

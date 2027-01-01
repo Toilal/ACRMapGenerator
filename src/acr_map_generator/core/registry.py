@@ -23,7 +23,18 @@ if TYPE_CHECKING:
 
     from .copc import Points
 
-KINDS = ("terrain", "roads", "imagery", "canopy", "pointcloud", "landcover", "landuse", "groundcover", "treeheight")
+KINDS = (
+    "terrain",
+    "roads",
+    "imagery",
+    "canopy",
+    "pointcloud",
+    "landcover",
+    "landuse",
+    "groundcover",
+    "treeheight",
+    "streetphoto",
+)
 
 USER_AGENT = "acr-map-generator/0.1"
 
@@ -251,6 +262,33 @@ class GroundCoverProvider(Provider, Protocol):
     def fetch_classes(self, bbox: tuple[float, float, float, float], px: int, crs: str) -> np.ndarray:
         """(px, px) uint8 over bbox in `crs`, north up: SEALED, UNSEALED, BUILT or 0. Raises requests' exceptions, an
         OSError or a ValueError where the server does not answer as it should."""
+        ...
+
+
+@dataclass(frozen=True)
+class StreetPhoto:
+    """A 360° photo taken from the road (equirectangular, its middle towards `heading`)."""
+
+    id: str
+    taken: str  # ISO date and time
+    drive: str  # the photos of one drive, or walk, share it
+    lon: float
+    lat: float
+    heading: float  # degrees from north, clockwise
+    licence: str
+    url: str
+
+
+class StreetPhotoProvider(Provider, Protocol):
+    """streetphoto: 360° photos taken along roads (process/bridge_photos.py). Both raise requests' exceptions, a KeyError
+    or a ValueError where the server does not answer as it should."""
+
+    def photos(self, bbox: tuple[float, float, float, float]) -> list[StreetPhoto]:
+        """Those taken in bbox (west, south, east, north, WGS84)."""
+        ...
+
+    def fetch_photo(self, photo: StreetPhoto) -> bytes:
+        """Its JPEG, about 2048 x 1024 px."""
         ...
 
 

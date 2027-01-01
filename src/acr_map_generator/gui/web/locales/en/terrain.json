@@ -254,6 +254,8 @@
   "terrain.barrier.rails": "Heavy barrier",
   "terrain.barrier.parapet": "Parapet",
   "terrain.barrier.height": "Height",
+  "terrain.barrier.low": "The low wall's height",
+  "terrain.barrier.color.own": "Another colour",
   "terrain.barrier.both": "Both sides of the bridge",
   "terrain.barrier.did": "Now: {{name}}",
   "terrain.barrier.high": "Height set: {{m}}",
