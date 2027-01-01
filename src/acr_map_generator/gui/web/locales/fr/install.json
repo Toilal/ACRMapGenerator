@@ -33,6 +33,7 @@
   "install.req.work": "Dossier de travail du builder sur le disque du jeu",
   "install.req.work.notChosen": "le dossier de travail du builder n'est pas choisi : choisissez-en un sur le disque du jeu dans les Réglages",
   "install.req.work.inApp": "{{path}} est dans le dossier de l'application, qui est en lecture seule : choisissez-en un autre sur le disque du jeu",
+  "install.req.work.characters": "{{path}} a dans son chemin un caractère que le builder ne peut pas utiliser (un parmi , ; [ ]) : choisissez-en un autre sur le disque du jeu",
   "install.req.work.otherDrive": "{{path}} n'est pas sur le disque du jeu ({{game}}) : le builder crée des liens physiques vers les fichiers du jeu",
   "install.req.usmap": "Mappings (usmap) de la version du jeu",
   "install.req.legacy": "Niveau hôte extrait du jeu",

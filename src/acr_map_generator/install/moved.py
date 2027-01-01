@@ -39,7 +39,7 @@ def bring_along(old: Path | None, new: Path, game: Path | None) -> list[str]:
         ids = [a for a in ids if (folders.specs_dir(old) / f"{a.lower()}.json").is_file()]
         for acr in ids:
             name = f"{acr.lower()}.json"
-            built = folders.container(acr, folders.dist_dir(old)).is_file()
+            built = folders.built(acr, folders.dist_dir(old))
             for f in _files(acr, folders.dist_dir(old) if built else mods):
                 _link(f, folders.dist_dir(new) / f.name)
             # copies: the app writes these again in place
@@ -61,19 +61,19 @@ def bring_along(old: Path | None, new: Path, game: Path | None) -> list[str]:
 
 def unknown(work: Path, game: Path, but: set[str]) -> str | None:
     """Why an install would take stages out of the game unasked, None when it would not: their containers are in ~mods,
-    and this work folder has no build of them. `but`: the ACR ids (lowercase) that are installed or taken out now."""
+    and this work folder has no whole build of them (status.installed_with leaves those out). `but`: the ACR ids
+    (lowercase) that are installed or taken out now."""
     mods, start, end = folders.mods_dir(game), f"{folders.PREFIX}_s_", "_P"
     there = {f.stem[len(start) : -len(end)].lower() for f in mods.glob(f"{start}*{end}.utoc")}
     lost = sorted(
         a
         for a in there - but
-        if not (folders.specs_dir(work) / f"{a}.json").is_file()
-        or not folders.container(a, folders.dist_dir(work)).is_file()
+        if not (folders.specs_dir(work) / f"{a}.json").is_file() or not folders.built(a, folders.dist_dir(work))
     )
     if not lost:
         return None
     return (
-        f"these stages are in the game, but the builder work folder {work} has no build of them, so the install would "
-        f"take them out: {', '.join(lost)}. Choose the work folder they were installed from in Settings, or install "
+        f"these stages are in the game, but the builder work folder {work} has no whole build of them, so the install "
+        f"would take them out: {', '.join(lost)}. Choose the work folder they were installed from in Settings, or install "
         f"them again together with this one. To give them up, delete their files ({start}<id>{end}.*) from {mods}"
     )

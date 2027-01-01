@@ -22,6 +22,8 @@ function reqDetail(d) {
   // the work folder's other problems (install/folders.py work_problem): a path in fixed words
   const inApp = " is in the app's own folder, which is read only: choose another one on the game's drive";
   if (d.endsWith(inApp)) return t("install.req.work.inApp", { path: d.slice(0, -inApp.length) });
+  const characters = " has a character in its path that the builder cannot use (one of , ; [ ]): choose another one on the game's drive";
+  if (d.endsWith(characters)) return t("install.req.work.characters", { path: d.slice(0, -characters.length) });
   const otherDrive = [" is not on the game's drive (", "): the builder hard-links the game's files"];
   const at = d.indexOf(otherDrive[0]);
   if (at > 0 && d.endsWith(otherDrive[1])) return t("install.req.work.otherDrive", { path: d.slice(0, at), game: d.slice(at + otherDrive[0].length, -otherDrive[1].length) });
