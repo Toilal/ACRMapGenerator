@@ -170,3 +170,17 @@ def test_uninstall_takes_out_what_is_installed(run, stages):
     assert run("uninstall", "--all", "other")[0] == 1
     code, out, _ = run("uninstall", "--all", "rally_ss1")  # a stage, not a project
     assert code == 1 and "no project 'rally_ss1'" in out and "out" not in stages
+
+
+@pytest.mark.parametrize("command", ["build", "status", "validate", "stage-ir", "preview"])
+def test_a_stage_that_is_not_there_is_said_in_one_line(run, command):
+    code, out, err = run(command, "nope_ss1")
+    assert code == "no stage 'nope_ss1' (see: acr-map-generator list)" and not out + err
+
+
+@pytest.mark.parametrize("command", ["build", "status", "validate", "stage-ir", "preview"])
+def test_a_stage_file_that_does_not_load_is_said_without_a_traceback(run, command):
+    assert run("new", "rally", "--name", "Rally", "--country", "FR")[0] == 0
+    assert run("new", "rally_ss1")[0] == 0  # its TODOs not filled in
+    code, out, _ = run(command, "rally_ss1")
+    assert "fill in the TODO values" in (out if code == 1 else str(code))

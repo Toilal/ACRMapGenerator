@@ -13,6 +13,7 @@ classification), whatever comes after (RGB, NIR, waveform). Classes follow ASPRS
 from __future__ import annotations
 
 import hashlib
+import json
 import queue
 import struct
 import threading
@@ -33,6 +34,7 @@ HEAD_BYTES = 65536  # header and VLRs (COPC info, LAZ VLR) fit in this
 # A server (the Géoplateforme) sometimes never answers a request (about 1 in 10 at times) while the same one asked again comes
 # at once: a request with no byte for this long is asked again straight away, not after 120 s.
 READS = (15, 15, 60, 120)  # the read timeout of each try (s): a range begins in about 1 s; later tries wait longer
+KEPT_DAYS = 30  # a list of files kept on disk is asked for again after that: for those published since
 
 
 def _point_dtype(record_len: int) -> np.dtype:
@@ -78,6 +80,14 @@ def _put(f: Path, data: bytes) -> None:
     tmp = f.with_suffix(".part")
     tmp.write_bytes(data)
     tmp.replace(f)
+
+
+def _has_files(listing: bytes) -> bool:
+    """Whether a provider's list of files (GeoJSON) has any. ValueError: it is no such list (a server's error text)."""
+    try:
+        return bool(json.loads(listing)["features"])
+    except (KeyError, TypeError):
+        raise ValueError("no list of files") from None
 
 
 def _merge(chunks: list[tuple[int, int, int]], gap: int) -> list[list[int]]:
@@ -127,10 +137,44 @@ class Reader:
         self, url: str, cache: Path, rng: tuple[int, int] | None = None, params: dict | None = None, store: bool = True
     ) -> bytes:
         """GET (a byte range of) url, cached under cache/ (unless not `store`); never faster than one request per
-        `gap` s."""
+        `gap` s. With params it is a list of the provider's files: _listing."""
         f = _path(cache, url, rng, params)
+        if params:
+            return self._listing(url, f, params)
         if f.exists():
             return f.read_bytes()
+        data = self._ask(url, rng)
+        if store:
+            _put(f, data)
+        return data
+
+    def _listing(self, url: str, f: Path, params: dict) -> bytes:
+        """A list of files, kept in f for KEPT_DAYS: points do not change, but files are published later. One that is
+        empty or cannot be read is not kept, and asked for again where it is there. Without a good answer the kept
+        one serves, however old."""
+        had = f.read_bytes() if f.exists() else None
+        if had is not None:
+            try:
+                had = had if _has_files(had) else None
+            except ValueError:
+                had = None
+            if had and time.time() - f.stat().st_mtime < KEPT_DAYS * 86400:
+                return had
+        try:
+            data = self._ask(url, params=params)
+            good = _has_files(data)
+        except (RuntimeError, ValueError) as e:
+            if had:
+                return had
+            if isinstance(e, ValueError):
+                raise RuntimeError(f"the server's list of point cloud files cannot be read, try again: {url}") from None
+            raise
+        if good:
+            _put(f, data)
+        return data if good or not had else had
+
+    def _ask(self, url: str, rng: tuple[int, int] | None = None, params: dict | None = None) -> bytes:
+        """The server's answer, asked for again where none comes."""
         headers = {"User-Agent": USER_AGENT}
         if rng:
             headers["Range"] = f"bytes={rng[0]}-{rng[1] - 1}"
@@ -153,8 +197,6 @@ class Reader:
         else:
             status = r.status_code if r is not None else repr(err)
             raise RuntimeError(f"point cloud request failed ({status}): {url}")
-        if store:
-            _put(f, r.content)
         return r.content
 
     def _each(self, url: str, cache: Path, ranges: list[tuple[int, int]]) -> Iterator[tuple[tuple[int, int], bytes]]:

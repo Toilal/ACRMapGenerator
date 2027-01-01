@@ -191,3 +191,29 @@ def test_a_new_line_far_away_forgets_the_roads_fetched(monkeypatch):
     assert asked[-1].east - asked[-1].west > asked[0].east - asked[0].west
     d.snap([26.48, 58.03])  # Estonia: its own area and coordinates, not half of Europe
     assert asked[-1].east - asked[-1].west < 1 and asked[-1].crs != asked[0].crs
+
+
+def test_the_roads_follow_a_renamed_project(tmp_path):
+    """Saved or not, they go where the project's folder is: no folder of its other name is made."""
+    import shutil
+
+    from conftest import EXAMPLE
+
+    from acr_map_generator.core import stage as stage_mod
+    from acr_map_generator.session import Session
+
+    projects = stage_mod.PROJECTS_DIR
+    shutil.copytree(EXAMPLE, projects / "la_fauge")
+    s = Session(projects / "la_fauge" / "la_fauge.acrmg")
+
+    def draw_outside():
+        (s.drawer().root / "import").mkdir(parents=True, exist_ok=True)  # as _cached_roads does
+        return [p.name for p in projects.iterdir()]
+
+    assert draw_outside() == ["la_fauge"]
+    for name, old, new in (("Other", "la_fauge", "other"), ("La Fauge", "other", "la_fauge")):
+        s.edit_location(name)
+        assert draw_outside() == [old]
+        s.apply_moves()
+        s.save()
+        assert draw_outside() == [new]
