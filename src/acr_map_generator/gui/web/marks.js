@@ -291,7 +291,7 @@ async function afterSave(r, what) {
   const view = { center: map.getCenter(), zoom: map.getZoom() }; // the map stays where it was
   // Build's line refining goes on after the save, with its undo (the line saved is the line refined)
   const refining = state.stepNo === STEP.build && build.vertsKey ? { pinEdit: build.pinEdit, verts: build.verts, base: build.base, undo: build.undo, redo: build.redo, key: build.vertsKey } : null;
-  await openFile(r.file, true);
+  await openFile(r.file, true, true);
   const o = id && state.outlines.find((x) => x.stage_id === id);
   if (o) await selectStage(o, true); // keep the view: a save changes nothing on the map
   if (refining && o && o.label === refining.key && state.stepNo === STEP.build) {
