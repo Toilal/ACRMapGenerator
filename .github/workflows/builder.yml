@@ -39,7 +39,8 @@ jobs:
 
       # GitHub's machines have a newer SDK too, which dotnet would take
       - name: Use the .NET SDK 10
-        run: Set-Content global.json '{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }'
+        run: |
+          Set-Content global.json '{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }'
 
       - name: Install Rust (stable)
         run: rustup toolchain install stable --profile minimal
