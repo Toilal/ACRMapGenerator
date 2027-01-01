@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .. import menu_pictures
 from .. import native_terrain_texturing as ntt
+from ..core.english import in_english
 from ..core.files import console_text
 from ..job import Cancelled, Job
 from . import folders, kept, lock, moved, needs, prebuilt, stage_spec, status
@@ -154,8 +155,9 @@ def lost_ir(work: Path, keep: set[str]) -> str | None:
 
 
 def _decode(raw: bytes) -> str:
-    """A line of the builder's output: UTF-8, else the console's code page; without colour codes."""
-    return ANSI.sub("", console_text(raw))
+    """A line of the builder's output: UTF-8, else the console's code page; without colour codes, Windows'
+    own errors in English."""
+    return in_english(ANSI.sub("", console_text(raw)))
 
 
 class InstallJob(Job):
@@ -288,10 +290,10 @@ class InstallJob(Job):
         except Exception as e:  # noqa: BLE001 - shown in the app
             state = "failed"
             with self._lock:
-                self.error = str(e)
+                self.error = in_english(str(e))
                 self.failed_stage, self.failed_step = self.stage, self.step
                 if not self.reasons:  # a step of the app's own (keep spec, credits): its exception says why
-                    self.reasons = [str(e)]
+                    self.reasons = [self.error]
                 for s in self.steps:
                     if s["status"] == "running":
                         s["status"] = "failed"
