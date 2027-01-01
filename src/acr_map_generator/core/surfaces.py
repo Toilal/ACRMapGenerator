@@ -97,6 +97,8 @@ OTHER_MESH_MATERIALS = {
     "pavement_cobbles": ("PavementCobbles", "PM_SurfaceTarmacSmooth"),
     "pavement_gravel": ("PavementGravel", "PM_SurfaceGravelHard"),
     "kerb": ("Kerb", "PM_SurfaceTarmacSmooth"),
+    # the underside and sides of a bridge's deck (export/bridge_gap.py), drawn as concrete (ground_look_BridgeDeck)
+    "bridge": ("BridgeDeck", "PM_SurfaceConcrete"),
     # the painted lines on a tarmac road ([road_lines]: export/road_lines.py), drawn as paint (ground_look_RoadLine)
     "road_line": ("RoadLine", "PM_SurfaceTarmacSmooth"),
 }

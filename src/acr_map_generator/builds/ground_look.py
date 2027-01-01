@@ -236,7 +236,7 @@ def code_looks() -> dict[str, str]:
             out[code] = "verge"
         elif m in ("pavement_asphalt", "pavement_beige"):
             out[code] = {"pavement_asphalt": TARMAC, "pavement_beige": BEIGE}[m]
-        elif m.startswith(("ditch_concrete", "pavement", "kerb")):
+        elif m == "bridge" or m.startswith(("ditch_concrete", "pavement", "kerb")):
             out[code] = CONCRETE
         elif m.startswith(("ditch_dirt", "ditch_earth")):
             out[code] = "dirt"

@@ -487,6 +487,7 @@ def _terrain_tiles(
         road_lines=paint,
         banks=banks,
         pavement=rs_plan.pavement if rs_plan is not None else None,
+        bridges=[(x["from_m"], x["to_m"]) for x in road.props.get("structures", [])],
         **coarser,
     )
 
@@ -867,7 +868,9 @@ def export_stage_ir(
     say_part("stage file")
     # Self-checks (same intent as the DR2 exporter's validation block)
     up = []
-    for v in prims.values():
+    for code, v in prims.items():
+        if code == surfaces["bridge"]:  # a deck's underside and sides
+            continue
         a, b, c = pos[v[:, 0]], pos[v[:, 1]], pos[v[:, 2]]
         up.append(np.cross(b - a, c - a)[:, 1] > 0)
     ccw = float(np.concatenate(up).mean())
