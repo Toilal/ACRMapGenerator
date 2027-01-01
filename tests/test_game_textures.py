@@ -301,12 +301,12 @@ def test_the_command_line_finds_and_gets_them(pc, listed, tmp_path, monkeypatch,
     monkeypatch.setattr(cli, "migrate_old_work", lambda: None)
     assert run("find", "sm_", "wall") == [f"{MODEL}\t10"]
     out, raw = tmp_path / "out", "acr/Config/DefaultGame.ini"
-    run("get", MODEL, f"{MODEL}.json", raw, GRASS, "--out", str(out))
+    run("extract", MODEL, f"{MODEL}.json", raw, GRASS, "--out", str(out))
     assert (out / "Game/Props/Walls/SM_Wall.model").is_file() and (out / "Game/Props/Walls/SM_Wall.json").is_file()
     assert (out / raw).read_text() == f"bytes of {raw}" and (out / f"{GRASS[1:]}.dds").is_file()
-    assert run("get", GRASS) == [f"{GRASS}\t{gt.kept([GRASS])[GRASS]}"]
+    assert run("extract", GRASS) == [f"{GRASS}\t{gt.kept([GRASS])[GRASS]}"]
     with pytest.raises(SystemExit):
-        run("get", "../x")
+        run("extract", "../x")
     assert "not read: ../x" in capsys.readouterr().err
 
 

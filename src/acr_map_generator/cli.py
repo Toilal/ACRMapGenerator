@@ -17,7 +17,7 @@ acr-map-generator pack <project> [stage ...] [--out DIR]   a stage pack to share
 acr-map-generator stage-ir <id> [--fit-host | --from-m A --to-m B] [--id ID]   one-off IR export
 acr-map-generator preview <id>               hillshade PNG with roads, route and centreline
 acr-map-generator sources [kind]             data providers
-acr-map-generator game-files find WORD ... | get PATH ... [--out DIR]   files of your installed game
+acr-map-generator game-files find WORD ... | extract PATH ... [--out DIR]   files of your installed game
 """
 
 from __future__ import annotations
@@ -548,15 +548,17 @@ def main() -> None:
 
     p = sub.add_parser(
         "game-files",
-        help="files of your installed game: find them by name, get them",
+        help="files of your installed game: find them by name, extract them",
         description="find WORD...: the files of the game with each of these words in their path (* and ? allowed), with "
-        "their bytes. get PATH...: a package (/Game/...) as the 3D view has it, a texture as .dds, a mesh or a material as "
+        "their bytes. extract PATH...: a package (/Game/...) as the 3D view has it, a texture as .dds, a mesh or a material as "
         ".model; /Game/....json: all that is read in it; any other path, as acr/Content/....uasset: its bytes. They are "
         "kept in the app data folder. They are the game's: for yourself only.",
     )
-    p.add_argument("action", choices=("find", "get"))
+    p.add_argument("action", choices=("find", "extract"))
     p.add_argument("what", nargs="+", metavar="WORD or PATH")
-    p.add_argument("--out", metavar="DIR", help="with get: copy them there too, in the folders they have in the game")
+    p.add_argument(
+        "--out", metavar="DIR", help="with extract: copy them there too, in the folders they have in the game"
+    )
     p.set_defaults(func=cmd_game_files)
 
     p = sub.add_parser("sources", help="list data providers")

@@ -6,7 +6,7 @@ mappings), and says so when something is missing. It never starts the game, and 
 
 ```
 acr-map-generator game-files find fence sm_             each of these words in the path; * and ? as in a file's name
-acr-map-generator game-files get /Game/Props/Walls/ConcreteWallA/SM_ConcreteWallA1 --out somewhere
+acr-map-generator game-files extract /Game/Props/Walls/ConcreteWallA/SM_ConcreteWallA1 --out somewhere
 ```
 
 | Asked for | What comes |

@@ -1,7 +1,7 @@
 ### Added
 
 - **Find and read any file of your installed game** (#745): `acr-map-generator game-files find` looks for them by name, and
-  `get` reads them: a texture, a mesh or a material as the 3D view has it, all that is read in a package as `.json`, or the
+  `extract` reads them: a texture, a mesh or a material as the 3D view has it, all that is read in a package as `.json`, or the
   file itself. What is read stays on your PC. How: docs/game-files.md.
 
 ### Changed
