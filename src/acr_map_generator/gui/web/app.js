@@ -15,15 +15,18 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-function reportError(msg) {
+// logged: what the Log gets, when msg is not in English (reportText)
+function reportError(msg, logged = msg) {
   try {
     // kept for the Log too (Copy, for a bug report), and shown there now
-    window.pywebview && window.pywebview.api.page_error(String(msg)).then(pullLog, () => {});
+    window.pywebview && window.pywebview.api.page_error(String(logged)).then(pullLog, () => {});
   } catch (_) {}
   const s = document.getElementById("status");
   // in the language chosen once its text is in (an error can come before)
   if (s) s.textContent = window.i18next && i18next.isInitialized ? t("map.error", { msg }) : "Error: " + msg;
 }
+// a text of the app as an error: shown in the language chosen, in the Log in English
+const reportText = (key, opts) => reportError(t(key, opts), inEnglish(key, opts));
 window.addEventListener("error", (e) => {
   // not a fault: a size changed by a ResizeObserver's own callback is drawn in the next frame, and the browser says so
   if (/^ResizeObserver loop/.test(e.message)) return;

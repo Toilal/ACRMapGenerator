@@ -567,7 +567,7 @@ function newStage() {
   if (asked === null) return; // Esc / Cancel: no new stage (OK on an empty box leaves the place empty)
   const place = asked.trim();
   if (state.outlines.some((o) => shown(o).toLowerCase() === name.toLowerCase())) {
-    reportError(t("route.new.taken", { stage: name }));
+    reportText("route.new.taken", { stage: name });
     return;
   }
   setStep(STEP.route); // drawn there, whichever step asked

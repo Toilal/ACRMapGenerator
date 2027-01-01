@@ -1824,7 +1824,7 @@ $("scenery-clearance").onchange = (e) => {
   const max = Number(e.target.max) || 5;
   const v = Math.round(Number(e.target.value) * 100) / 100;
   if (e.target.value === "" || !Number.isFinite(v) || v < min - 1e-9 || v > max) {
-    reportError(t("terrain.scenery.clearance.bad", { min: min.toFixed(2), max: max.toFixed(2) }));
+    reportText("terrain.scenery.clearance.bad", { min: min.toFixed(2), max: max.toFixed(2) });
     return terrain.renderScenery();
   }
   terrain.setScenery({ clearance_m: v }, t("terrain.scenery.clearance.set", { m: v.toFixed(2) }));

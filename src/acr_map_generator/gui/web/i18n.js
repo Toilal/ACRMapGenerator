@@ -15,6 +15,8 @@ const LOCALE_PARTS = ["app", "map", "route", "terrain", "props", "pacenotes", "c
 function t(key, opts) {
   return window.i18next && i18next.isInitialized ? i18next.t(key, opts) : key;
 }
+// the same text in English, for the Log: others read it in a bug report (reportText)
+const inEnglish = (key, opts) => t(key, { ...opts, lng: "en" });
 
 // the page's marked text in the language chosen, under root (the whole page, or a part made later)
 function translatePage(root = document) {
