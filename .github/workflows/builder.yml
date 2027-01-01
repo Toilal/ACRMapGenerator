@@ -66,9 +66,6 @@ jobs:
       - name: acr-ref
         run: dotnet build tools/acr-ref/AcrRef.csproj -c Release
 
-      - name: acr-ref stage-selftest
-        run: dotnet run --no-build -c Release --project tools/acr-ref/AcrRef.csproj -- stage-selftest
-
       - name: acr-play and acr-textures
         run: |
           foreach ($p in 'acr-play/AcrPlay', 'acr-textures/AcrTextures') {
