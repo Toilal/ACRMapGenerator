@@ -170,11 +170,26 @@ def test_the_default_work_folder_stays_once_it_was_used(tmp_path, monkeypatch):
     assert install.work_dir() == default
 
 
+def test_a_default_work_folder_left_unused_is_not_taken_as_used(tmp_path, monkeypatch):
+    """Change... makes the default folder to open in it: another one chosen then leaves nothing in it."""
+    from acr_map_generator.core import paths
+
+    monkeypatch.delenv("ACRXS_WORK", raising=False)
+    default, game = paths.app_data_dir() / "builder", tmp_path / "game"
+    default.mkdir(parents=True)
+    assert install.bring_along(default, tmp_path / "chosen", game) == []
+    assert not any(default.iterdir())
+    monkeypatch.setattr(install.folders, "same_drive", lambda a, b: False)
+    monkeypatch.setattr(install.folders, "game_dir", lambda: game)
+    assert install.work_dir() is None
+
+
 def test_a_whole_drive_is_no_work_folder(tmp_path, monkeypatch):
     from acr_map_generator.core import paths
     from acr_map_generator.gui.api import Api
 
     monkeypatch.setattr(install.folders, "game_dir", lambda: tmp_path / "game")
+    monkeypatch.setattr(install.folders, "same_drive", lambda a, b: True)  # a temporary folder can be on another one
     assert "whole drive" in Api().set_builder_work(tmp_path.anchor)["error"]
     assert "builder_work" not in paths.load_settings()
 
