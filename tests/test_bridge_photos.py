@@ -300,3 +300,11 @@ def test_a_busy_server_is_waited_for(monkeypatch):
     monkeypatch.setattr(panoramax.time, "sleep", waits.append)
     assert [p.id for p in registry.get("streetphoto", "panoramax").photos((2, 47, 3, 48))] == ["a-b"]
     assert 7.0 in waits
+
+
+def test_a_bridges_two_guards_are_read_in_the_same_photos_when_one_is_longer():
+    left, right, other = (Guard(a, b, 0.8, True, 5.0, 0.0) for a, b in ((60.0, 120.0), (100.0, 160.0), (300.0, 320.0)))
+    assert bp._bridges({"left": [left], "right": [right, other]}) == [
+        (100.0, 120.0, {"left": left, "right": right}),
+        (300.0, 320.0, {"right": other}),
+    ]

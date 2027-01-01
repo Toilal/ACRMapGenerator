@@ -21,6 +21,7 @@ place across the road, its height, the pavement's width and the lowered stretche
 
 from __future__ import annotations
 
+import itertools
 import json
 from collections import Counter
 from dataclasses import dataclass, field, replace
@@ -36,7 +37,7 @@ from ..core.curve import arc_length, left_normals, resample
 from ..core.registry import BUILT, SEALED, UNSEALED
 from ..core.stage import Stage, pointcloud_cache
 from . import bridge_guards, pavement_surface
-from .bridge_guards import line_print
+from .bridge_guards import FOLLOW_M, line_print
 
 GROUND, BUILDING, DECK = 2, 6, 17  # ASPRS classes
 NOT_THINGS = (7, 9, 18)  # noise, water
@@ -501,7 +502,7 @@ def _points(stage: Stage, line: np.ndarray, spans=()) -> tuple[np.ndarray, np.nd
     lo, hi = pts.min(axis=0) - BUILT_REACH, pts.max(axis=0) + BUILT_REACH
     tree, ground, built, decks, bridges = cKDTree(pts), [], [], [], []
     m = arc_length(pts)
-    on = pts[np.any([(m >= a) & (m <= b) for a, b in spans], axis=0)] if spans else pts[:0]
+    on = pts[np.any([(m >= a - FOLLOW_M) & (m <= b + FOLLOW_M) for a, b in spans], axis=0)] if spans else pts[:0]
     on = cKDTree(on) if len(on) else None
     for tile in provider.tiles((*lo, *hi), cache):
         p, _ = provider.read_near(tile["url"], pts, BUILT_REACH, cache)
@@ -535,8 +536,20 @@ def _guards(points: np.ndarray, c: dict, spans) -> dict[str, list[bridge_guards.
     s, lat, z = _located(points, c["cl"], arc_length(c["cl"]), c["cf"], REACH)
     for name, sign in SIDES:
         found = (bridge_guards.measure(s, lat * sign, z, a, b) for a, b in spans)
-        out[name] = [g for g in found if g is not None]
+        out[name] = _apart([bridge_guards.followed(g, s, lat * sign, z) for g in found if g is not None], spans)
     return out
+
+
+def _apart(guards: list[bridge_guards.Guard], spans) -> list[bridge_guards.Guard]:
+    """Those of two bridges close together each end half-way between the bridges, where they would overlap."""
+    guards = sorted(guards, key=lambda g: g.from_m)
+    for i, (g, after) in enumerate(itertools.pairwise(guards)):
+        if g.to_m > after.from_m:
+            end = max(b for a, b in spans if a >= g.from_m and b <= g.to_m and a < after.to_m)
+            start = min(a for a, b in spans if a >= after.from_m and b <= after.to_m and b > g.from_m)
+            m = (end + start) / 2
+            guards[i], guards[i + 1] = g._replace(to_m=m), after._replace(from_m=m)
+    return guards
 
 
 def build_pavements(stage: Stage) -> Path:

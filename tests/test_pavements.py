@@ -438,3 +438,14 @@ def test_a_pavement_on_a_bridge_is_found_and_as_wide_as_its_deck():
     assert find(None) == []
     (r,) = find(deck)
     assert r.width_m == pytest.approx(1.4, abs=0.1) and r.from_m == pytest.approx(FROM, abs=0.5)
+
+
+def test_the_guards_of_two_bridges_close_together_do_not_overlap():
+    from acr_map_generator.process.bridge_guards import Guard
+    from acr_map_generator.process.pavements import _apart
+
+    a, b = (Guard(x, y, 0.8, True, 5.0, 0.0) for x, y in ((60.0, 175.0), (110.0, 230.0)))
+    assert [(g.from_m, g.to_m) for g in _apart([b, a], [(100.0, 120.0), (160.0, 180.0)])] == [
+        (60.0, 140.0),
+        (140.0, 230.0),
+    ]

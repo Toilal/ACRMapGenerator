@@ -52,7 +52,8 @@ needs is listed in its `build/manifest.json` ([licensing.md](licensing.md)).
 
 ## Street photos at bridges
 
-The point cloud shows how high a bridge's railing is, where it stands and whether it is a wall, not its bars nor its
+The point cloud shows how high a bridge's railing is, where it stands, how far it goes on past the bridge (100 m at most)
+and whether it is a wall, not its bars nor its
 colour. For each side it measured, `process/bridge_photos.py` asks [Panoramax](https://panoramax.fr)'s catalogue for the
 360° photos taken on the bridge and reads up to 12 of them, of the newest drives (about 0.5 MB each, kept in
 `build/bridge_photos/`). `process/railing_photos.py` draws the railing's upright plane flat, at the distance and height
