@@ -348,6 +348,7 @@ function spacePresses() {
   return !!f && f.matches("button, input, select, textarea, summary") && (!byMouse || !!f.closest("dialog"));
 }
 document.addEventListener("keydown", (e) => {
+  if (!e.key) return; // a suggestion picked in a text box sends a keydown without a key (#748)
   // no reload: it would lose unsaved edits (left on with ACRMG_GUI_DEBUG=1)
   if ((e.key === "F5" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r")) && !(state.info && state.info.debug)) {
     e.preventDefault();
