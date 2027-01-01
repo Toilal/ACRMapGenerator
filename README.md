@@ -41,7 +41,7 @@ on the wiki.
 >   the open data. Each stage's CREDITS.md holds both.
 > - **Do not share the game files (pak).** They hold the game's own assets and conflict with other mods. Share the
 >   stage's design instead.
-> - **Selling needs permission first.** Ask in an issue. The supporter option of ACRMG Hub (in development) is not
+> - **Selling needs permission first.** Ask in an issue. The supporter option of ACRMG Hub is not
 >   selling and needs none.
 > - **Unofficial fan tool.** Not affiliated with or endorsed by the game's makers. Stages are for offline,
 >   single-player play.
@@ -97,7 +97,7 @@ For what changed, see the [CHANGELOG](CHANGELOG.md); for what is next, the [road
   description) name ACR Map Generator with a link here, and the open data. The data's licences require their
   credit; it is not optional. Removing the tool's credit breaks the terms and ends your right to use the official
   builds. Free distribution needs nothing more. Selling needs permission first: ask in an issue. The supporter option
-  of ACRMG Hub (in development) is not selling and needs none.
+  of ACRMG Hub is not selling and needs none.
 - **Do not share the game files made from a stage** (`.pak`, `.ucas`, `.utoc`): they hold Assetto Corsa Rally's own
   assets, and conflict with other mods. Share its design or its Stage IR: each player's PC builds the stage with its
   own copy of the game.
@@ -145,6 +145,10 @@ development time, testing in the game, and keeping up the tools it needs.
 Besides donating, you can help like this:
 
 - Star the repository, and share the stages you make together with their credits.
+- If you make stages, you can share them on [ACRMG Hub](https://hub.acrmg.com) as supporter stages: only people who
+  support ACRMG on Ko-fi can install them. Free is the default, and the choice is yours: you can also open them to
+  supporters first, and make them free for everyone later. The support goes to ACRMG's development and servers, not to
+  the stage's author ([terms](TERMS.md#stages-for-supporters-on-acrmg-hub)).
 - When something goes wrong, tell us in an [issue](https://github.com/icq4ever/ACRMapGenerator/issues) with the log.
 - If you know of open LiDAR or aerial imagery in your country or any other, tell us in [#38](https://github.com/icq4ever/ACRMapGenerator/issues/38).
 
@@ -258,6 +262,7 @@ folder, never in the repository ([docs/menu-images.md](docs/menu-images.md)).
 - [docs/glossary.md](docs/glossary.md): what ACRMG makes, and the words used for the map and the data
 - [docs/architecture.md](docs/architecture.md): code layout, pipeline, adding data sources, stage files, conventions
 - [docs/projects.md](docs/projects.md): projects, the projects folder and what is in it, moving a project
+- [docs/game-files.md](docs/game-files.md): find and read the files of your installed game
 - [docs/stage-format.md](docs/stage-format.md): the stage file (`acrmg/stage`), modelled on ACR's tables
 - [docs/route-import.md](docs/route-import.md): a stage's route, timing and surfaces from a GPX / KML / KMZ / GeoJSON file
 - [docs/how-it-works.md](docs/how-it-works.md): centreline, road width and profile, bridges, terrain mesh, vista

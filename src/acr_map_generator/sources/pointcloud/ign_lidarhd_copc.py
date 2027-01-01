@@ -23,7 +23,8 @@ WFS_URL = "https://data.geopf.fr/wfs/ows"
 TILE_LAYER = "IGNF_LIDAR-HD_METADONNEE:metadata"
 REQUEST_GAP = 1.1  # s between requests (the server's limit is 1 per second)
 WORKERS = 6  # an answer takes about 4 s, and 15 s are lost where none comes: the next ones do not wait for it
-_reader = Reader(gap=REQUEST_GAP, workers=WORKERS)
+# the tile list gives http:// addresses, and on 2027-01-02 the server did not answer there at all
+_reader = Reader(gap=REQUEST_GAP, workers=WORKERS, https=True)
 
 
 class IgnLidarHDPointCloud:
