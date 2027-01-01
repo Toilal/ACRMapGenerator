@@ -563,7 +563,7 @@ limits: in towns the rules can mistake a street for a cut; a pavement level with
 parked cars, is not found; tracks that are not in
 `[junctions]` or OSM are not left open.
 
-### `[water]` (optional, off unless enabled; prototype)
+### `[water]` (optional, on by default)
 
 Rivers, lakes and ponds of the land cover's map (France: BD TOPO), drawn in one of the game's own water materials within 250 m of
 the road and under its bridges. The level is the terrain model's, which is filled over water there; what stands 40 cm
@@ -571,7 +571,7 @@ above it, a sandbank or an island, stays dry. The ground is put down under the w
 
 ```toml
 [water]
-enabled = true
+# enabled = false  # no water
 # look = "river"  # the water of the game's Saverne river, or "sea": that of Loutraki's bay, with waves
 # depth_m = 1.5   # the bed under the water's level (up to 10)
 ```

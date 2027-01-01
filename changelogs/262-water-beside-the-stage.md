@@ -1,5 +1,6 @@
 ### Added
 
-- **Rivers and lakes beside the stage** (#262), in France: `[water] enabled = true` in the stage file draws the water of
-  IGN's map in the game's own water (`look`: a river's, or the sea's), at the level the terrain model shows, along the road and under its bridges. The ground
-  goes on under it. Off by default: not yet tried in the game.
+- **Rivers and lakes beside the stage** (#262), in France: the water of IGN's map is drawn in the game's own water
+  (`look`: a river's, or the sea's), at the level the terrain model shows, along the road and under its bridges. The
+  ground goes on under it. On by default: `[water] enabled = false` in the stage file leaves it out. Not yet tried in the
+  game.

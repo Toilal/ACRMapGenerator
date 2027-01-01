@@ -1,5 +1,6 @@
 """export/water.py: the water beside a stage, on ground made up here."""
 
+from types import SimpleNamespace
 from typing import get_args
 
 import numpy as np
@@ -7,6 +8,7 @@ import pytest
 
 from acr_map_generator.core.stage import WaterConfig
 from acr_map_generator.export import water as w
+from acr_map_generator.export.stage_ir import _water as _water_of_stage
 
 SLOPE = 0.001  # of the river, along x
 
@@ -89,3 +91,21 @@ def test_no_water_without_shapes_nor_for_a_garden_pond():
         assert w.build_objects(water, (0.0, 0.0), "river") == (None, {})
         here = np.array([495.0]), np.array([0.0])
         assert w.WateredGround(_Ground(), water, 1.5).sample(*here) == _Ground().sample(*here)
+
+
+@pytest.mark.parametrize("shapes, on, wet", [([_river()], True, True), ([], True, False), ([_river()], False, False)])
+def test_a_stage_has_its_water_by_default_and_its_own_ground_without_any(monkeypatch, shapes, on, wet):
+    monkeypatch.setattr(w, "water_shapes", lambda area: shapes)
+    cl, bridged = _line(500.0, True)
+    s = np.arange(len(cl)) * 2.0
+    road = SimpleNamespace(
+        s=s,
+        cl=cl,
+        hl=np.full(len(s), 3.0),
+        hr=np.full(len(s), 3.0),
+        props={"structures": [{"from_m": 0.0, "to_m": s[-1]}]},
+    )
+    water = WaterConfig() if on else WaterConfig(enabled=False)
+    ground = _Ground()
+    got, found = _water_of_stage(SimpleNamespace(config=SimpleNamespace(water=water), area=None), road, ground)
+    assert (found is not None) == wet and (got is not ground) == wet
