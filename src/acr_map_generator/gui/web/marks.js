@@ -276,6 +276,7 @@ async function revertStage() {
   }
   if (!o || !confirm(t("route.stage.revert", { stage: shown(o) }))) return;
   await api("revert", o.label);
+  forgetRefining();
   state.undo[o.label] = [];
   state.redo[o.label] = [];
   await refreshOutline(o);

@@ -144,6 +144,7 @@ async function commitLineEdit(change) {
 async function commitLine(o, coords) {
   try {
     await api("set_line", o.label, coords);
+    forgetRefining(); // Build's points were of the line before, and its Ctrl+Z would bring that one back
     await refreshOutline(o);
     drawLineHandles();
     delete state.matched[o.label];

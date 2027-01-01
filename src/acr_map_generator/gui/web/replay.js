@@ -289,7 +289,7 @@ replay.buildCamsButton = function () {
     if (build.job && build.job.running) return setStatus(t("cameras.buildCams.busy"));
     await startBuild([o.label], ["replay_cameras"], false);
     if (!(build.job && build.job.running)) return; // not started (an error)
-    build.whenDone = (j) => j.state === "done" && state.stage === o && state.stepNo === STEP.replay && replay.select(o, true);
+    build.whenDone = (j) => j.state === "done" && sameStage(o) && state.stepNo === STEP.replay && replay.select(state.stage, true);
     setStatus(t("cameras.buildCams.running", { stage: shown(o) }));
   };
   return el("div", { className: "row tight" }, b);

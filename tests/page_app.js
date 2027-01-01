@@ -76,6 +76,12 @@
     await selectStage(state.outlines.find((o) => o.label === label));
     await wait(200);
   };
+  // headless, with its clock run ahead, the browser does not always send the dialog's close event
+  window.closeDialog = (id, value) => {
+    const d = document.getElementById(id);
+    d.close(value);
+    d.dispatchEvent(new Event("close"));
+  };
   window.pressKey = async (key, more = {}) => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more }));
     await wait(300);
