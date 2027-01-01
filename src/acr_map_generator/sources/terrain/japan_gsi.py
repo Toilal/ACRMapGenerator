@@ -174,9 +174,7 @@ class JapanGsi:
                 continue
             try:
                 warp.write_grid([src], wide, res, crs, grid)
-            except RuntimeError as e:
-                if not str(e).startswith("no data"):  # values in the tiles, none of them here
-                    raise
+            except warp.NoData:  # values in the tiles, none of them here
                 continue
             with rasterio.open(grid) as ds:
                 b = ds.read(1)
