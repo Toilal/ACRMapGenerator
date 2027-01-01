@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .. import logo_style, menu_pictures, weather
 from ..core import credits, ir_level, manifest, paths, sealing, share, signing
+from ..core.english import in_english
 from ..core.rally import marshals_on
 from ..core.stage import (
     LICENCES,
@@ -90,7 +91,7 @@ def problem_of(e: Exception | None) -> dict | None:
         return None
     if isinstance(e, PackError):
         return {"code": e.code, "stage": e.stage, "values": e.values, "text": str(e)}
-    return {"code": None, "stage": "", "values": {}, "text": str(e) or type(e).__name__}
+    return {"code": None, "stage": "", "values": {}, "text": in_english(str(e)) or type(e).__name__}
 
 
 # --- what a stage's Stage IR says ---

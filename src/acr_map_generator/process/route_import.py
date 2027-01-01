@@ -48,6 +48,7 @@ from ..core.stage import (
     stamp_app_version,
     write_location,
 )
+from ..core.stage import toml_str as _toml_str
 from ..core.surfaces import SURFACES, osm_paved
 from ..core.trace import (
     SURFACE_WORDS,
@@ -262,7 +263,7 @@ def _blocks(text: str) -> list[tuple[str | None, list[str]]]:
     """Top-level TOML blocks (header name, lines). The comment paragraph right above a header (and the blank
     lines before the header) belong to that header; earlier comments stay with the block above."""
     blocks: list[tuple[str | None, list[str]]] = [(None, [])]
-    for line in text.splitlines(keepends=True):
+    for line in re.findall(r"[^\n]*\n|[^\n]+", text):  # as TOML has lines: splitlines() also cuts a name at U+2028
         m = _HEADER.match(line)
         if m:
             prev = blocks[-1][1]
@@ -279,8 +280,7 @@ def _blocks(text: str) -> list[tuple[str | None, list[str]]]:
     return blocks
 
 
-def _toml_str(s: str) -> str:
-    return json.dumps(s, ensure_ascii=False)  # a JSON string is a valid TOML basic string
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")  # not allowed in a TOML comment either
 
 
 def _point(lat: float, lon: float, note: str = "") -> str:
@@ -297,9 +297,11 @@ def route_block(
     comment: list[str],
     look: str | None = None,  # the line start's look (core/surfaces.py ROAD_LOOKS)
 ) -> str:
-    out = [f"# {c}\n" for c in comment]
+    out = [f"# {_CONTROL.sub(' ', c)}\n" for c in comment]
     out += ["[route]\n", f"roads = [{', '.join(_toml_str(r) for r in roads)}]\n", length_line.rstrip("\n") + "\n"]
-    out += [f"surface = {_toml_str(surface)}" + (f"    # {surface_note}" if surface_note else "") + "\n"]
+    out += [
+        f"surface = {_toml_str(surface)}" + (f"    # {_CONTROL.sub(' ', surface_note)}" if surface_note else "") + "\n"
+    ]
     out += ([f"look = {_toml_str(look)}\n"] if look else []) + ["\n"]
     for c in surfaces:
         out += ["[[route.surfaces]]\n", f"surface = {_toml_str(c['surface'])}\n"]
@@ -404,7 +406,8 @@ def replace_blocks(text: str, new: dict[str, str]) -> str:
     return out
 
 
-_KEY_LINE = re.compile(r"""^(\s*)([A-Za-z_]+)(\s*=\s*)("[^"]*"|'[^']*')(.*)$""")
+# a key with a one-line string: in "..." an escaped quote (\") is part of the value
+_KEY_LINE = re.compile(r"""^(\s*)([A-Za-z_]+)(\s*=\s*)("(?:[^"\\]|\\.)*"(?!")|'[^']*'(?!'))(.*)$""")
 
 
 def set_keys(text: str, table: str, values: dict[str, str]) -> str:

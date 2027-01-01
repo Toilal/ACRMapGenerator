@@ -14,7 +14,7 @@ async function refreshFetch(tries = 3) {
   } catch (e) {
     // e.g. while the project opens and its stages are matched to the roads: tried again, then said
     if (tries > 1) setTimeout(() => refreshFetch(tries - 1), 1500);
-    else reportError(t("route.fetch.statesFailed", { error: e.message }));
+    else reportText("route.fetch.statesFailed", { error: e.message });
     return;
   }
   updateFetchButtons();

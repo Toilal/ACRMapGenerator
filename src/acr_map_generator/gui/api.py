@@ -2297,10 +2297,11 @@ class Api(AppApi):
         """Log lines since the last call (OSM download, matching, and the errors of calls and of the page, error_lines),
         and the OSM roads being downloaded now (the app says it waits for them, #220)."""
         from ..core import reach
+        from ..core.english import in_english
 
         errors, self._errors[:] = list(self._errors), []
         errors += reach.take_lines()  # which countries' servers answered
         if not self._session:
             return {"lines": errors, "downloads": []}
-        lines, self._session.log[:] = list(self._session.log), []
+        lines, self._session.log[:] = [in_english(line) for line in self._session.log], []
         return {"lines": lines + errors, "downloads": self._session.downloads()}

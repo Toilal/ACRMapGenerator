@@ -67,7 +67,7 @@ must keep that credit ("Made with ACR Map Generator" and the repository's link) 
 link to the repository where it is published (its download page, release notes or description). A video, a stream or
 pictures of such a stage name the tool the same way in their description, with the open data's attribution from the
 stage's `CREDITS.md`. The game files made from a stage are not distributed ([Built mods](#built-mods)). Free
-distribution needs nothing more; sharing is the default, so selling needs permission first: ask in an issue. The supporter option of ACRMG Hub (in development) is not selling and needs no permission
+distribution needs nothing more; sharing is the default, so selling needs permission first: ask in an issue. The supporter option of ACRMG Hub is not selling and needs no permission
 ([terms of use](../TERMS.md#stages-for-supporters-on-acrmg-hub)).
 
 ## CREDITS.md: the credits that go with a stage

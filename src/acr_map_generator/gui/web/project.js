@@ -1,7 +1,26 @@
 "use strict";
 // --- file: tree and overview ---
-async function openFile(result, keepView = false) {
+// What the page keeps by a stage's name ("SS1"): the changes Ctrl+Z goes back to, and what was read or drawn for it.
+// Another project has an SS1 too, so nothing of it may be left when one is opened.
+function forgetStages() {
+  if (edgeEdit.on) edgeEdit.toggle(false);
+  Object.assign(edgeEdit, { label: null, view: null, drawn: [], verts: {}, undoStack: [] });
+  edgeLayer.clearLayers();
+  for (const step of [state, terrain, replay]) step.undo = {};
+  state.redo = {};
+  notes.undo = [];
+  Object.assign(build, { undo: [], redo: [], verts: [], base: [], vertsKey: null });
+  lineVerts.label = null;
+  routePoints.known = {};
+  for (const of of [nativeGround, rally, planting, boxes, replay]) of.label = null;
+  viewCache.clear();
+  if (window.viewer3d) window.viewer3d.stale();
+}
+
+// saved: the project open, read again after its Save: its undo goes on
+async function openFile(result, keepView = false, saved = false) {
   if (!result) return;
+  if (!saved) forgetStages();
   if (result.left_unsaved && (await askRestore(result)) === "drop") {
     try {
       const r = await api("discard_unsaved");

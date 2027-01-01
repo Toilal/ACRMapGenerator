@@ -996,8 +996,9 @@ def read_location(folder: Path) -> dict | None:
     return {**loc, "id": folder.name}
 
 
-def _q(value: str) -> str:
-    return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
+def toml_str(value) -> str:
+    """A value as TOML writes it. A JSON string is a TOML one, but for DEL, which only TOML wants escaped."""
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
 def author_text(author: dict | None) -> str:
@@ -1005,10 +1006,10 @@ def author_text(author: dict | None) -> str:
     if not (author or {}).get("name"):
         return ""
     out = "# Who made the location's routes (the route file's author): a name or nickname, an email and a website.\n"
-    out += "[author]\n" + f"name = {_q(author['name'])}\n"
+    out += "[author]\n" + f"name = {toml_str(author['name'])}\n"
     for key in ("email", "url"):
         if author.get(key):
-            out += f"{key} = {_q(author[key])}\n"
+            out += f"{key} = {toml_str(author[key])}\n"
     return out
 
 
@@ -1065,9 +1066,9 @@ def project_block(description: str = "", licence: str = "") -> str:
         return ""
     out = "[project]\n"
     if description:
-        out += f"description = {_q(description)}\n"
+        out += f"description = {toml_str(description)}\n"
     if licence:
-        out += f"licence = {_q(licence)}  # of the stage design: shown in each stage's CREDITS.md\n"
+        out += f"licence = {toml_str(licence)}  # of the stage design: shown in each stage's CREDITS.md\n"
     return out
 
 
@@ -1121,7 +1122,7 @@ def location_text(location: dict, author: dict | None = None) -> str:
     """A new project file: the [location] keys given, the rest as TODOs; [author] when given."""
 
     def q(key: str) -> str:
-        return _q(location.get(key) or "TODO")
+        return toml_str(location.get(key) or "TODO")
 
     return (
         (
@@ -1129,7 +1130,7 @@ def location_text(location: dict, author: dict | None = None) -> str:
             "# under. Each folder <stage>/ with a <stage>.toml is one of its stages; logo.png and tile.png here are its\n"
             "# menu images (docs/menu-images.md).\n\n"
             'schema = "acrmg/project"\nversion = 1\n'
-            f"app_version = {_q(paths.app_version())}  # the app that saved the project last\n\n"
+            f"app_version = {toml_str(paths.app_version())}  # the app that saved the project last\n\n"
             "[location]\n"
             f'id = {q("id")}  # lowercase id, e.g. "lozere"\n'
             f'name = {q("name")}  # menu name, e.g. "Lozère"\n'
@@ -1156,7 +1157,7 @@ def stamp_app_version(folder: Path) -> None:
     if not path.is_file():
         return
     text = path.read_text(encoding="utf-8")
-    line = f"app_version = {_q(paths.app_version())}"
+    line = f"app_version = {toml_str(paths.app_version())}"
     if re.search(r"(?m)^app_version = ", text):
         new = re.sub(r'(?m)^app_version = "[^"\n]*"', lambda m: line, text, count=1)
     elif re.search(r"(?m)^version = \d+[ \t]*$", text):
