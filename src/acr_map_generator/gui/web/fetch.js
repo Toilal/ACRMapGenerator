@@ -157,7 +157,7 @@ function showFetchChecks(o, v) {
   if (!v.built) return box.replaceChildren(el("div", { className: "muted", textContent: t("route.checks.none") }));
   const kids = checkItems(v, false);
   if (lineNow(v)) kids.unshift(el("div", { className: "muted", textContent: t("route.checks.oldLine") }));
-  kids.unshift(...[imageryNote(o.label), landuseNote(o.label), groundcoverNote(o.label)].filter(Boolean));
+  kids.unshift(...[imageryNote(o.label), landuseNote(o.label), groundcoverNote(o.label), roadPhotosNote(o.label)].filter(Boolean));
   box.replaceChildren(...kids);
 }
 // stages whose imagery came from Sentinel-2 because their country's server failed at Fetch: whether that server
@@ -210,6 +210,11 @@ function landuseNote(label) {
 function groundcoverNote(label) {
   const f = state.fetch[label] && state.fetch[label].groundcover_failed;
   return f ? el("div", { className: "muted", textContent: t("route.groundcover.failed", { server: f.title }) }) : null;
+}
+// and on the photos its painted lines are read in: where one is missing, the lines are placed by the rules
+function roadPhotosNote(label) {
+  const f = state.fetch[label] && state.fetch[label].road_photos_failed;
+  return f ? el("div", { className: "notice", textContent: t("route.roadPhotos.failed", { server: f.title }) }) : null;
 }
 // the files a stage needs that the country's site gives to a person only (Spain): what is missing, where they go
 const siteFiles = { o: null, v: null, open: false };

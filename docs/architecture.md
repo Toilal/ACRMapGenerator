@@ -106,6 +106,13 @@ src/acr_map_generator/
     centreline.py  LiDAR road centreline, width, crossfall, bridges
     bridge_decks.py the road's height on a bridge, from its deck's points in the point cloud
     road_structures.py where the line is on, or under, a bridge or a tunnel of the map (OSM)
+    road_photos.py  the aerial photos of the road at 20 cm (France)
+    road_paint.py  the painted lines read in them (build/road_marks/marks.json), with:
+    paint_road.py      the road they are looked for on: its paved surface, junctions, which roads go through
+    paint_lines.py     the road unrolled: centre line, arrows, dashed edges
+    paint_crossings.py pedestrian crossings, band by band
+    paint_islands.py   painted islands: outlines, bands, noses
+    paint_junctions.py stop and give-way lines
   export/
     terrain_mesh.py  road-adaptive, tiled, crack-free terrain mesh
     bridge_gap.py    the open space under a bridge in it: the deck as a slab, the ground below
@@ -157,11 +164,10 @@ src/acr_map_generator/
                    lock.py (one install at a time, of this app or ACRMG Hub),
                    play.py (Test play: the session chosen, its pak made by builder/scripts/play-session.ps1 and linked
                    into ~mods only while the game opens), gamewatch.py (whether the game runs, holds a file open),
-                   game_textures.py (the game's ground and road textures and its models for the 3D view, read from the
-                   user's own install by the builder's acr-textures into game-textures/ in the app data folder: nothing
-                   of the game in the repo)
                    installer.py (Installer: what step 8 asks for, of a project given by its location and stages, not
                    the open one), work_lock.py (WorkLock: one install at a time on a work folder, whichever process runs it),
+                   game_textures.py (the game's ground textures, trees and houses for the 3D view, read from the user's own install by the
+                   builder's acr-textures into game-textures/ in the app data folder: nothing of the game in the repo),
                    tied.py (the builder's processes end with the app, on Windows)
   remote/          8 · Install with the game on another PC ([remote-mode.md](remote-mode.md)): on that PC, server.py (`--remote`), pairing.py,
                    identity.py, service.py (what a paired app may ask for) and copies.py (the projects' copies, each
@@ -308,10 +314,12 @@ breaking changes. The deprecated `acr-map-generator/stage` files are refused wit
 | ground_classes | reach, landuse, imagery, groundcover, pointcloud | a class per 1 m cell within 280 m of the route (256 m tiles); a field's is told by the aerial photo, a wood where the map is not sure (Spain) by the point cloud files there, a town's sealed and unsealed ground by the ground cover. The app's map shows it, the Stage IR holds it (`render/land_cover`) |
 | centreline | terrain, structures, route, corridor, canopy, pointcloud | the line every 2 m with heights, width, crossfall, bridges from LiDAR; the LiDAR search as a suggestion |
 | pavements | centreline, junctions, groundcover, imagery, canopy | the pavements on each side of the road and where their kerbs are lowered, measured in the point cloud (`build/pavements/`); where they go is the stage file's (`[roadside]` runs), placed from these by Terrain |
+| road_photos | reach, junctions | the aerial photos of the road at 20 cm (within 40 m of the route, 12 m of the side roads), in France, with `[road_lines] from_photos` on; a server that fails leaves a warning and the tiles not there, asked for again by the next Fetch (the rules' lines are drawn there) |
+| road_marks | roads, junctions, surface, centreline, road_photos | the painted lines read in those photos: centre and edge lines, arrows, pedestrian crossings, stop and give-way lines, with their wear (`build/road_marks/marks.json`) |
 | scenery | centreline, pointcloud, junctions | trees and buildings within `[scenery] max_distance_m` of the road from a classified point cloud (only with `[scenery]` enabled and a point cloud provider): tree tops, heights, crowns and kinds (land cover), building footprints, grass, shrub and stone samples and bare-rock masks (`cover.json`, `rock_*.npz`); `build/scenery/` |
 | package | terrain, corridor, centreline | stage package |
 | tree_heights | terrain, corridor, centreline, junctions | in place of `scenery` where no point cloud covers the stage: trees only, from the country's measured canopy height, else the worldwide estimated one (`process/tree_heights.py`); the same files in `scenery/` |
-| stage_ir | terrain, corridor, vista, imagery, ground_classes, centreline, surface, junctions, pavements, scenery or tree_heights | Stage IR, one folder per variant (the ground bake's encoded tiles kept in `build/ground_bake/`, encoded again only when their image or the encoder changes) |
+| stage_ir | terrain, corridor, vista, imagery, ground_classes, centreline, surface, junctions, pavements, road_marks, scenery or tree_heights | Stage IR, one folder per variant (the ground bake's encoded tiles kept in `build/ground_bake/`, encoded again only when their image or the encoder changes) |
 | replay_cameras | stage_ir | the replay's cameras of each Stage IR, in its folder (`replay/cameras.json`): where they stand and hand over, and how much of the road they see the car on. Its parameters are the stage file's `[replay]` and each variant's own `replay`, so a camera moved by hand makes this step and the stage's install out of date, not the Stage IR |
 
 Each step's **fingerprint** hashes its parameters (stage-file sections and module constants), the fingerprints
