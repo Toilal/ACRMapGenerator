@@ -1181,6 +1181,30 @@ def test_a_place_changed_goes_into_the_stage_file_too(tmp_path):
     assert 'name = "Maurines"' in (p / "ss1" / "ss1.toml").read_text(encoding="utf-8")  # the others as they were
 
 
+def test_names_with_double_quotes_are_saved_again_and_again(tmp_path):
+    """A place or a project name with " in it: every later Save leaves files that open."""
+    import shutil
+
+    from conftest import EXAMPLE
+
+    from acr_map_generator.core import stage as stage_mod
+
+    p = stage_mod.PROJECTS_DIR / "la_fauge"
+    shutil.copytree(EXAMPLE, p)
+    s = Session(p / "la_fauge.acrmg")
+    s.edit_location('La "Fauge"', "")
+    s.set_place("SS3", 'Col "du Nord"')
+    file = s.save()
+    for place in ("Maurines", 'Le "Bas"'):  # another stage's place: SS3's is written again as it is
+        s.set_place("SS1", place)
+        file = s.save()
+    assert stage_mod.load_stage("la_fauge_ss3").config.stage.name == 'Col "du Nord"'
+    assert stage_mod.load_stage("la_fauge_ss1").config.stage.name == 'Le "Bas"'
+    s.edit_location("La Fauge", "")
+    file = s.save()
+    assert Session(file).location["name"] == "La Fauge"
+
+
 def test_a_stage_file_left_behind_is_put_right_on_any_save(tmp_path):
     """An app before 0.8.0 changed only the route file: the next Save puts the stage file's name right, with no place
     changed; a stage file already right is not written."""
