@@ -462,6 +462,7 @@ What was found in it stays, so its stages still build. It is downloaded again on
       if (s && s.ask) {
         const mode = await askMove(s.ask);
         if (mode !== "move" && mode !== "copy") return;
+        if (!(await leaveOk())) return; // the project open is opened again where it goes: its edits saved or dropped first
         setStatus(t(mode === "move" ? "map.mv.moving" : "map.mv.copying", { folder: s.ask.folder }));
         s = await api("set_work_dir", s.ask.folder, mode);
         setStatus(t(mode === "move" ? "map.projectsMoved" : "map.projectsCopied", { folder: s.projects_dir }) + (s.notes.length ? ` (${s.notes.join("; ")})` : ""));

@@ -1552,7 +1552,7 @@ notes.setMode = async function (mode) {
 notes.ensureIr = (o, mode) =>
   ensureStageIr(o, "pacenotes", async () => {
     if (state.stepNo !== STEP.notes) return;
-    await notes.select(o, true); // the calls again, now with their places in 3D (line_xz)
+    await notes.select(state.stage, true); // the calls again, now with their places in 3D (line_xz)
     notes.setMode(mode);
   });
 notes.show3d = async function () {
