@@ -883,7 +883,7 @@ def plan_roadside(
         ):
             own = {}  # what the placed ones say of themselves
             if kind in ("railing", "parapet"):
-                keys = ("height_m", *(("style", "color", "wall_m") if kind == "railing" else ()))
+                keys = ("height_m", *(("style", "color", "wall_m") if kind == "railing" else ("style",)))
                 own = {key: given(kind, side, key)[1] if placed(kind) else looks[side][key] for key in keys}
             for a, b in _alike(mask, *own.values()):
                 r = {"kind": kind, "side": side, "from_m": float(s[a]), "to_m": float(s[b])}
@@ -1087,6 +1087,20 @@ def templates(own_colours: Iterable[str] = ()) -> dict:
             "sStone",
             WALL_WALL,
         ),
+        # a bridge's, in the game's stone or concrete
+        **{
+            f"{PARAPET_TEMPLATE}_{k}": {
+                **tpl(
+                    f"{PARAPET_TEMPLATE}_{k}",
+                    (PARAPET_SEG, 1.0, PARAPET_THICK),
+                    (PARAPET_SEG / 2, 0.5, PARAPET_THICK / 2),
+                    "sConcrete" if k == "concrete" else "sStone",
+                    WALL_WALL,
+                ),
+                "acr_material": m.material,
+            }
+            for k, m in railings.WALLS.items()
+        },
         **{
             RAILING_TEMPLATE + k: {
                 **tpl(
@@ -1106,11 +1120,7 @@ def templates(own_colours: Iterable[str] = ()) -> dict:
                 RAILING_TEMPLATE + k,
                 (m.seg, 1.0, max(railings.depth(k), railings.THICK)),
                 (m.seg / 2, 0.5, 0.0),
-                *(
-                    ("sConcrete", BLOCK_WALL)
-                    if "wall" in m.styles or "wall_bars" in m.styles
-                    else ("sArmco", GUARD_WALL)
-                ),
+                *(("sConcrete", BLOCK_WALL) if "wall_bars" in m.styles else ("sArmco", GUARD_WALL)),
                 railings.game_piece(k),
             )
             for k, m in game_assets.BRIDGE_GUARDS.items()
@@ -1291,10 +1301,10 @@ def _boulders(a: float, b: float, rng, height) -> list[tuple[float, str, float, 
 
 
 def _parts(r: dict, bridge: bool = False) -> list[dict]:
-    """A run as the pieces it is built of: the game's nearest piece (`game`, railings.pick) for a railing, or a parapet
-    on a bridge; the railings of two parts, each a run of its own."""
+    """A run as the pieces it is built of: the game's nearest piece (`game`, railings.pick) for a railing, light stone for
+    a parapet on a bridge; the railings of two parts, each a run of its own."""
     if r["kind"] == "parapet" and bridge:
-        return [{**r, "game": railings.pick("wall", r.get("height_m") or PARAPET_HEIGHT)}]
+        return [{**r, "style": r.get("style") or "light_stone"}]
     if r["kind"] != "railing":
         return [r]
     style, high = r.get("style") or "bars", r.get("height_m") or railings.HEIGHT
@@ -1304,7 +1314,10 @@ def _parts(r: dict, bridge: bool = False) -> list[dict]:
     if style != "wall_bars" or r["game"]:
         return [r]
     wall = min(r.get("wall_m") or railings.LOW_WALL, high - railings.LEAST_BARS)
-    return [{**r, "height_m": high - wall, "lift": wall}, {**r, "kind": "parapet", "height_m": wall}]
+    return [
+        {**r, "height_m": high - wall, "lift": wall},
+        {**r, "kind": "parapet", "height_m": wall, "style": "concrete"},
+    ]
 
 
 def build_objects(
@@ -1512,8 +1525,17 @@ def build_objects(
         seg, tpl, sink = {
             "guardrail": (GUARD_SEG, GUARD_TEMPLATE, 0.0),
             "wall": (WALL_SEG, WALL_TEMPLATE, WALL_SINK),
-            "parapet": (PARAPET_SEG, PARAPET_TEMPLATE, PARAPET_SINK),
-            "railing": (railings.SEG, RAILING_TEMPLATE + railings.template(r.get("style"), r.get("color")), 0.0),
+            "parapet": (
+                PARAPET_SEG,
+                PARAPET_TEMPLATE + (f"_{r['style']}" if r["kind"] == "parapet" and r.get("style") else ""),
+                PARAPET_SINK,
+            ),
+            "railing": (
+                railings.SEG,
+                RAILING_TEMPLATE
+                + railings.template(r.get("style") if r["kind"] == "railing" else None, r.get("color")),
+                0.0,
+            ),
         }[r["kind"]]
         deep = 0.0
         if game is not None:
@@ -1592,6 +1614,10 @@ def build_objects(
         meshes[WALL_TEMPLATE] = (*wall_mesh(), "retaining_wall_stone")
     if PARAPET_TEMPLATE in used:
         meshes[PARAPET_TEMPLATE] = (*wall_mesh(PARAPET_SEG, PARAPET_THICK), "parapet_stone")
+    for k in railings.WALLS:
+        if (name := f"{PARAPET_TEMPLATE}_{k}") in used:
+            *mesh, uv = railings.wall_mesh(k, PARAPET_SEG, PARAPET_THICK)
+            meshes[name] = (*mesh, f"parapet_{k}", uv)
     own_colours = sorted(used - set(templates()))
     for k in (*railings.templates(), *(u.removeprefix(RAILING_TEMPLATE) for u in own_colours)):
         if RAILING_TEMPLATE + k in used:

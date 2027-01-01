@@ -1772,10 +1772,11 @@ def test_what_a_railing_can_say_in_a_stage_file():
 
     at = {"side": "left", "start": (0, 0), "end": (0, 1)}
     assert RoadsideRun(kind="railing", style="rails", height_m=1.1, **at).style == "rails"
+    assert RoadsideRun(kind="parapet", style="dark_stone", **at).style == "dark_stone"
     own = RoadsideRun(kind="railing", style="wall_bars", wall_m=0.6, color="#12ab9f", **at)
     assert (own.wall_m, own.color) == (0.6, "#12ab9f")
     for bad in (
-        {"kind": "guardrail", "style": "bars"}, {"kind": "guardrail", "height_m": 1.0}, {"kind": "railing", "height_m": 0.2},
+        {"kind": "guardrail", "style": "bars"}, {"kind": "parapet", "style": "bars"}, {"kind": "railing", "style": "concrete"}, {"kind": "guardrail", "height_m": 1.0}, {"kind": "railing", "height_m": 0.2},
         {"kind": "pavement", "height_m": 0.4}, {"kind": "guardrail", "color": "red"}, {"kind": "tape_line", "color": "blue"},
         {"kind": "railing", "color": "#12AB9F0"}, {"kind": "railing", "color": "beige"}, {"kind": "railing", "wall_m": 0.5},
         {"kind": "tape_line", "color": "#12ab9f"},
@@ -1857,24 +1858,49 @@ def test_a_railing_of_ours_is_in_the_games_metal_or_its_colour():
 def test_the_games_nearest_piece_is_picked():
     """Of the guard's style, the nearest in height; ours for a colour, or where the game has nothing near."""
     pick, pieces = rs.railings.pick, rs.game_assets.BRIDGE_GUARDS
-    for style in ("wall_bars", "wall"):
-        assert style in pieces[pick(style, 1.0)].styles
-    assert pick("wall", 0.85) == "smallwall" and pick("wall", 1.15) == "concretewall"
+    assert "wall_bars" in pieces[pick("wall_bars", 1.0)].styles
     assert pick("wall_bars", 1.0, "green") is None and pick("wall_bars", 0.5) is None
     assert not any(pick(style, 1.0) for style in ("bars", "rails", "guarded"))
 
 
-def test_a_bridges_wall_is_the_games_piece():
+def test_a_bridges_low_wall_with_bars_is_the_games_piece():
     cl, hw, cf = road()
-    at = {"side": "right", "from_m": 100.0, "to_m": 230.0, "height_m": 1.1}
-    for run in ({"kind": "railing", "style": "wall_bars"}, {"kind": "parapet"}):
-        plan = rs.plan_roadside(Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), structures=BRIDGE, runs=[run | at])
+    run = {"kind": "railing", "style": "wall_bars", "side": "right", "from_m": 100.0, "to_m": 230.0, "height_m": 1.1}
+    plan = rs.plan_roadside(Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), structures=BRIDGE, runs=[run])
+    obj, meshes, _ = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
+    name = rs.RAILING_TEMPLATE + rs.railings.pick("wall_bars", 1.1)
+    mine = [i for i in obj["instances"] if i["template"] == name]
+    assert mine and {round(i["transform"]["scale"][1], 2) for i in mine} == {1.1}
+    assert obj["templates"][name]["acr_render"]["mesh"].startswith("/Game/")
+    assert name in meshes
+
+
+@pytest.mark.parametrize("style", [None, *rs.railings.WALLS])
+def test_a_bridges_parapet_is_of_the_games_stone(style):
+    """Light stone unless told; elsewhere the plain one; the stones go on from one piece to the next."""
+    from acr_map_generator.builds.scene3d import _drawn_as
+    from acr_map_generator.install.game_textures import MATERIALS
+
+    cl, hw, cf = road()
+    run = {"kind": "parapet", "side": "right", "from_m": 100.0, "to_m": 230.0, "height_m": 1.1, "style": style}
+    wall = rs.railings.WALLS[style or "light_stone"]
+    names = []
+    for bridge in (BRIDGE, []):
+        plan = rs.plan_roadside(Terrain(), cl, hw, cf, RoadsideConfig(enabled=True), structures=bridge, runs=[run])
         obj, meshes, _ = rs.build_objects(plan, Terrain(), cl, hw, cf, (OX, OY), 0.0, 400.0)
-        name = rs.railings.pick("wall" if run["kind"] == "parapet" else run["style"], 1.1)
-        mine = [i for i in obj["instances"] if i["template"] == rs.RAILING_TEMPLATE + name]
-        assert mine and {round(i["transform"]["scale"][1], 2) for i in mine} == {1.1}
-        assert obj["templates"][rs.RAILING_TEMPLATE + name]["acr_render"]["mesh"].startswith("/Game/")
-        assert rs.RAILING_TEMPLATE + name in meshes
+        (name,) = obj["templates"]
+        names.append(name)
+    assert names[0] == f"{rs.PARAPET_TEMPLATE}_{style or 'light_stone'}"
+    assert names[1] == (rs.PARAPET_TEMPLATE if style is None else names[0])
+    tpl = rs.templates()[names[0]]
+    assert tpl["acr_material"] == wall.material in MATERIALS and _drawn_as(tpl)["materials"] == [wall.material]
+    pos, nrm, tri, uv = rs.railings.wall_mesh(style or "light_stone", rs.PARAPET_SEG, rs.PARAPET_THICK)
+    assert pos[:, 1].min() == 0 and pos[:, 1].max() == 1 and len(uv) == len(pos) and tri.max() == len(pos) - 1
+    drawn = wall.scale * (1.5 if "MI_StoneWall3" in wall.material else 1) * rs.PARAPET_SEG
+    assert drawn == pytest.approx(round(drawn))
+    front = (nrm[:, 2] < 0) & (pos[:, 1] < 0.9 + 1e-9) & (pos[:, 2] == 0)
+    top = pos[front][:, 1].argmax()
+    assert uv[front][top, 1] == pytest.approx(wall.body)  # a picture's v goes down
 
 
 @pytest.mark.parametrize("style", ["guarded", "wall_bars"])

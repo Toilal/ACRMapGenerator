@@ -1555,6 +1555,7 @@ $("terrain-pavement-surface").onchange = (e) =>
 // what a bridge's side can have: a click on one of them changes it for another
 const BARRIERS = ["guardrail", "railing", "parapet"];
 const BARRIER_STYLES = [["guardrail"], ["railing", "bars"], ["railing", "guarded"], ["railing", "rails"], ["railing", "wall_bars"], ["parapet"]];
+const PARAPETS = ["light_stone", "dark_stone", "concrete"]; // what a parapet is built of (export/railings.py WALLS)
 const RAILING_COLOURS = { "": "#b2b0ad", white: "#e2e2dc", green: "#3e624e", blue: "#2c5ca0", turquoise: "#3496a0", red: "#9e342e", yellow: "#ceb04e" }; // export/railings.py COLOURS; none: the game's own
 terrain.gap = {
   last: {}, // kind -> m, as last set: the next one put on the map has it too
@@ -1699,6 +1700,11 @@ terrain.gap = {
     const lowValue = el("span", { textContent: `${(+low.value).toFixed(2)} m` });
     low.oninput = () => (lowValue.textContent = `${(+low.value).toFixed(2)} m`);
     low.onchange = () => change((x) => x.style === "wall_bars" && (x.wall_m = +low.value), t("terrain.barrier.high", { m: lowValue.textContent }));
+    const built = PARAPETS.map((style) => {
+      const b = el("button", { textContent: t(`terrain.barrier.${style}`), disabled: style === r.style });
+      b.onclick = () => change((x) => x.kind === "parapet" && (x.style = style), t("terrain.barrier.did", { name: b.textContent }));
+      return b;
+    });
     const close = el("button", { className: "close", textContent: "×", title: t("props.card.close") });
     close.onclick = () => this.close();
     this.box.replaceChildren(
@@ -1706,6 +1712,7 @@ terrain.gap = {
       el("div", { className: "muted", textContent: `${terrain.sideName(r.side)} · ${along.text(terrain.view.line, r.from_m)} · ${Math.round(r.to_m - r.from_m)} m` }),
       el("div", { className: "row tight", style: "flex-wrap:wrap;max-width:380px" }, ...styles.flatMap((b) => [b, " "])),
       el("div", { className: "row tight gap-row", hidden: r.kind === "guardrail" }, el("span", { textContent: t("terrain.barrier.height") }), " ", range, " ", value),
+      el("div", { className: "row tight gap-row", hidden: r.kind !== "parapet" }, ...built.flatMap((b) => [b, " "])),
       el("div", { className: "row tight gap-row", hidden: r.style !== "wall_bars" }, el("span", { textContent: t("terrain.barrier.low") }), " ", low, " ", lowValue),
       el("div", { className: "row tight gap-row", hidden: r.kind !== "railing" }, el("span", { textContent: t("terrain.barrier.color") }), " ", ...colours.flatMap((b) => [b, " "]), custom),
       el("label", { hidden: other < 0 }, both, " ", t("terrain.barrier.both"))

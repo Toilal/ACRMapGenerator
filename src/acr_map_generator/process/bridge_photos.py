@@ -35,6 +35,7 @@ AWAY = (1.0, 12.0)  # m from the camera to a railing that can be read
 GIVE_UP = 3  # photos failed in a row: the server is down
 LAYER = "bridge_photos"
 METAL_GREY, LIKE_IT = (178, 176, 173), 10.0  # the railings' own metal (export/railings.METAL), and how near in Lab
+DARK_STONE = 48.0  # L: a parapet darker than that is of dark stone (half-way between the two pictures: 61 and 41)
 
 
 def source(area):
@@ -234,8 +235,14 @@ def load_guards(area) -> dict[str, list[Guard]]:
     return {side: [_dressed(g, seen.get((side, g.from_m, g.to_m))) for g in v] for side, v in measured.items()}
 
 
+def _light(color: str) -> float:
+    return float(railing_photos.lab(np.array([list(bytes.fromhex(color[1:]))]))[0, 0])
+
+
 def _dressed(g: Guard, look: dict | None) -> Guard:
-    if not look or look["style"] == "wall" or g.wall and not look["style"]:
+    if look and g.wall and look["style"] in ("wall", None):
+        return g._replace(style="dark_stone" if look["color"] and _light(look["color"]) < DARK_STONE else "light_stone")
+    if not look or look["style"] == "wall":
         return g
     color = look["color"]
     if color:

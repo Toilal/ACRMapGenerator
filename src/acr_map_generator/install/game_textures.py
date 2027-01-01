@@ -46,7 +46,7 @@ def _placed() -> tuple[set[str], set[str]]:
     meshes |= {m for p in roadside.LINE_PROPS.values() for m in (p.mesh, p.post) if m}
     materials = {m for r in drawn for m in (r.get("material"), *(r.get("materials") or ())) if m}
     materials |= {m.material for m in GROUND_COVER.values() if m.material} | pebbles.materials()
-    materials.add(railings.METAL)
+    materials |= {railings.METAL, *(w.material for w in railings.WALLS.values())}
     return meshes, materials
 
 

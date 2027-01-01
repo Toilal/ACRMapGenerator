@@ -34,7 +34,7 @@ class TreeMesh(NamedTuple):
 
 class GuardMesh(NamedTuple):
     """A piece of the game's for a bridge's edge, repeated along it: package; the styles of guard it is like
-    (railings.STYLES, "wall"); where it begins along its length and the length it is repeated at (m); its top above what
+    (railings.STYLES); where it begins along its length and the length it is repeated at (m); its top above what
     it stands on; its bounds across (m); how much of that depth is kept; LOD0 triangles."""
 
     path: str
@@ -1893,13 +1893,5 @@ BRIDGE_GUARDS = {
     "residentialwall": GuardMesh(
         "/Game/Props/Walls/ResidentialWallA/SM_ResidentialWallA2",
         ("wall_bars",), 0.0, 2.89, 1.25, (-0.47, 0.47), 0.45, 230,
-    ),
-    "concretewall": GuardMesh(
-        "/Game/Props/Walls/ConcreteWallA/SM_ConcreteWallA1",
-        ("wall",), 0.0, 2.998, 1.20, (-0.15, 0.15), 1.0, 884,
-    ),
-    "smallwall": GuardMesh(
-        "/Game/Props/Walls/ConcreteWallA/SM_SweVarSmallWall1",
-        ("wall",), -2.56, 5.12, 0.89, (-0.11, 0.11), 1.0, 2146,
     ),
 }  # fmt: skip

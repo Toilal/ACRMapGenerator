@@ -1,6 +1,6 @@
 """What stands at a bridge's edge: the game's nearest piece (pick, of game_assets.BRIDGE_GUARDS), else meshes of our own,
-in a metal of the game's (METAL, a template's acr_material) or in the colours of one small picture (its acr_texture).
-The game has no upright bars nor heavy barrier that repeat along a bridge: those are always our own.
+in a material of the game's (METAL, WALLS: a template's acr_material) or in the colours of one small picture (its
+acr_texture). The game has no upright bars, heavy barrier nor stone wall that repeat along a bridge: those are always our own.
 
 A mesh of our own is 1 m high and SEG long, x along it, the road at -z; a piece is stretched to its height. The styles a run can
 have (core.stage.RoadsideRun): `bars` and `rails` are meshes of their own; `guarded` is bars behind the game's
@@ -9,11 +9,13 @@ guardrail, `wall_bars` bars on a low wall (roadside.build_objects puts these tog
 from __future__ import annotations
 
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
 from .dds import write_bc1_dds
 from .game_assets import BRIDGE_GUARDS
+from .ir_objects import box
 
 SEG = 2.0  # m per piece, a post at both ends
 THICK = 0.12  # m
@@ -33,6 +35,30 @@ COLOURS = {
     "yellow": (206, 176, 78),
 }
 TEXTURE = "render/railings.dds"
+
+
+class Masonry(NamedTuple):
+    """What a parapet is built of: a material of the game's whose own pieces have no vertex colours either."""
+
+    material: str
+    scale: float  # of its UV0 per m: a whole number of repeats of its picture along a piece
+    body: float  # v at the top of the wall's faces
+    top: float  # v at the top of its coping
+
+
+STONES = "/Game/Props/MonteCarloProps/"
+WALLS = {  # RoadsideRun.style of a parapet
+    "light_stone": Masonry(
+        STONES + "MonBolTownStairsA/MI_StoneWall3", 1 / 3, 0.0, 0.5
+    ),  # the material repeats it 1.5 times
+    "dark_stone": Masonry(
+        STONES + "MonBolBridges/MI_BridgeStonesA12", 0.5, 0.24, 0.02
+    ),  # its slabs: the top 0.23 of it
+    "concrete": Masonry(
+        STONES + "MonBolBridges/MI_BridgeConcreteA12", 0.5, 0.05, 0.6
+    ),  # its foot, from 0.9, is stained
+}
+COPING, OVER = 0.1, 0.03  # of the wall's height; m it stands out on both sides
 OWN_TEXTURE = "render/railing_{}.dds"  # of a colour that is none of them: its "rrggbb"
 STRETCH = (0.55, 1.5)  # how much a piece of the game's is stretched to the height, at most
 SIZE, BAND = 256, 32  # px: the picture, a colour's band
@@ -79,8 +105,6 @@ def stand_in(name: str) -> tuple[list[tuple], str]:
     """That piece for the previews without the game's files: boxes as `boxes`, over its own length, and a material."""
     m = BRIDGE_GUARDS[name]
     d = depth(name) / 2
-    if "wall" in m.styles:
-        return [(0, m.seg, 0.0, 1.0, -d, d)], "parapet_stone"
     bars = np.arange(0.1, m.seg, 0.13)
     return [
         (0, m.seg, 0.0, 0.4, -d, d),
@@ -138,6 +162,24 @@ def uv(mesh: str, colour: str, pos: np.ndarray, nrm: np.ndarray) -> np.ndarray:
     row = np.arange(len(pos))
     shift = np.repeat(np.arange(len(parts)) * 0.618 % 1, parts.shape[1])
     return np.column_stack([0.015 + 0.09 * shift + at[row, across], 0.25 + 0.25 * shift + at[row, along]])
+
+
+def wall_mesh(name: str, length: float, thick: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """(positions, normals, triangles, UVs) of a piece of parapet, 1 m high with its coping, its face at z = 0, the wall
+    behind it: the stones lie along it, and go on from one piece to the next."""
+    m = WALLS[name]
+    out = []
+    for (x0, x1, y0, y1, z0, z1), v in (
+        ((0.0, length, 0.0, 1 - COPING, 0.0, thick), m.body),
+        ((0.0, length, 1 - COPING, 1.0, -OVER, thick + OVER), m.top),
+    ):
+        pos, nrm, tri = box(x0, x1, y0, y1, z0, z1, bottom=True)
+        x, y, z = pos.T
+        flat, end = np.abs(nrm[:, 1]) > 0.5, np.abs(nrm[:, 0]) > 0.5
+        uv = np.column_stack([np.where(end, z, x), np.where(flat, z - z0, y1 - y)]) * m.scale + (0.0, v)
+        out.append((pos, nrm, tri, uv))
+    (p, n, t, uv), (p2, n2, t2, uv2) = out
+    return np.vstack([p, p2]), np.vstack([n, n2]), np.vstack([t, t2 + len(p)]), np.vstack([uv, uv2])
 
 
 def write_texture(ir_dir: Path) -> int:

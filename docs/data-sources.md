@@ -61,13 +61,14 @@ the point cloud gives, and reads there:
 - **the style:** evenly spaced bars (8 to 22 cm apart), lines along the railing (rails, or a guardrail before the bars),
   how high the bars start (a low wall under them);
 - **the colour:** the hue the railing has and what is above and below it has not, else the grey of its handrail (or
-  wall), evened out for shade.
+  wall), evened out for shade. For a wall it chooses between the game's light and dark stone.
 
 A side that does not tell looks as the other. Where there are no photos, or they do not tell, the point cloud's rules
 stay: upright bars in the metal of one of the game's railings. On 51 French bridges whose railings were named by eye, the style was
 right on 8 of 10 with plain bars, 7 of 11 with heavy rails, 5 of 8 with walls (the others: not told) and 5 of 8 with a
 guardrail before bars (2 taken for rails or bars alone). A low wall was recognised on 1 of 7: it has to show under
-upright bars, 35 cm high at least. Lattice girders are taken for rails. The thresholds were set on the same bridges. The colour is often
+upright bars, 35 cm high at least. The others have a tube or panels on it, a ledge lower than that, a guardrail before it,
+or a wall at the road's edge with the railing behind the pavement. Lattice girders are taken for rails. The thresholds were set on the same bridges. The colour is often
 duller than the real one. In Props, both can be changed.
 
 No photo goes into a stage, only the style, one colour and a height; the photos' authors are credited as Panoramax

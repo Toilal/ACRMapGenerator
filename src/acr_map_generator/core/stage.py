@@ -472,7 +472,8 @@ class RoadsideRun(_Strict):
         | None
     ) = None
     # a railing only: upright bars (None), a heavy barrier of three rails, bars behind a guardrail or on a low wall
-    style: Literal["bars", "rails", "guarded", "wall_bars"] | None = None
+    # a parapet: what it is built of (None: light stone on a bridge)
+    style: Literal["bars", "rails", "guarded", "wall_bars", "light_stone", "dark_stone", "concrete"] | None = None
     wall_m: float | None = Field(default=None, ge=0.2, le=1.0)  # `wall_bars` only: its wall's height (None: 0.45 m)
     poles: Literal["branch", "post"] | None = None  # the barbed wire only: what it is strung on (None: branches)
 
@@ -492,8 +493,11 @@ class RoadsideRun(_Strict):
                 raise ValueError(f"{self.kind} has no height_m: only railing, parapet, pavement and dropped_kerb")
             elif self.height_m > 0.25:
                 raise ValueError(f"{self.kind}: height_m is 0.25 m at most")
-        if self.style is not None and self.kind != "railing":
-            raise ValueError(f"{self.kind} has no style: only railing")
+        if self.style is not None:
+            if self.kind not in ("railing", "parapet"):
+                raise ValueError(f"{self.kind} has no style: only railing and parapet")
+            if (self.kind == "parapet") != (self.style in ("light_stone", "dark_stone", "concrete")):
+                raise ValueError(f"{self.kind}: style is not {self.style}")
         if self.wall_m is not None and self.style != "wall_bars":
             raise ValueError("wall_m is the low wall's under a railing of style wall_bars")
         if self.kind == "pavement" and self.height_m is not None and self.height_m < 0.03:

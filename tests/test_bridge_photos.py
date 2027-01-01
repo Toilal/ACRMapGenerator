@@ -234,7 +234,9 @@ def test_another_line_or_a_wall_keeps_what_was_measured(bridge, monkeypatch):
     assert bp.load_guards(bridge.area) == bridge.guards
     wall = Guard(20.0, 80.0, 0.8, True, AWAY)
     look = {"style": "wall", "color": "#aabbcc", "wall_m": None}
-    assert bp._dressed(wall, look) == wall and bp._dressed(wall, None) == wall
+    assert bp._dressed(wall, None) == wall
+    assert bp._dressed(wall, look) == wall._replace(style="light_stone")
+    assert bp._dressed(wall, look | {"color": "#5a5248"}) == wall._replace(style="dark_stone")
 
 
 def test_a_grey_like_the_games_metal_is_the_metal():
