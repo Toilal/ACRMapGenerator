@@ -332,6 +332,8 @@ hold the stage-file values it reads: a value read but not hashed leaves its outp
   [icq4ever/acr-extrastages](https://github.com/icq4ever/acr-extrastages). Merge PRs that touch `builder/` with a
   merge commit (no squash or rebase). Upstream changes:
   `git subtree pull --prefix=builder https://github.com/cherrymcgerry/acr-extrastages main`.
+- **The builder's checks** run on GitHub when a change touches `builder/` (`.github/workflows/builder.yml`): its tools are
+  built and tested, without the game. No stage is built there.
 - **Changing the builder (since 2026-12).** At first `builder/` was kept as close to upstream as possible, so that
   upstream updates would come in cleanly. Upstream has had no commits since 2026-10-24, and the builder here is the one
   that works with ACR 0.7.0 (#72, #83), so it is now changed here where the app needs it (pacenote words #88; each road
