@@ -27,6 +27,7 @@ class Guard(NamedTuple):
     to_m: float
     height_m: float
     wall: bool
+    out_m: float = 0.0  # from the middle of the road to the middle of it
 
 
 def measure(s: np.ndarray, out: np.ndarray, z: np.ndarray, from_m: float, to_m: float) -> Guard | None:
@@ -67,4 +68,4 @@ def measure(s: np.ndarray, out: np.ndarray, z: np.ndarray, from_m: float, to_m: 
     top = (np.abs(out - middle) < 0.45) & (z - foot > height - 0.15) & (z - foot < height + 0.1)
     wide = np.ptp(np.percentile(out[top], [10, 90])) if top.sum() > 5 else 0.0
     wall = top.sum() / length >= WALL_TOP * density and wide >= WALL_WIDE_M and height < WALL_MOST_M
-    return Guard(float(from_m), float(to_m), round(float(height), 2), bool(wall))
+    return Guard(float(from_m), float(to_m), round(float(height), 2), bool(wall), round(float(middle), 2))

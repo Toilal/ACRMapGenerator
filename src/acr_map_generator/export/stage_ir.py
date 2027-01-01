@@ -649,6 +649,18 @@ def _objects(
                 print(
                     f"  facades: {sc_obj['scenery']['facades']} building pieces, atlas render/facades.dds ({kb:.0f} KB)"
                 )
+    if rs_plan is not None:
+        from ..process.pavements import load_spans
+        from .bridge_under import build_objects as bridge_objects
+        from .scenery import merge
+
+        br_obj, br_mesh = bridge_objects(
+            load_spans(stage.area), cl, hw, road.cf, road.s, dtm, origin, sec.s0, sec.s1, rs_plan.pavement
+        )
+        if br_obj is not None:
+            print(f"  under the bridges: {br_obj['instances_total']} with piers or arches")
+            objects = merge(objects, br_obj)
+            glb = {**(glb or {}), **br_mesh}
     say_part("loose stones")
     pe_obj, pe_mesh = _pebbles(stage, road, rs_plan, origin, mesh, runs, menu_surface)
     if pe_obj is not None:

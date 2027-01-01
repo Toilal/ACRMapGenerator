@@ -668,6 +668,8 @@ STEPS: list[Step] = [
     Step(
         "pavements",
         (
+            "terrain",
+            "corridor",
             "centreline",
             "junctions",
             "groundcover",
@@ -681,6 +683,7 @@ STEPS: list[Step] = [
             (
                 "process/pavements.py",
                 "process/bridge_guards.py",
+                "process/bridge_spans.py",
                 "process/pavement_surface.py",
                 "process/groundcover.py",
                 "process/landuse.py",
@@ -787,6 +790,7 @@ STEPS: list[Step] = [
                 "export/roadside.py",
                 "process/pavements.py",
                 "process/bridge_guards.py",
+                "process/bridge_spans.py",
                 "process/pavement_surface.py",
                 "process/groundcover.py",
                 "process/landuse.py",
@@ -808,6 +812,7 @@ STEPS: list[Step] = [
                 "export/game_assets.py",
                 "export/terrain_mesh.py",
                 "export/bridge_gap.py",
+                "export/bridge_under.py",
                 "export/road_outline.py",
                 "export/banks.py",
                 "export/gltf.py",
@@ -959,10 +964,24 @@ def _bridges(st: Stage) -> list[dict]:
     return read_feature(path)["properties"].get("structures", [])
 
 
+def _carried_bridge(st: Stage) -> bool:
+    """The road has a bridge long enough for the piers and arches under it to be looked for."""
+    from .process.bridge_spans import SHORTEST_M
+
+    return any(b["to_m"] - b["from_m"] >= SHORTEST_M for b in _bridges(st))
+
+
 def _unused(st: Stage, step: Step) -> bool:
+    """A step nothing in the stage's build reads (_for_decor), not even what carries a bridge, which is built whatever is
+    placed."""
+    return _for_decor(st, step) and not (st.config.roadside.built and _carried_bridge(st))
+
+
+def _for_decor(st: Stage, step: Step) -> bool:
     """The pavements of a stage that has none in its build, nor bridges with railings or parapets by the rules, which go by
     what the same step measures there: nothing in the build reads them, and measuring them can need the point cloud's download
-    again. Out of date or not there, they are a Fetch's to measure, for Terrain to place."""
+    again. Out of date or not there, they are a Fetch's to measure, for Terrain to place.
+    Only the piers and arches under a bridge go by them all the same: a build does without those when it cannot measure."""
     if step.name != "pavements":
         return False
     from .export.roadside import EXACT_KINDS
@@ -1102,6 +1121,11 @@ def build(
         except Cancelled:  # the user's, not the step's failure
             raise
         except Exception as e:  # noqa: BLE001 - report and stop
+            if isinstance(e, OSError) and name not in (only or targets or []) and _for_decor(st, step):
+                print(f"  {name}: WARNING: {e}: what carries the bridges is not measured")
+                emit({"step": name, "event": "skip"})
+                results.append({"step": name, "status": "skipped"})
+                continue
             emit(
                 {
                     "step": name,

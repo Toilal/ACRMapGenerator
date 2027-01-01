@@ -15,8 +15,8 @@ const YAWS = 8,
   MARGIN = 1.04; // around the tree in its picture
 // how wide each is: about what the tree takes of a view 700 pixels high when it becomes one
 const pixelsOf = (screen) => 64 * Math.min(4, Math.ceil((700 * screen) / 64));
-const COLOURS = ["Tex Color", "ColorOpacity", "Texture Color/Opacity", "Simple_BaseColor_Texture", "Color_UDIM_1001", "BaseColor", "Param_2"]; // what each of the game's base materials calls it
-const RELIEF = { "Tex Color": "Tex Normal", "Texture Color/Opacity": "Texture Normal", Simple_BaseColor_Texture: "Simple_Normal_Texture", Color_UDIM_1001: "Normal_UDIM_1001", Param_2: "Param_1" };
+const COLOURS = ["Tex Color", "ColorOpacity", "Texture Color/Opacity", "Simple_BaseColor_Texture", "Color_UDIM_1001", "BaseColor", "Param_2", "Mat1_BaseColor(B)"]; // what each of the game's base materials calls it
+const RELIEF = { "Tex Color": "Tex Normal", "Texture Color/Opacity": "Texture Normal", Simple_BaseColor_Texture: "Simple_Normal_Texture", Color_UDIM_1001: "Normal_UDIM_1001", Param_2: "Param_1", "Mat1_BaseColor(B)": "Mat1_Normal(N)" };
 const PAINTS = ["R", "G", "B", "C", "M", "Y"]; // the colours of a vehicle's mask, each a part painted in the material's own
 const GLASS = 0x26323a;
 
@@ -51,8 +51,8 @@ export function lookOf(m) {
   const bright = m.scalars.Global_ColorIntensity ?? m.scalars.BaseColorIntensity ?? 1;
   const grass = m.parents?.at(-1)?.endsWith("/M_GrassNew"),
     glass = m.blend === "BLEND_Translucent" && (!key || key === "BaseColor");
-  const [gain, saturation, power] = m.colours.Simple_AlbedoControls || [1, 1, 1];
-  const tints = ["Color Mult", "Simple_BaseColorTintMultiply", ...(grass ? ["Color Modulate"] : [])].map((k) => m.colours[k] || [1, 1, 1]);
+  const [gain, saturation, power] = m.colours.Simple_AlbedoControls || m.colours.Mat1_AlbedoControls || [1, 1, 1];
+  const tints = ["Color Mult", "Simple_BaseColorTintMultiply", "Mat1_TintMult", ...(grass ? ["Color Modulate"] : [])].map((k) => m.colours[k] || [1, 1, 1]);
   const tint = [0, 1, 2].map((i) => tints.reduce((c, t) => c * t[i], bright * gain * ((grass && m.scalars["Color Intensity"]) || 1)));
   const hue = grass && m.switches?.["Use Color Variation"] !== false && m.textures.ColorVariation;
   const udim = key === "Color_UDIM_1001", // a vehicle: the texture beside the first (u from 1) is a second one
@@ -62,7 +62,7 @@ export function lookOf(m) {
   const relief = key !== "ColorOpacity" && m.textures[RELIEF[key]];
   return {
     texture: key && !glass ? m.textures[key] : null,
-    tiling: (key === "Tex Color" ? m.scalars["Tiling M"] : key === "Simple_BaseColor_Texture" ? m.scalars.Simple_Tile_U : m.scalars.Tiling) || 1,
+    tiling: (key === "Tex Color" ? m.scalars["Tiling M"] : key === "Simple_BaseColor_Texture" ? m.scalars.Simple_Tile_U : key === "Mat1_BaseColor(B)" ? m.scalars.Mat1_UVTiling : m.scalars.Tiling) || 1,
     tint,
     ...(saturation !== 1 || power !== 1 ? { saturation, power } : {}),
     ...(relief && !glass ? { relief } : {}),

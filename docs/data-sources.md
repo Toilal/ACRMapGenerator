@@ -76,6 +76,14 @@ outlines, ~4 pts/m²): supported. **Rest of Spain** ([by hand](#spain-files-down
 [#63](https://github.com/icq4ever/ACRMapGenerator/issues/63); the 2nd coverage, 0.5-2 pts/m², is too thin; Mapa
 Forestal de España for kinds). **Poland** GUGiK ([below](#poland)): trees and buildings found on one real stage. **Switzerland** swisstopo ([below](#switzerland)): 5 = all vegetation as the app reads it, 6, 12 pts/m² or more: supported. **Wales**: no point cloud open: trees only, from the canopy height (below).
 
+### Under bridges
+
+The point cloud also shows what carries a bridge of 20 m or more: a laser looking at it from the side hits its piers and
+the walls over its arches, in one upright plane on each side (`process/bridge_spans.py`). Points low down in that plane
+are a pier, the lowest ones between two piers draw the arch. A pier few points show is found by the even distance of the
+others, and an arch that was not seen is taken as the nearest one. Bushes, whose points are not in a plane or stay low, are
+left out. Where nothing is seen, as under many bridges whose sides the laser did not look at, nothing is drawn.
+
 ### Trees without a point cloud
 
 Where no point cloud covers a stage, its trees come from a map of tree heights (`process/tree_heights.py`): trees only,

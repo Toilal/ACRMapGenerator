@@ -99,7 +99,9 @@ src/acr_map_generator/
     imagery.py     aerial imagery tiles around the route (two tiers, no finer than the source; projected grid, cached JPEG)
     landuse.py     the land use outlines along the route, kept by 4 km squares; a server that is down stops nothing
     groundcover.py  where the ground is sealed, unsealed or built on (0.5 m, 80 m either side), kept by 256 m tiles
-    pavements.py   pavements and their lowered kerbs, measured in the point cloud
+    pavements.py   pavements and their lowered kerbs, measured in the point cloud, with:
+    bridge_guards.py how high what stands at a bridge's edges is, and whether it is a wall
+    bridge_spans.py  the piers and arches under a bridge
     pavement_surface.py  what each is made of, from the ground cover and the aerial photo
     ground_classes.py  the ground's classes (1 m tiles) from those outlines, a field's by the aerial photo
     tree_cover.py  where trees stand close together, from the point cloud files there: for ground the map is not sure of
@@ -107,6 +109,7 @@ src/acr_map_generator/
   export/
     terrain_mesh.py  road-adaptive, tiled, crack-free terrain mesh
     bridge_gap.py    the open space under a bridge in it: the deck as a slab, the ground below
+    bridge_under.py  the piers and arches drawn there
     road_outline.py  the smooth outline of the road found as an area (side roads, widenings), for the terrain mesh
     banks.py         the ground beside the road averaged along it (BankGround), and where the mesh takes rows along a bank
     stage_ir.py      Stage IR (stage.json, collision.glb), sections, start rule
@@ -296,7 +299,7 @@ breaking changes. The deprecated `acr-map-generator/stage` files are refused wit
 | groundcover | reach | where the ground within 80 m of the route is sealed, unsealed or built on, a class per 0.5 m cell (France: IGN CoSIA), by tiles of 256 m; a server that fails leaves a warning and the tiles not there, as the land use |
 | ground_classes | reach, landuse, imagery, groundcover, pointcloud | a class per 1 m cell within 280 m of the route (256 m tiles); a field's is told by the aerial photo, a wood where the map is not sure (Spain) by the point cloud files there, a town's sealed and unsealed ground by the ground cover. The app's map shows it, the Stage IR holds it (`render/land_cover`) |
 | centreline | terrain, route, corridor, canopy, pointcloud | the line every 2 m with heights, width, crossfall, bridges from LiDAR; the LiDAR search as a suggestion |
-| pavements | centreline, junctions, groundcover, imagery, canopy | the pavements on each side of the road and where their kerbs are lowered, measured in the point cloud (`build/pavements/`); where they go is the stage file's (`[roadside]` runs), placed from these by Terrain |
+| pavements | terrain, corridor, centreline, junctions, groundcover, imagery, canopy | the pavements on each side of the road and where their kerbs are lowered, what stands at the edges of its bridges and what carries them, measured in the point cloud (`build/pavements/`); where they go is the stage file's (`[roadside]` runs), placed from these by Terrain |
 | scenery | centreline, pointcloud, junctions | trees and buildings within `[scenery] max_distance_m` of the road from a classified point cloud (only with `[scenery]` enabled and a point cloud provider): tree tops, heights, crowns and kinds (land cover), building footprints, grass, shrub and stone samples and bare-rock masks (`cover.json`, `rock_*.npz`); `build/scenery/` |
 | package | terrain, corridor, centreline | stage package |
 | tree_heights | terrain, corridor, centreline, junctions | in place of `scenery` where no point cloud covers the stage: trees only, from the country's measured canopy height, else the worldwide estimated one (`process/tree_heights.py`); the same files in `scenery/` |

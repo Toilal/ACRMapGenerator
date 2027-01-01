@@ -914,6 +914,8 @@ const ROADSIDE_COLOURS = {
   guardrail_metal: 0xb4b9be,
   retaining_wall_stone: 0x9e9384,
   parapet_stone: 0xcbb68f,
+  bridge_light_stone: 0xb3aca4, // export/bridge_under.py WALLS
+  bridge_concrete: 0x807a70,
   railing_metal: 0xb2b0ad, // export/railings.py METAL, then COLOURS
   railing_white: 0xe2e2dc,
   railing_green: 0x3e624e,

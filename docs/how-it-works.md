@@ -117,8 +117,15 @@ below the road, all across, for 6 m or more. The road's band there is a slab 0.8
 (surface code `BridgeDeck`, drawn as concrete), its verges level with the road; what is placed on them, up to 0.35 m beyond, stands on
 the deck. The terrain model's own ground, the river
 or the valley, runs on below it and comes up to the road at both ends. A culvert, a pier or an island in the terrain
-model keeps the ground up to the road, and so does a place where the stage passes under its own bridge. There are no
-arches or piers, and the water is ground.
+model keeps the ground up to the road, and so does a place where the stage passes under its own bridge. The water
+is ground.
+
+**What carries a bridge** of 20 m or more, 2.5 m or more over the ground, is drawn under it (`export/bridge_under.py`):
+the piers and arches whose faces the point cloud shows (`process/bridge_spans.py`), arches in light stone, piers alone in
+concrete. They are looked for below the railings or walls measured on the bridge, so it needs one on at least one side.
+Where the point cloud shows none the deck stands free. They are decor, without collision. A pier that would stand in the
+stage where it passes under its own bridge is left out, and so are arches less than 6 m over it. A build that cannot fetch
+the point cloud, with the roadside placed by hand, goes on without measuring them.
 
 ## Fine terrain corridor
 
