@@ -285,7 +285,7 @@ if (@($specs | ? { $_.Menu -and $_.Menu.Images -and ($_.Menu.Art -or $_.Menu.Art
         'Data/UITextures/Tracks/LobbyImages/SingleStage/Wales/T_Afon_Lobby')
 }
 # templates of the generated location tile / logo (MenuLocations.cs)
-if (@($specs | ? { $_.Location.Template -and ($_.Location.TileArt -or $_.Location.TilePng -or $_.Location.GenLogo) })) {
+if (@($specs | ? { $_.Location.Template -and ($_.Location.TileArt -or $_.Location.TilePng -or $_.Location.GenLogo -or $_.Location.LogoPng) })) {
     $filters += @('Data/UITextures/Tracks/T_WalesRally', 'Data/UITextures/Tracks/T_RallyWales')
 }
 # templates of the car's rally plate banners (MenuLocations.cs Round, Wide)
