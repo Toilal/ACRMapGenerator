@@ -201,7 +201,8 @@ class AppApi:
     @_safe
     def set_builder_work(self, folder: str | None) -> dict:
         """The builder's work folder (None: none chosen). It must be on the game's drive (the builder hard-links the
-        game's files) and outside the app's folder. What is in the old one (tools, mappings, builds) stays there."""
+        game's files) and outside the app's folder. What is in the old one (tools, mappings, builds) stays there; the stages in the game are taken
+        into the new one too (install.bring_along), or its first install would take them out of the game."""
         from .. import install
         from ..core import paths
 
@@ -213,6 +214,7 @@ class AppApi:
             problem = install.work_problem(work, install.game_dir())
             if problem:
                 raise ValueError(problem)
+            install.bring_along(install.work_dir(), work, install.game_dir())  # first: a failure changes nothing
             s["builder_work"] = str(work)
         else:
             s.pop("builder_work", None)
