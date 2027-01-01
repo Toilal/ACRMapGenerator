@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import shutil
 import sys
 import threading
 import time
@@ -157,17 +158,19 @@ class _Handler(BaseHTTPRequestHandler):
         self._do(take)
 
     def _texture(self, sha: str) -> None:
-        """One of the game's ground textures kept here, by its content; nothing else has an address."""
+        """A file of the game kept here, by its content; nothing else has an address. Sent as it is read: it can be large."""
         if self._app() is None:
             return self._refuse(401, "not paired with this PC")
         file = self.server.service.texture(sha) if SHA.fullmatch(sha) else None
         try:
-            data = file.read_bytes() if file else None
+            source = open(file, "rb") if file else None  # noqa: SIM115 - closed below
         except OSError:
-            data = None
-        if data is None:
-            return self._refuse(404, "not a texture kept here")
-        self._send(data, "application/octet-stream")
+            source = None
+        if source is None:
+            return self._refuse(404, "not a file of the game kept here")
+        with source:
+            self._head(os.fstat(source.fileno()).st_size, "application/octet-stream")
+            shutil.copyfileobj(source, self.wfile, 1 << 20)
 
     def _pair(self, args: dict) -> None:
         nonce = args.get("nonce")
@@ -237,14 +240,17 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(json.dumps(data).encode(), "application/json", code, close)
 
     def _send(self, body: bytes, kind: str, code: int = 200, close: bool = False) -> None:
+        self._head(len(body), kind, code, close)
+        self.wfile.write(body)
+
+    def _head(self, size: int, kind: str, code: int = 200, close: bool = False) -> None:
         self.send_response(code)
         self.send_header("Content-Type", kind)
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(size))
         if close:
             self.send_header("Connection", "close")
             self.close_connection = True
         self.end_headers()
-        self.wfile.write(body)
 
 
 BY_HAND = {  # what remote mode cannot make: how to give it

@@ -17,6 +17,7 @@ acr-map-generator pack <project> [stage ...] [--out DIR]   a stage pack to share
 acr-map-generator stage-ir <id> [--fit-host | --from-m A --to-m B] [--id ID]   one-off IR export
 acr-map-generator preview <id>               hillshade PNG with roads, route and centreline
 acr-map-generator sources [kind]             data providers
+acr-map-generator game-files find WORD ... | get PATH ... [--out DIR]   files of the installed game, here or on the other PC
 acr-map-generator --remote [--port N] [--regenerate-pairing-key] [--refresh-game-data] [--game DIR] [--work DIR]
                                              remote mode: installs the stages of an app on another PC (remote/)
 """
@@ -25,7 +26,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from . import pipeline
@@ -228,8 +231,8 @@ def _run_job(make, as_json: bool) -> None:
         raise SystemExit(130 if job.state == "cancelled" else 1)
 
 
-def _other_pc(log):
-    """The PC with the game, when Settings has 8 · Install put the stages there; None: this one."""
+def _other_pc(log, answers: bool = True):
+    """The PC with the game, when Settings has 8 · Install put the stages there; None: this one. answers: it must."""
     from .remote.client import machine
     from .remote.installer import RemoteInstaller
 
@@ -238,7 +241,8 @@ def _other_pc(log):
         return None
     log(f"on {there.name} (Settings, The game on another PC)")
     installer = RemoteInstaller(there)
-    installer.check_link()
+    if answers:
+        installer.check_link()
     return installer
 
 
@@ -274,6 +278,51 @@ def cmd_install(args: argparse.Namespace) -> None:
         return install.install_job(todo, whole.options(read), log=log)
 
     _run_job(make, args.json)
+
+
+NOT_READ = {  # game_textures.Found.why, said
+    "game": "the game was not found",
+    "prepare": "8 · Install has to get the builder ready for this version of the game first",
+    "noAnswer": "the PC with the game does not answer",
+    "unpaired": "this app is no longer paired with the PC with the game",
+    "version": "the PC with the game has another version of the app",
+}
+
+
+def cmd_game_files(args: argparse.Namespace) -> None:
+    from .install.installer import Installer
+
+    def log(line: str) -> None:
+        print(line, file=sys.stderr, flush=True)
+
+    try:
+        installer = _other_pc(log, answers=args.action == "find") or Installer()  # what is kept here needs no answer
+        if args.action == "find":
+            with redirect_stdout(sys.stderr):  # what the reading says is not a result
+                found = installer.find_files(" ".join(args.what))
+            for name, size in found.files:
+                print(f"{name}\t{size}")
+            if found.total > len(found.files):
+                log(f"the first {len(found.files)} of {found.total}: add a word")
+        else:
+            with redirect_stdout(sys.stderr):
+                found = installer.game_textures(args.what)
+            for path, file in found.files.items():
+                if args.out:
+                    to = Path(args.out) / (path.strip("/") + ("" if file.suffix in (".raw", ".json") else file.suffix))
+                    to.parent.mkdir(parents=True, exist_ok=True)
+                    file = shutil.copyfile(file, to)
+                print(f"{path}\t{file}")
+            for path in args.what:
+                if path not in found.files:
+                    log(f"not read: {path}")
+    except (RuntimeError, ValueError, OSError) as e:
+        log(str(e))
+        raise SystemExit(1) from None
+    if found.why:
+        log(found.detail or NOT_READ.get(found.why, found.why))
+    if found.why if args.action == "find" else not set(args.what) <= set(found.files):
+        raise SystemExit(1)
 
 
 def cmd_uninstall(args: argparse.Namespace) -> None:
@@ -574,6 +623,19 @@ def main() -> None:
     )
     p.add_argument("--list", action="store_true", help="only list the English voices Piper has")
     p.set_defaults(func=cmd_tts_voice)
+
+    p = sub.add_parser(
+        "game-files",
+        help="files of the installed game, here or on the PC with the game: find them by name, get them",
+        description="find WORD...: the files of the game with each of these words in their path (* and ? allowed), with "
+        "their bytes. get PATH...: a package (/Game/...) as the 3D view has it, a texture as .dds, a mesh or a material as "
+        ".model; /Game/....json: all that is read in it; any other path, as acr/Content/....uasset: its bytes. They are "
+        "kept in the app data folder. They are the game's: for yourself only.",
+    )
+    p.add_argument("action", choices=("find", "get"))
+    p.add_argument("what", nargs="+", metavar="WORD or PATH")
+    p.add_argument("--out", metavar="DIR", help="with get: copy them there too, in the folders they have in the game")
+    p.set_defaults(func=cmd_game_files)
 
     p = sub.add_parser("sources", help="list data providers")
     p.add_argument("kind", nargs="?", choices=registry.KINDS)

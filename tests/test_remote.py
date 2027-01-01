@@ -2,12 +2,14 @@
 builder's scripts are Python ones that write what the builder would; no game, no PowerShell, no network."""
 
 import hashlib
+import io
 import json
 import os
 import re
 import sys
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1362,7 +1364,7 @@ def test_the_installer_here_and_there_have_the_same_calls():
     assert status.spec_ir("none", Path("nowhere")) is None
 
 
-# --- the game's ground textures, for the 3D view ---
+# --- the files of the game ---
 
 T_ONE, T_TWO = sorted(TEXTURES)[:2]
 
@@ -1440,7 +1442,8 @@ def test_another_version_there_gives_no_texture(there, textured, monkeypatch):
 
 def test_a_texture_damaged_on_the_way_is_not_kept(there, textured, monkeypatch):
     there.game_textures([T_TWO])
-    monkeypatch.setattr(Path, "read_bytes", lambda self, real=Path.read_bytes: real(self)[::-1])
+    send = server_mod.shutil.copyfileobj
+    monkeypatch.setattr(server_mod.shutil, "copyfileobj", lambda f, to, n: send(io.BytesIO(f.read()[::-1]), to, n))
     got = there.game_textures([T_ONE, T_TWO])
     assert got.why == "failed" and "damaged" in got.detail and set(got.files) == {T_TWO}
 
@@ -1477,17 +1480,75 @@ def test_what_was_read_there_before_the_connection_is_lost_is_kept(there, textur
     assert set(there.game_textures([T_ONE, T_TWO]).files) == {T_ONE, T_TWO}
 
 
-def test_nothing_but_the_ground_textures_can_be_asked_for(there, textured, tmp_path):
+def test_any_file_of_the_game_comes_from_the_other_pc(there, textured):
+    wanted = ["/Game/Props/SM_Any", "/Game/Props/SM_Any.json", "acr/Content/Props/SM_Any.uasset"]
+    got = there.game_textures(wanted)
+    assert got.why == "" and [got.files[p].read_bytes() for p in wanted] == [f"{p} 1".encode() for p in wanted]
+    assert [got.files[p].suffix for p in wanted[1:]] == [".json", ".raw"]
+
+
+def test_a_model_is_a_model_here_too(there, textured):
+    textured.build = f"1 {game_textures.MODEL_FORMAT}"
+    got = there.game_textures(["/Game/Props/SM_Any"])
+    assert got.files["/Game/Props/SM_Any"].suffix == ".model"
+
+
+def test_a_file_larger_than_a_piece_comes_whole(there, server, textured, tmp_path):
+    data = os.urandom((5 << 20) + 3)
+    (tmp_path / "large").write_bytes(data)
+    sha = hashlib.sha256(data).hexdigest()
+    server.service.texture = lambda asked: tmp_path / "large" if asked == sha else None
+    there._link.fetch(sha, len(data), tmp_path / "got")
+    assert (tmp_path / "got").read_bytes() == data
+    assert there._link.hello()["name"]  # the connection is still good
+
+
+def test_a_file_that_cannot_be_written_here_is_not_a_pc_that_does_not_answer(there, textured, monkeypatch):
+    class Full(io.FileIO):
+        def write(self, data):
+            raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(client, "open", lambda p, mode, buffering: Full(p, mode), raising=False)
+    got = there.game_textures([T_ONE])
+    assert got.why == "failed" and "No space left" in got.detail
+
+
+def test_the_command_line_gets_what_is_kept_with_the_other_pc_off(there, server, textured, monkeypatch, capsys):
+    there.game_textures([T_ONE])
+    stop(server)
+    monkeypatch.setattr(cli, "migrate_old_work", lambda: None)
+
+    def run(*args, fails=True):
+        monkeypatch.setattr("sys.argv", ["acr-map-generator", "game-files", *args])
+        with pytest.raises(SystemExit) if fails else nullcontext():
+            cli.main()
+        return capsys.readouterr()
+
+    assert run("get", T_ONE, fails=False).out.startswith(f"{T_ONE}\t")
+    got = run("get", T_ONE, T_TWO)
+    assert got.out.startswith(f"{T_ONE}\t") and f"not read: {T_TWO}" in got.err and "does not answer" in got.err
+    assert "does not answer" in run("find", "sm_").err
+
+
+def test_the_files_of_the_game_there_are_found(there, monkeypatch):
+    found = game_textures.Names([["/Game/Props/SM_Any", 12]], 1)
+    monkeypatch.setattr(game_textures, "find", lambda text: found if text == "sm_ any" else None)
+    assert there.find_files("sm_ any") == found
+    with pytest.raises(RuntimeError, match="text"):
+        there.find_files("")
+
+
+def test_nothing_but_the_files_of_the_game_can_be_asked_for(there, textured, tmp_path):
     there.game_textures([T_ONE])
     link = there._link
-    got = link.call("textures", wanted=["/Game/Cars/T_Secret", T_ONE])
-    assert set(got["textures"]) == {T_ONE}  # what it does not know does not hold up the rest
+    got = link.call("textures", wanted=["../../secret", "C:/Windows/win.ini", "/Game/../../x", T_ONE])
+    assert set(got["textures"]) == {T_ONE}  # what is none does not hold up the rest
     with pytest.raises((RuntimeError, ValueError)):
         link.call("textures", wanted="all")
     for sha in (SHA_OF_NOTHING, "../index.json", "index.json", "%2e%2e/index.json"):
         with pytest.raises(RuntimeError, match="404"):
             link.fetch(sha, 100, tmp_path / "got")
-    assert not (tmp_path / "got").exists()
+    assert not (tmp_path / "got").read_bytes()
 
 
 def test_an_app_no_longer_paired_gets_no_texture(there, textured, tmp_path):

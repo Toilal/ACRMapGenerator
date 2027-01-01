@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import BinaryIO
 
@@ -232,8 +232,8 @@ class Service:
         return {"cars": self._installer.read_cars()}
 
     def textures(self, app: dict, args: dict) -> dict:
-        """The game's files for the 3D view (those game_textures reads; any other file of the game asked for is left out), read from it when they are not
-        kept here: each as game_textures.entries has it, to ask for its content (texture); and `why`, as game_textures.Found."""
+        """Files of the game, any of them (game_textures.WANTED), read from it when they are not kept here: each as
+        game_textures.entries has it, to ask for its content (texture); and `why`, as game_textures.Found."""
         wanted = args.get("wanted")
         if not isinstance(wanted, list) or not all(isinstance(p, str) for p in wanted):
             raise ValueError("wanted: not a list of files")
@@ -241,8 +241,11 @@ class Service:
         return {"textures": game_textures.entries(wanted), "why": found.why, "detail": found.detail}
 
     def texture(self, sha: str) -> Path | None:
-        """The kept file of the 3D view with this content: for GET /texture/<SHA-256>."""
+        """The file of the game kept here with this content: for GET /texture/<SHA-256>."""
         return game_textures.by_sha(sha)
+
+    def find_files(self, app: dict, args: dict) -> dict:
+        return asdict(self._installer.find_files(_text(args, "text")))
 
     def play(self, app: dict, args: dict) -> dict:
         """Open the game here at a stage of the app's. The choice is cleaned as the window's is (play.clean_choice)."""
@@ -338,6 +341,7 @@ CALLS = {
     "play_offered": Service.play_offered,
     "cars": Service.cars,
     "textures": Service.textures,
+    "find_files": Service.find_files,
     "play": Service.play,
     "here": Service.here,
     "status": Service.status,

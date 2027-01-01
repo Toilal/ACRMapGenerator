@@ -265,10 +265,10 @@ class RemoteInstaller:
         self._cars = self._link.call("cars", timeout=LONG_S)["cars"]
         return self._cars
 
-    # --- the 3D view ---
+    # --- the files of the game ---
 
     def game_textures(self, wanted: list[str]) -> game_textures.Found:
-        """The ground textures of the game there, copied here when they are not kept or are of another build of it."""
+        """Files of the game there, copied here when they are not kept or are of another build of it."""
         why = detail = ""
         link = Link(self.machine)  # of its own: a job's Cancel and progress go on during a reading there
         try:
@@ -297,6 +297,13 @@ class RemoteInstaller:
             link.close()
         return game_textures.Found(game_textures.kept(wanted), why, detail)
 
+    def find_files(self, text: str) -> game_textures.Names:
+        link = Link(self.machine)
+        try:
+            return game_textures.Names(**link.call("find_files", timeout=TEXTURES_S, text=text))
+        finally:
+            link.close()
+
     def _copy_textures(self, link: Link, there: dict, wanted: list[str]) -> None:
         """Each is kept as it comes: a connection lost, or one that cannot be had, does not lose the others."""
         failed = None
@@ -307,7 +314,7 @@ class RemoteInstaller:
                 if path not in there or there[path] == have.get(path):
                     continue
                 if not game_textures.is_entry(there[path]):
-                    raise ValueError("not a texture")
+                    raise ValueError("not a file of the game")
                 sha, size, game = there[path]
                 file = Path(tmp) / "one"
                 try:
