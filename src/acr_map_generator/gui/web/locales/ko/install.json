@@ -31,6 +31,7 @@
   "install.req.work": "게임과 같은 드라이브의 빌더 작업 폴더",
   "install.req.work.notChosen": "빌더 작업 폴더를 고르지 않았습니다: 설정에서 게임과 같은 드라이브의 폴더를 고르세요",
   "install.req.work.inApp": "{{path}}은(는) 앱 자체 폴더 안에 있어 읽기 전용입니다: 게임과 같은 드라이브에서 다른 폴더를 고르세요",
+  "install.req.work.characters": "{{path}}의 경로에 빌더가 쓸 수 없는 문자(, ; [ ] 중 하나)가 있습니다: 게임과 같은 드라이브에서 다른 폴더를 고르세요",
   "install.req.work.otherDrive": "{{path}}이(가) 게임과 같은 드라이브({{game}})에 있지 않습니다: 빌더는 게임 파일을 하드 링크합니다",
   "install.req.usmap": "게임 빌드의 매핑(usmap)",
   "install.req.legacy": "게임에서 추출한 호스트 레벨",

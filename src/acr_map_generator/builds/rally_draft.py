@@ -168,5 +168,6 @@ def rally_scene(stage, drive: str | None = None) -> dict:
         "exists": True,
         "file": _glb_url(meshes) if rs else None,
         "pieces": rs["pieces"] if rs else {},
+        "models": rs["models"] if rs else {},
         "notes": notes,
     }

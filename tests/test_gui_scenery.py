@@ -28,6 +28,7 @@ def test_scenery_choices_before_and_after_the_stage_file(tmp_path, monkeypatch):
         "max_distance_m": 60.0,
         "far_trees_m": 100.0,
         "clearance_m": SCENERY_CLEARANCE_M,
+        "conifer_pct": 50.0,
         "palette": "auto",
         "ground_cover": True,
         "cover_band_m": 12.0,
@@ -60,6 +61,7 @@ def test_scenery_choices_before_and_after_the_stage_file(tmp_path, monkeypatch):
         "max_distance_m": 30.0,
         "far_trees_m": 100.0,
         "clearance_m": 0.5,
+        "conifer_pct": 50.0,
         "palette": "auto",
         "ground_cover": True,
         "cover_band_m": 12.0,
@@ -107,6 +109,9 @@ def test_the_map_shows_the_kinds_the_stage_is_built_with(tmp_path, monkeypatch):
     (d / "index.json").write_text('{"landcover": null}', encoding="utf-8")
     kinds = [t[3] for t in s.scenery_view("SS1 Test")["trees"]]
     assert kinds[:20] == ["conifer"] * 20 and 10 <= kinds[20:].count("conifer") < 20  # low_as_forest
+    # from a map of heights: the share of conifers is the one asked for, and stays
+    (d / "index.json").write_text('{"landcover": null, "heights": "meta_chm_v2"}', encoding="utf-8")
+    assert [t[3] for t in s.scenery_view("SS1 Test")["trees"]] == ["conifer"] * 20 + ["broadleaf"] * 20
 
 
 def test_the_map_tells_the_trees_the_game_leaves_out(tmp_path, monkeypatch):

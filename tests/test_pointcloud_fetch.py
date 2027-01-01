@@ -57,7 +57,7 @@ def _lasts(ranges, gap, speed):
 
 
 @pytest.mark.parametrize("speed", [MB // 4, MB, 2 * MB, 10 * MB, 50 * MB])
-@pytest.mark.parametrize(("size", "hole"), [(MB, 800 * 1024), (300 * 1024, MB), (MB, 3 * MB)])
+@pytest.mark.parametrize(("size", "hole"), [(MB, 800 * 1024), (300 * 1024, MB), (MB, 2 * MB)])
 def test_chunks_are_read_in_wider_requests_only_where_that_ends_sooner(speed, size, hole):
     chunks = [(i * (size + hole), size, 1) for i in range(20)]
     narrow = copc._merge(chunks, copc.MERGE_GAP)
@@ -73,6 +73,17 @@ def test_chunks_are_read_in_wider_requests_only_where_that_ends_sooner(speed, si
     free = copc.Reader()  # requests not spaced
     free._answers.append((speed, 1.0))
     assert free._ranges(chunks) == narrow
+
+
+def test_several_answers_at_once_are_counted():
+    """Far from the server (Korea to IGN) one answer comes at 0.7 MB/s, but six come at once."""
+    chunks = [(i * 2 * MB, MB, 1) for i in range(20)]
+    narrow = copc._merge(chunks, copc.MERGE_GAP)
+    far, slow = copc.Reader(gap=1.1, workers=6), copc.Reader(gap=1.1, workers=6)
+    far._answers.append((7 * MB, 10.0))
+    assert len(far._ranges(chunks)) < len(narrow)
+    slow._answers.append((MB, 10.0))  # 0.6 MB/s, shared by the six
+    assert slow._ranges(chunks) == narrow
 
 
 def test_a_request_is_not_made_longer_without_end():
@@ -127,3 +138,20 @@ def test_an_answer_cut_short_is_asked_again(tmp_path, monkeypatch):
     monkeypatch.setattr("requests.get", get)
     monkeypatch.setattr(copc.time, "sleep", lambda s: None)
     assert copc.Reader().get("u", tmp_path, (0, 5)) == b"whole"
+
+
+def test_igns_files_are_asked_for_over_https_and_kept_by_their_listed_address(tmp_path, monkeypatch):
+    from acr_map_generator.sources.pointcloud import ign_lidarhd_copc as ign
+
+    asked = []
+
+    def get(url, **_):
+        asked.append(url)
+        return SimpleNamespace(status_code=206, content=b"points")
+
+    monkeypatch.setattr("requests.get", get)
+    listed = "http://data.geopf.fr/a.copc.laz"
+    assert ign._reader.get(listed, tmp_path, (0, 6)) == b"points"
+    assert asked == ["https://data.geopf.fr/a.copc.laz"]
+    assert copc._path(tmp_path, listed, (0, 6)).exists()  # as the files read before: not downloaded again
+    assert ign._reader.get(listed, tmp_path, (0, 6)) == b"points" and len(asked) == 1

@@ -364,11 +364,25 @@ function wireProjects() {
     }
   };
   const sd = $("settings-dialog");
+  const view3dInputs = document.querySelectorAll("#st-view3d input");
+  const unitOf = (e) => (e.dataset.option === "triangles" ? 1e6 : 1);
+  let view3dSaving = 0;
+  // the field being typed in is left alone, but the one named
+  const drawView3d = (option) => {
+    for (const e of view3dInputs) {
+      if (e.type === "number") e.disabled = !shown.view3d.game;
+      if (e === document.activeElement && e.dataset.option !== option) continue;
+      const value = shown.view3d[e.dataset.option];
+      if (e.type === "checkbox") e.checked = value;
+      else e.value = value / unitOf(e);
+    }
+  };
   let shown = null; // the settings last shown: drawn again in another language
   const showSettings = (s) => {
     shown = s;
     $("st-check-updates").checked = s.check_updates !== false;
     $("st-theme").value = s.theme;
+    if (!view3dSaving) drawView3d();
     $("st-language").replaceChildren(
       ...Object.entries(LANGUAGES).map(([code, name]) => el("option", { value: code, textContent: name, selected: code === s.language })),
     );
@@ -385,11 +399,13 @@ function wireProjects() {
   };
   // the open project's LiDAR download (shared by its stages: read through the first one with a stage file)
   let lidarOf = null; // {label, bytes}
+  let lidarText = () => ""; // its line, again in the language chosen
+  const sayLidar = (text) => ($("st-lidar").textContent = (lidarText = text)());
   const showLidar = async () => {
     lidarOf = null;
     $("st-lidar-delete").disabled = true;
-    if (!state.file) return ($("st-lidar").textContent = "No project open.");
-    $("st-lidar").textContent = "…";
+    if (!state.file) return sayLidar(() => t("settings.lidar.noProject"));
+    sayLidar(() => "…");
     for (const o of state.outlines) {
       const s = await api("scenery", o.label).catch(() => null);
       if (s && s.data) {
@@ -397,18 +413,17 @@ function wireProjects() {
         break;
       }
     }
-    $("st-lidar").textContent = !lidarOf || !lidarOf.bytes ? "Nothing downloaded." : `${fmtBytes(lidarOf.bytes)} on this computer`;
+    const size = lidarOf && lidarOf.bytes ? fmtBytes(lidarOf.bytes) : null;
+    sayLidar(() => (size ? t("settings.lidar.size", { size }) : t("settings.lidar.none")));
     $("st-lidar-delete").disabled = !lidarOf || !lidarOf.bytes;
   };
   $("st-lidar-delete").onclick = async () => {
     if (!lidarOf || !lidarOf.bytes) return;
     const freed = fmtBytes(lidarOf.bytes);
-    if (!confirm(`Delete this project's LiDAR download (${freed}), shared by all its stages?
-
-What was found in it stays, so its stages still build. It is downloaded again only when a stage's trees, buildings or road surface must be found again. For a project in Spain, you would have to download it by hand again.`)) return;
+    if (!confirm(t("settings.lidar.delete.confirm", { size: freed }))) return;
     try {
       await api("delete_scenery_data", lidarOf.label);
-      setStatus(`The project's LiDAR download deleted (${freed} freed)`);
+      setStatus(t("settings.lidar.deleted", { size: freed }));
       if (onTerrainStep() && state.stage) terrain.select(state.stage, true);
     } catch (e) {
       reportError(e.message);
@@ -448,6 +463,7 @@ What was found in it stays, so its stages still build. It is downloaded again on
       if (s && s.ask) {
         const mode = await askMove(s.ask);
         if (mode !== "move" && mode !== "copy") return;
+        if (!(await leaveOk())) return; // the project open is opened again where it goes: its edits saved or dropped first
         setStatus(t(mode === "move" ? "map.mv.moving" : "map.mv.copying", { folder: s.ask.folder }));
         s = await api("set_work_dir", s.ask.folder, mode);
         setStatus(t(mode === "move" ? "map.projectsMoved" : "map.projectsCopied", { folder: s.projects_dir }) + (s.notes.length ? ` (${s.notes.join("; ")})` : ""));
@@ -478,7 +494,10 @@ What was found in it stays, so its stages still build. It is downloaded again on
   $("st-builder-change").onclick = install("choose_builder_work");
   $("st-check-updates").onchange = async (e) => showSettings(await api("set_check_updates", e.target.checked));
   // the app's language: kept in the settings, and the page in it at once
-  onLanguage(() => shown && showSettings(shown));
+  onLanguage(() => {
+    if (shown) showSettings(shown);
+    $("st-lidar").textContent = lidarText();
+  });
   $("st-language").onchange = async (e) => {
     const s = await api("set_language", e.target.value);
     if (s.error) return reportError(s.error);
@@ -492,5 +511,30 @@ What was found in it stays, so its stages still build. It is downloaded again on
     showSettings(s);
     setTheme(s.theme);
   };
+  let view3dSaved = Promise.resolve(); // one change after the other: each is written with the others
+  const setView3d = (change, option) => {
+    view3dSaving++;
+    view3dSaved = view3dSaved.then(async () => {
+      let refused = false;
+      try {
+        shown = await api("set_view3d", change);
+        state.info.view3d = shown.view3d;
+        window.viewer3d?.optionsChanged();
+      } catch (err) {
+        refused = true;
+        reportError(err.message);
+      }
+      if (!--view3dSaving) drawView3d(refused && option);
+    });
+  };
+  for (const e of view3dInputs)
+    e.onchange = () => {
+      const option = e.dataset.option;
+      if (e.type === "checkbox") return setView3d({ [option]: e.checked }, option);
+      if (Number.isNaN(e.valueAsNumber)) return drawView3d(option); // left empty
+      e.value = Math.min(+e.max, Math.max(0, e.valueAsNumber));
+      setView3d({ [option]: e.valueAsNumber * unitOf(e) }, option);
+    };
+  $("st-view3d-default").onclick = () => setView3d(null);
   for (const d of [np, sd, $("move-dialog")]) closeOnBackdrop(d);
 }

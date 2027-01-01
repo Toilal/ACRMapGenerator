@@ -237,13 +237,22 @@ async function refreshOutline(o) {
 
 // Delete stage (right-click in the tree): a new one at once; one in the project is struck through until Save, which
 // puts its folder into the recycle bin
+// a new stage dropped: what Ctrl+Z would go back to goes too, for another one drawn under the same name
+function forgetStage(o) {
+  delete state.undo[o.label];
+  delete state.redo[o.label];
+  if (edgeEdit.label === o.label) edgeEdit.label = null;
+}
 async function deleteStage(o) {
   const what = o.new ? t("route.stage.removeNew", { stage: shown(o) }) : t("route.stage.delete", { stage: shown(o) });
   if (!confirm(what)) return;
   try {
     const r = await api("delete_stage", o.label);
     state.file = r.file;
-    if (o.new) return await reloadStages(null);
+    if (o.new) {
+      forgetStage(o);
+      return await reloadStages(null);
+    }
     await refreshOutline(o);
     setStatus(t("route.stage.deleted", { stage: shown(o) }));
   } catch (e) {
@@ -268,6 +277,7 @@ async function revertStage() {
     try {
       const r = await api("remove_stage", o.label);
       state.file = r.file;
+      forgetStage(o);
       await reloadStages(null);
     } catch (e) {
       reportError(e.message);
@@ -276,6 +286,7 @@ async function revertStage() {
   }
   if (!o || !confirm(t("route.stage.revert", { stage: shown(o) }))) return;
   await api("revert", o.label);
+  forgetRefining();
   state.undo[o.label] = [];
   state.redo[o.label] = [];
   await refreshOutline(o);
@@ -291,7 +302,7 @@ async function afterSave(r, what) {
   const view = { center: map.getCenter(), zoom: map.getZoom() }; // the map stays where it was
   // Build's line refining goes on after the save, with its undo (the line saved is the line refined)
   const refining = state.stepNo === STEP.build && build.vertsKey ? { pinEdit: build.pinEdit, verts: build.verts, base: build.base, undo: build.undo, redo: build.redo, key: build.vertsKey } : null;
-  await openFile(r.file, true);
+  await openFile(r.file, true, true);
   const o = id && state.outlines.find((x) => x.stage_id === id);
   if (o) await selectStage(o, true); // keep the view: a save changes nothing on the map
   if (refining && o && o.label === refining.key && state.stepNo === STEP.build) {

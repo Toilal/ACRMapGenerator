@@ -13,6 +13,7 @@ from .. import logo_style, weather
 from ..core.stage import ADVANCED_RANGES, load_stage, stage_exists
 from ..core.surfaces import ROAD_AUTO, ROAD_LOOKS, SURFACES, looks_for
 from ..session import Session
+from . import view3d
 from .common import AppApi, _app_info, _language, _safe, _theme
 
 PROJECT_FILES = ("ACR Map Generator projects (*.acrmg)",)
@@ -131,6 +132,7 @@ class Api(AppApi):
             "initial_file": self._initial,
             "app": _app_info(),
             "theme": _theme(),  # light, dark or the system's (gui/web/theme.js)
+            "view3d": view3d.options(),
             "language": _language(),  # the app's text in it (gui/web/i18n.js)
             "debug": os.environ.get("ACRMG_GUI_DEBUG") == "1",
         }
@@ -283,11 +285,18 @@ class Api(AppApi):
             "check_updates": update.enabled(),
             "language": _language(),
             "theme": _theme(),
+            "view3d": view3d.options(),
             "work_dir": str(stage_mod.PROJECTS_DIR.parent),
             "default_work_dir": str(paths.default_work_dir()),
             "projects_dir": str(stage_mod.PROJECTS_DIR),
             **self._install_settings(),
         }
+
+    @_safe
+    def set_view3d(self, new: dict | None) -> dict:
+        """Settings, The 3D view: these options changed ({name: value}, gui/view3d.py), or every one as at first (None)."""
+        view3d.change(new)
+        return self.settings()
 
     @_safe
     def choose_work_dir(self) -> dict | None:
@@ -767,17 +776,9 @@ class Api(AppApi):
     def _weather_location(self) -> dict:
         """The open project's location with its [location] weather (weather.py), as its project file has it, and "lat",
         the latitude its first stage starts at (None without one)."""
-        from ..core import stage as stage_mod
+        from ..install import project
 
-        loc = self._session.location
-        project = stage_mod.project_dir(loc["id"])
-        return {
-            **loc,
-            "lat": self._session.latitude(),
-            "weather": weather.read(project),
-            **logo_style.location_keys(project),  # the logo's and the rally plates' keys, as written
-            "edge_posts": stage_mod.read_edge_posts(project),
-        }
+        return {**project.location(self._session.location), "lat": self._session.latitude()}
 
     @_safe
     def set_weather(self, choice: str) -> dict:
@@ -1640,27 +1641,17 @@ class Api(AppApi):
         """Build these stages' containers from their Stage IRs and install them, with every other stage installed by
         the app (in the background; see install_status)."""
         from .. import install
+        from ..install import project
 
         self._busy()
         if self._session is None:
             raise RuntimeError("open a project first")
         s = self._session
         loc = self._weather_location()
-        todo = []
         ids = [st.stage_id for st in s.stages]
         read = {sid: install.read_stage(sid) for sid in ids}  # each stage once
-        for k in keys:
-            st = s.stage(k)
-            stage, error = read[st.stage_id]
-            if error:
-                raise RuntimeError(f"{st.label}: {error}")
-            ir = install.ir_folder(stage) if stage is not None else None
-            if ir is None:
-                raise RuntimeError(f"{st.label}: no Stage IR yet: build it first (6 · Build)")
-            head = install.ir_head(ir)
-            if head and (old := install.renamed(stage, head["name"])):
-                raise RuntimeError(f"{st.label}: built as {old!r}, renamed since: build it again first (6 · Build)")
-            todo.append((st.stage_id, ir, install.acr_id(loc["id"], st.stage_id)))
+        chosen = [(st.label, st.stage_id) for st in map(s.stage, keys)]
+        todo = project.to_install(loc["id"], chosen, read)
         options = install.spec_options(loc, ids, read)  # the info box: all the project's stages
         self._install = install.install_job(todo, options, log=s.log.append).start()
         return self._install.snapshot()
@@ -2239,10 +2230,27 @@ class Api(AppApi):
             sc["roadside"]["file"] = base + sc["roadside"]["file"]
         if sc["ground"]:
             sc["ground"]["url"] = self._file_server().file_url(sc["ground"].pop("path"))
+        if sc.get("ground_cover"):
+            sc["ground_cover"]["url"] = self._file_server().file_url(sc["ground_cover"].pop("path"))
         if (sc.get("native_ground") or {}).get("cover"):
             cover = sc["native_ground"]["cover"]
             cover["url"] = self._file_server().file_url(cover.pop("path"))
         return sc
+
+    @_safe
+    def ground_textures(self, wanted: list[str], read: bool = False) -> dict:
+        """The game's own textures for the 3D view's ground (install/game_textures.py), of those wanted: `urls` {its /Game/
+        path: the file's address}. Those kept, at once; read: first read from the game when they are not there or it has
+        changed, with `why` some are not there (game_textures.Found)."""
+        from ..install import game_textures
+
+        if read:
+            found = game_textures.read(wanted)
+        else:
+            game_textures.drop_damaged(wanted)
+            found = game_textures.Found(game_textures.kept(wanted))
+        urls = {p: self._file_server().file_url(f) for p, f in found.files.items()}
+        return {"urls": urls, "why": found.why, "detail": found.detail}
 
     @_safe
     def codriver_voices(self) -> dict:
@@ -2289,10 +2297,11 @@ class Api(AppApi):
         """Log lines since the last call (OSM download, matching, and the errors of calls and of the page, error_lines),
         and the OSM roads being downloaded now (the app says it waits for them, #220)."""
         from ..core import reach
+        from ..core.english import in_english
 
         errors, self._errors[:] = list(self._errors), []
         errors += reach.take_lines()  # which countries' servers answered
         if not self._session:
             return {"lines": errors, "downloads": []}
-        lines, self._session.log[:] = list(self._session.log), []
+        lines, self._session.log[:] = [in_english(line) for line in self._session.log], []
         return {"lines": lines + errors, "downloads": self._session.downloads()}

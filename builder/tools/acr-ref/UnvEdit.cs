@@ -115,6 +115,14 @@ internal static class UnvEdit
         return res;
     }
 
+    /// Where the data's properties end, and what its class writes itself begins.
+    public static int End(byte[] d, TypeMappings mappings, string cls)
+    {
+        int p = 0;
+        foreach (var s in Unv.ReadHeader(d, ref p).Where(s => !s.Zero).ToList()) p += SizeAt(d, p, mappings, cls, s.Index);
+        return p;
+    }
+
     /// The structs of an array's value (its count, then them), each its bytes; none for null.
     public static List<byte[]> Items(byte[]? d, TypeMappings mappings, string type)
     {

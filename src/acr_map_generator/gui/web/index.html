@@ -299,7 +299,7 @@
           <ol id="terrain-list" class="list"></ol>
         </details>
         <div data-part="terrain">
-        <h4 class="terrain-sub" data-i18n="terrain.scenery">Trees and buildings (LiDAR)</h4>
+        <h4 class="terrain-sub" data-i18n="terrain.scenery">Trees and buildings</h4>
         <div id="scenery-box">
           <div id="scenery-support" class="small"></div>
           <div class="row tight">
@@ -318,6 +318,9 @@
           </label>
           <label class="field" data-i18n-title="terrain.scenery.clearance.title" title="No tree or building nearer the road's edge than this (never under 0.30 m)"><span data-i18n="terrain.scenery.clearance">Clearance from the road (m)</span>
             <input type="number" id="scenery-clearance" min="0.30" max="5" step="0.05">
+          </label>
+          <label class="field" id="scenery-conifers-row" hidden data-i18n-title="terrain.scenery.conifers.title" title="How many of the trees are conifers, the rest broadleaf: a map of tree heights does not tell them apart. Where a land use map knows the wood, its word is taken"><span data-i18n="terrain.scenery.conifers">Conifers</span>
+            <span class="row tight"><input type="range" id="scenery-conifers" min="0" max="100" step="10"><output id="scenery-conifers-out"></output></span>
           </label>
           <label class="field" data-i18n-title="terrain.scenery.palette.title" title="Which of the game's trees, grasses and houses they are drawn with: mediterranean (Monte Carlo, Greece, Spain), temperate (France, Wales, Livigno) or boreal (Sweden); Auto: by the location's country"><span data-i18n="terrain.scenery.palette">Look</span>
             <select id="scenery-palette"></select>
@@ -343,7 +346,7 @@
           <div class="row tight" id="scenery-show-row" hidden>
             <span id="scenery-stats" class="muted small"></span>
           </div>
-          <p class="muted small" data-i18n="terrain.scenery.save">Save (Ctrl+S) keeps the changes; Build (7) places them.</p>
+          <p class="muted small" data-i18n="terrain.scenery.save">Save (Ctrl+S) keeps the changes; Build (6) places them.</p>
         </div>
         </div>
       </div>
@@ -385,6 +388,7 @@
       <div id="build-meta"></div>
       <div id="build-progress" hidden><div class="bar"><span id="build-bar"></span></div><span id="build-progress-text" class="muted"></span></div>
       <div id="build-errors"></div>
+      <div id="build-trees"></div>
       <h4 data-i18n="build.head.steps">Steps</h4>
       <ol id="build-steps" class="list steps"></ol>
       <h4>Stage IR</h4>
@@ -501,8 +505,11 @@
       <div id="v3-note" data-i18n="map.v3.older" hidden>This is the last build: what you changed since shows here once the stage is built again (Build).</div>
       <!-- the 3D view's layers: a column at the bottom right, as the map's legend (#278); their words are the map's boxes' (boxes.js label3d) -->
       <div id="v3-layers">
-        <div id="v3-ground" hidden><span data-i18n="map.v3.ground">ground</span><span class="v3-seg"><button data-look="aerial" title="The aerial imagery on the ground, as the game draws it with Ground look off" data-i18n-title="map.v3.ground.aerial.title" data-i18n="map.v3.ground.aerial">aerial</button><button data-look="native" title="The ground as the game draws it with Ground look (2 · Terrain): each kind in the colour of its texture (grass, banks, rock, the verge, the land cover map's fields and forest floor). Plain colours, so what stands beside the road shows well: where each goes, not how it looks up close" data-i18n-title="map.v3.ground.native.title" data-i18n="map.v3.ground.native">game</button></span></div>
-        <label id="v3-scenery" class="v3-check" title="The trees and buildings the Stage IR places, as simple shapes at their measured height: a conifer a cone, a broadleaf a round crown, a building a box" data-i18n-title="map.v3.scenery.title"><input type="checkbox" checked> <span>trees, buildings</span></label>
+        <div id="v3-sky" title="The light the view is seen in: the sun and the moon where they are over the stage on that day and at that hour, and the weather. The game has its own, chosen before a drive" data-i18n-title="map.v3.sky.title"><select id="v3-weather"><option value="clear" data-i18n="map.v3.sky.clear">clear</option><option value="clouds" data-i18n="map.v3.sky.clouds">cloudy</option><option value="overcast" data-i18n="map.v3.sky.overcast">overcast</option><option value="fog" data-i18n="map.v3.sky.fog">fog</option></select><input id="v3-day" type="range" min="1" max="365"><span id="v3-day-says"></span><input id="v3-hour" type="range" min="0" max="23.75" step="0.25"><span id="v3-hour-says"></span></div>
+        <div id="v3-ground" hidden><span data-i18n="map.v3.ground">ground</span><span class="v3-seg"><button data-look="aerial" title="The aerial imagery on the ground, as the game draws it with Ground look off" data-i18n-title="map.v3.ground.aerial.title" data-i18n="map.v3.ground.aerial">aerial</button><button data-look="native" title="The ground as the game draws it with Ground look (2 · Terrain): each kind in the game's own texture (grass, banks, rock, the verge, the land cover map's fields and forest floor), read from the installed game the first time. Until they are there, each kind is in the plain colour of its texture" data-i18n-title="map.v3.ground.native.title" data-i18n="map.v3.ground.native">game</button></span></div>
+        <div id="v3-ground-note" hidden></div>
+        <label id="v3-scenery" class="v3-check" title="The trees and buildings the Stage IR places: near the camera the game's own, read from the installed game the first time; beyond, and until they are there, simple shapes at their measured height (a conifer a cone, a broadleaf a round crown, a building a box)" data-i18n-title="map.v3.scenery.title"><input type="checkbox" checked> <span>trees, buildings</span></label>
+        <div id="v3-models-note" hidden></div>
         <label id="v3-edges" class="v3-check" title="The road's edges as the Stage IR has them (those drawn by hand, W in Route, once built)" data-i18n-title="map.v3.edges.title"><input type="checkbox" checked> <span data-i18n="map.v3.edges">road edges</span></label>
         <label id="v3-roadside" class="v3-check" title="What stands beside the road as the Stage IR places it: guardrails, parapets, walls, rockfaces, fences and barriers (simple stand-ins: the game draws its own meshes)" data-i18n-title="map.v3.roadside.title"><input type="checkbox" checked> <span>roadside</span></label>
         <label id="v3-rally" class="v3-check" title="The rally day's items the Stage IR places: signs, tape, barriers, vehicles, marshals, spectators (simple stand-ins)" data-i18n-title="map.v3.rally.title" hidden><input type="checkbox" checked> <span>rally items</span></label>
@@ -655,6 +662,17 @@
     <p class="muted small" data-i18n="account.help">To share your stages on ACRMG Hub, log in here once: your author's key is then registered as yours. The stages themselves are shared in the ACRMG Hub app. Nothing else needs the login. During the beta, new locations need approval first: write to hub@acrmg.com with your ID.</p>
     <div id="hub-account"></div>
     <div id="hub-key"></div>
+    <label data-i18n="settings.view3d">The 3D view</label>
+    <div id="st-view3d">
+      <label class="wide" title="Unticked: simple shapes and plain colours, and nothing is read from the game." data-i18n-title="settings.view3d.game.title"><input type="checkbox" data-option="game"> <span data-i18n="settings.view3d.game">Use the game's resources</span></label>
+      <label for="st-v3-ground" data-i18n="settings.view3d.ground">Ground textures up to (m)</label><input id="st-v3-ground" data-option="ground_m" type="number" min="0" max="10000" step="50">
+      <label for="st-v3-triangles" data-i18n="settings.view3d.triangles">Triangles in view at most (millions)</label><input id="st-v3-triangles" data-option="triangles" type="number" min="0" max="20" step="0.5">
+      <label class="wide"><input type="checkbox" data-option="shadows"> <span data-i18n="settings.view3d.shadows">Shadows of the sun</span></label>
+      <label class="wide"><input type="checkbox" data-option="relief"> <span data-i18n="settings.view3d.relief">Relief of the game's textures</span></label>
+      <label class="wide" title="Less sharp but smoother; the view is sharp again as soon as it rests. Unticked: always sharp." data-i18n-title="settings.view3d.lessSharp.title"><input type="checkbox" data-option="less_sharp"> <span data-i18n="settings.view3d.lessSharp">Lower the resolution while moving if the graphics card is slow</span></label>
+    </div>
+    <p class="muted small" data-i18n="settings.view3d.help">Beyond that distance the ground is in plain colours. Fewer triangles make the view quicker.</p>
+    <div class="actions"><button type="button" id="st-view3d-default" data-i18n="settings.default">Default</button></div>
     <label data-i18n="settings.updates">Updates</label>
     <label><input type="checkbox" id="st-check-updates"> <span data-i18n="settings.updates.check">Check for a new version when the app starts</span></label>
     <p class="muted small" data-i18n="settings.updates.help">The app asks GitHub for the latest release and shows a link to it at the top when it is newer. Nothing is downloaded or installed, and nothing about you or your projects is sent.</p>
@@ -667,7 +685,7 @@
     <div class="actions"><button type="button" id="st-lidar-delete" data-i18n="settings.lidar.delete">Delete it</button></div>
     </section>
     </div>
-    <div class="actions"><button value="close" class="primary" data-i18n="common.close">Close</button></div>
+    <div class="actions"><button value="close" formnovalidate class="primary" data-i18n="common.close">Close</button></div>
     </div>
   </form>
 </dialog>

@@ -48,6 +48,7 @@ from ..core.stage import (
     stamp_app_version,
     write_location,
 )
+from ..core.stage import toml_str as _toml_str
 from ..core.surfaces import SURFACES, osm_paved
 from ..core.trace import (
     SURFACE_WORDS,
@@ -262,7 +263,7 @@ def _blocks(text: str) -> list[tuple[str | None, list[str]]]:
     """Top-level TOML blocks (header name, lines). The comment paragraph right above a header (and the blank
     lines before the header) belong to that header; earlier comments stay with the block above."""
     blocks: list[tuple[str | None, list[str]]] = [(None, [])]
-    for line in text.splitlines(keepends=True):
+    for line in re.findall(r"[^\n]*\n|[^\n]+", text):  # as TOML has lines: splitlines() also cuts a name at U+2028
         m = _HEADER.match(line)
         if m:
             prev = blocks[-1][1]
@@ -279,8 +280,7 @@ def _blocks(text: str) -> list[tuple[str | None, list[str]]]:
     return blocks
 
 
-def _toml_str(s: str) -> str:
-    return json.dumps(s, ensure_ascii=False)  # a JSON string is a valid TOML basic string
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")  # not allowed in a TOML comment either
 
 
 def _point(lat: float, lon: float, note: str = "") -> str:
@@ -297,9 +297,11 @@ def route_block(
     comment: list[str],
     look: str | None = None,  # the line start's look (core/surfaces.py ROAD_LOOKS)
 ) -> str:
-    out = [f"# {c}\n" for c in comment]
+    out = [f"# {_CONTROL.sub(' ', c)}\n" for c in comment]
     out += ["[route]\n", f"roads = [{', '.join(_toml_str(r) for r in roads)}]\n", length_line.rstrip("\n") + "\n"]
-    out += [f"surface = {_toml_str(surface)}" + (f"    # {surface_note}" if surface_note else "") + "\n"]
+    out += [
+        f"surface = {_toml_str(surface)}" + (f"    # {_CONTROL.sub(' ', surface_note)}" if surface_note else "") + "\n"
+    ]
     out += ([f"look = {_toml_str(look)}\n"] if look else []) + ["\n"]
     for c in surfaces:
         out += ["[[route.surfaces]]\n", f"surface = {_toml_str(c['surface'])}\n"]
@@ -404,7 +406,8 @@ def replace_blocks(text: str, new: dict[str, str]) -> str:
     return out
 
 
-_KEY_LINE = re.compile(r"""^(\s*)([A-Za-z_]+)(\s*=\s*)("[^"]*"|'[^']*')(.*)$""")
+# a key with a one-line string: in "..." an escaped quote (\") is part of the value
+_KEY_LINE = re.compile(r"""^(\s*)([A-Za-z_]+)(\s*=\s*)("(?:[^"\\]|\\.)*"(?!")|'[^']*'(?!'))(.*)$""")
 
 
 def set_keys(text: str, table: str, values: dict[str, str]) -> str:
@@ -1022,6 +1025,24 @@ def set_stage_names(text: str, label: str, place: str | None = None) -> str:
     return set_keys(text, "event", {"code": code}) if where else text
 
 
+def named_in_folder(folder: str, label: str, place: str | None) -> tuple[str, str | None]:
+    """A stage's name and place in a route file, with the code its folder is found by: the app takes a stage's folder
+    from its code (stage_id_for). "Test road" in ss1 -> "SS1 Test road": the whole name is its place, but for another
+    stage code before it ("SS8 Maurines" -> "SS1 Maurines"). As given when the code is the folder's already."""
+    from ..core.route_store import _code_place
+
+    if (
+        slug(_code_place(label, place)[0]) or "stage"
+    ) == folder:  # "stage": a code without Latin letters (stage_id_for)
+        return label, place
+    code, _, rest = label.strip().partition(" ")
+    own = rest.strip() if re.fullmatch(r"[A-Za-z]{2}\d+", code) else label.strip()  # SS8, ES3, TC1; not a road's D21
+    where = (place or "").strip()
+    if not where or where == rest.strip():  # none of its own: read from the name, without its first word
+        where = own
+    return f"{folder.upper()} {where}".strip(), where or None
+
+
 def stage_text(
     a: RouteAnalysis,
     text: str,
@@ -1072,8 +1093,10 @@ def stage_text(
         blocks["timing"] = "[timing]\n\n"
     new_text = replace_blocks(text, blocks)
     name = title or a.trace.name
-    if (created or title) and name:  # a new file, or a stage renamed in the app
-        new_text = set_stage_names(new_text, name, place if place is not None else (None if title else a.trace.place))
+    unnamed = tomllib.loads(text).get("stage", {}).get("name") == "TODO"  # made by `new`: the template's
+    if (created or title or unnamed) and name:  # a new file, or a stage renamed in the app
+        where = place if place is not None else (None if title else a.trace.place)
+        new_text = set_stage_names(new_text, *named_in_folder(path.stem, name, where))
     if re.search(r'(?m)^\[export\.package\]\s*\nid = "TODO"', new_text):  # the template's: named after the stage
         new_text = set_keys(new_text, "export.package", {"id": package_id(a.stage_id)})
     if created or crs:  # the stage's working CRS: the one asked for, else its country's (core.crs)
@@ -1238,11 +1261,13 @@ def write_stage_route(folder: Path, trace: Trace, name: str, place: str | None =
     from ..core.files import write_atomic
     from ..core.route_store import _code_place, _dumps, route_file, stage_document
 
-    code, place = _code_place(name, place if place is not None else trace.place)
+    place = place if place is not None else trace.place
+    named = _code_place(name, place)[0]  # as in the file: its placemarks have it
+    code, place = _code_place(*named_in_folder(folder.name, name, place))
     marks = []
     for m in trace.marks:  # named without the stage code (the route file is the stage's)
         words = m.name.split()
-        if len(words) > 1 and words[0].casefold() == code.casefold():
+        if len(words) > 1 and words[0].casefold() in (named.casefold(), code.casefold()):
             words = words[1:]
         marks.append(Mark(" ".join(words), m.lon, m.lat, m.timing, m.surface, m.look))
     side = [(sr.name, list(sr.coords)) for sr in trace.side_roads] if trace.side_roads is not None else None

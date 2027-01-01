@@ -18,6 +18,7 @@ from rasterio.transform import from_origin
 
 from ...core.area import Area
 from ...core.registry import USER_AGENT, SourceInfo, register
+from ...core.warp import NoData
 from ..ign import MAINLAND, TERRITORIES, Territory
 
 WMS_URL = "https://data.geopf.fr/wms-r/wms"
@@ -128,7 +129,7 @@ class IgnLidarHD:
         dtm[dtm < LOWEST] = NODATA
         valid = dtm != NODATA
         if not valid.any():
-            raise RuntimeError("no LiDAR HD coverage in this area")
+            raise NoData("no LiDAR HD coverage in this area")
         if not quiet:
             print(f"elevation {dtm[valid].min():.1f} .. {dtm[valid].max():.1f} m, coverage {valid.mean() * 100:.1f}%")
 

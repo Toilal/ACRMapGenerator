@@ -147,6 +147,15 @@ def test_the_3d_scene_is_kept_until_what_it_is_made_from_changes(tmp_path, monke
         m.setattr("acr_map_generator.core.files.write_atomic", full_disk)
         assert ask() == (full, True)  # not kept, but shown
     assert ask() == (full, True) and ask() == (full, False)
+
+    def no_room(ir, file):
+        raise OSError("no space left")
+
+    kept.unlink()
+    with monkeypatch.context() as m:
+        m.setattr(scene3d, "ir_cover", no_room)
+        assert ask() == ask() == (full, True)  # without its grass, and not kept so
+    assert ask() == (full, True) and ask() == (full, False)
     v.unlink()
     assert ask("short")[0] == {"stage_id": "x_t", "exists": False, "drive": "short"}
 
