@@ -560,16 +560,20 @@ class Session:
         from .process.draw import Drawer
 
         if self._drawer is None:
-            loc = self.location["id"]  # the roads go to the project's _cache/draw/, shared by its stages
-            root = stage_mod.project_cache(stage_mod.project_dir(loc), stage_mod.DRAW)
-            self._drawer = Drawer(f"{loc}_draw", log=self.log.append, root=root)
+            self._drawer = Drawer(f"{self.location['id']}_draw", log=self.log.append)
+        self._drawer.root = self._draw_cache()  # each time: the project's folder moves when it is renamed
         return self._drawer
+
+    def _draw_cache(self) -> Path:
+        """Where the drawer's roads go: the project's _cache/draw/, shared by its stages. A project renamed but not
+        saved yet is still in its old folder: one made under the new name would be in the way of the move."""
+        mv = self.pending_move
+        return stage_mod.project_cache(stage_mod.project_dir(mv[0] if mv else self.location["id"]), stage_mod.DRAW)
 
     def take_drawer(self, drawer) -> None:
         """The drawer of a line drawn before there was a project: its roads are kept, new ones go to the project's cache."""
-        loc = self.location["id"]
-        drawer.name = f"{loc}_draw"
-        drawer.root = stage_mod.project_cache(stage_mod.project_dir(loc), stage_mod.DRAW)
+        drawer.name = f"{self.location['id']}_draw"
+        drawer.root = self._draw_cache()
         drawer.log = self.log.append
         self._drawer = drawer
 

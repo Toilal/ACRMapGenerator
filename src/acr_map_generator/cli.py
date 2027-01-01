@@ -28,7 +28,7 @@ from pathlib import Path
 
 from . import pipeline
 from .core import registry
-from .core.stage import StageError, list_stages, load_stage, new_project, new_stage
+from .core.stage import StageError, list_stages, load_stage, new_project, new_stage, stage_path
 from .core.surfaces import SURFACE_NAMES
 
 
@@ -508,7 +508,12 @@ def main() -> None:
 
     args = ap.parse_args()
     migrate_old_work()
-    args.func(args)
+    if getattr(args, "stage", None) is not None and stage_path(args.stage) is None:
+        sys.exit(f"no stage {args.stage!r} (see: acr-map-generator list)")
+    try:
+        args.func(args)
+    except StageError as e:  # a stage file that does not load: it says what is wrong
+        sys.exit(str(e))
 
 
 def migrate_old_work() -> None:

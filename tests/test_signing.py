@@ -210,3 +210,27 @@ def test_a_key_not_written_whole_does_not_stay(monkeypatch):
         with pytest.raises(OSError):
             signing.ensure_key()
     assert not signing.has_key() and signing.ensure_key() and signing.public_key()
+
+
+@pytest.mark.parametrize("damaged", [False, True])
+def test_the_backup_replaces_the_same_key_that_cannot_be_used(key, tmp_path, monkeypatch, damaged):
+    """Locked with a forgotten password, or damaged inside: author.pub beside it still names it as the same key."""
+    f = signing.backup(tmp_path / "key.pem")
+    pem = signing._pem(signing._own(), "forgotten")
+    if damaged:
+        lines = pem.splitlines(keepends=True)
+        pem = b"".join([*lines[:-2], b"AAAA" + lines[-2][4:], lines[-1]])
+    signing.key_path().write_bytes(pem)
+    assert signing.locked() and signing.public_key() == key
+    assert signing.restore(f) and not signing.locked()
+    assert signing.check_pack(signing.sign_pack(PACK), PACK) == key
+    (kept,) = signing.key_path().parent.glob("author-*.pem")
+    assert kept.read_bytes() == pem
+
+
+def test_the_backup_of_a_key_not_unlocked_yet_unlocks_it(monkeypatch, tmp_path):
+    signing.ensure_key("a")
+    f = signing.backup(tmp_path / "key.pem")
+    monkeypatch.setattr(signing, "_password", "")  # the app started again
+    assert not signing.restore(f, "a") and not signing.locked()
+    assert not list(signing.key_path().parent.glob("author-*.pem"))
