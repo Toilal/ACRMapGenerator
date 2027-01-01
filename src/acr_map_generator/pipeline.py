@@ -737,6 +737,8 @@ STEPS: list[Step] = [
     Step(
         "pavements",
         (
+            "terrain",
+            "corridor",
             "centreline",
             "junctions",
             "groundcover",
@@ -750,6 +752,7 @@ STEPS: list[Step] = [
             (
                 "process/pavements.py",
                 "process/bridge_guards.py",
+                "process/bridge_spans.py",
                 "process/pavement_surface.py",
                 "process/groundcover.py",
                 "process/landuse.py",
@@ -905,6 +908,7 @@ STEPS: list[Step] = [
                 "process/pavements.py",
                 "process/bridge_guards.py",
                 "process/bridge_photos.py",
+                "process/bridge_spans.py",
                 "process/railing_photos.py",
                 "process/pavement_surface.py",
                 "process/groundcover.py",
@@ -930,6 +934,7 @@ STEPS: list[Step] = [
                 "export/game_assets.py",
                 "export/terrain_mesh.py",
                 "export/bridge_gap.py",
+                "export/bridge_under.py",
                 "export/road_outline.py",
                 "export/banks.py",
                 "export/gltf.py",

@@ -689,6 +689,24 @@ def _objects(
             print(f"  water: {water.area_m2 / 1e4:.1f} ha, {wa_obj['render']['triangles']:,} triangles")
             objects = merge(objects, wa_obj)
             glb = {**(glb or {}), **wa_mesh}
+    if rs_plan is not None:
+        from ..process.bridge_photos import load_guards
+        from ..process.bridge_spans import load_spans
+        from .bridge_under import build_objects as bridge_objects
+        from .scenery import merge
+
+        spans = load_spans(stage.area)
+        walls = [g for v in load_guards(stage.area).values() for g in v if g.wall] if spans else []
+        styles = [
+            next((g.style for g in walls if g.style and g.from_m < b.to_m and g.to_m > b.from_m), None) for b in spans
+        ]
+        br_obj, br_mesh = bridge_objects(
+            spans, styles, cl, hw, road.cf, road.s, dtm, origin, sec.s0, sec.s1, rs_plan.pavement
+        )
+        if br_obj is not None:
+            print(f"  under the bridges: {br_obj['instances_total']} with piers or arches")
+            objects = merge(objects, br_obj)
+            glb = {**(glb or {}), **br_mesh}
     say_part("loose stones")
     pe_obj, pe_mesh = _pebbles(stage, road, rs_plan, origin, mesh, runs, menu_surface)
     if pe_obj is not None:

@@ -74,6 +74,14 @@ duller than the real one. In Props, both can be changed.
 No photo goes into a stage, only the style, one colour and a height; the photos' authors are credited as Panoramax
 contributors in `CREDITS.md` of a stage that used some.
 
+### Under bridges
+
+The point cloud also shows what carries a bridge of 20 m or more: a laser looking at it from the side hits its piers and
+the walls over its arches, in one upright plane on each side (`process/bridge_spans.py`). Points low down in that plane
+are a pier, the lowest ones between two piers draw the arch. A pier few points show is found by the even distance of the
+others, and an arch that was not seen is taken as the nearest one. Bushes, whose points are not in a plane or stay low, are
+left out. Where nothing is seen, as under many bridges whose sides the laser did not look at, nothing is drawn.
+
 ## Open LiDAR sources (WRC-relevant)
 
 | Rally | Country | Source | Notes |
