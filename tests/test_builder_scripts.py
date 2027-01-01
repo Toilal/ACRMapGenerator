@@ -14,6 +14,8 @@ pytestmark = pytest.mark.skipif(
 )
 SCRIPTS = [
     "mods/common/container.ps1",
+    "mods/common/extract.ps1",
+    "mods/stage/build.ps1",
     "mods/additive/build.ps1",
     "scripts/install-ir-stages.ps1",
 ]
@@ -171,3 +173,72 @@ def test_pwsh_call_hands_over_a_path_as_it_is(tmp_path, monkeypatch, name):
     command = jobs.pwsh_call("echo.ps1", "-Prefix", "zz", stages=specs)
     r = subprocess.run(command, capture_output=True, timeout=120)
     assert json.loads(r.stdout) == [str(s) for s in specs], r.stderr
+
+
+EXTRACT = """param($Common, $Retoc, $Work)
+$ErrorActionPreference = 'Stop'
+. "$Common\\exit-hint.ps1"
+. "$Common\\extract.ps1"
+$legacy = "$Work\\legacy"
+$missing = { 'A/one', 'B/two' | ? { -not (Test-Path "$legacy\\$_.uasset") } }
+$whole = Expand-Vanilla $Retoc "$Work\\paks" $legacy @('A/one', 'B/two') $missing
+"whole: $whole"
+"""
+# a retoc that writes two files, or only the first while its Oodle library is not the right one; always exit code 0
+RETOC_TO_LEGACY = """$out = $args[-1]
+Add-Content "$PSScriptRoot\\runs.txt" "$args"
+$dll = "$PSScriptRoot\\oo2core_9_win64.dll"
+if ((Test-Path "$PSScriptRoot\\online") -and -not (Test-Path $dll)) { Set-Content $dll 'good' }
+$n = if ((Test-Path $dll) -and (Get-Content $dll) -eq 'good') { 2 } else { 1 }
+foreach ($f in @('A/one', 'B/two')[0..($n - 1)]) { New-Item "$out\\$f.uasset" -Force | Out-Null }
+$failed = if (Test-Path "$PSScriptRoot\\other") { 1 } else { 2 - $n }
+"info: : Extracted $n ($failed failed) legacy assets"
+exit 0
+"""
+
+
+def extract(tmp_path, dll: str | None, *flags: str):
+    for name in flags:
+        (tmp_path / name).touch()
+    if dll is not None:
+        (tmp_path / "oo2core_9_win64.dll").write_text(dll)
+    (tmp_path / "legacy").mkdir()
+    (tmp_path / "legacy/.source.json").write_text("{}")
+    retoc = script(tmp_path / "retoc.ps1", RETOC_TO_LEGACY)
+    run = script(tmp_path / "run.ps1", EXTRACT)
+    r = pwsh("-File", str(run), str(folders.BUILDER / "mods/common"), str(retoc), str(tmp_path))
+    said = (r.stdout + r.stderr).decode("utf-8", "replace")
+    return r.returncode, said, len((tmp_path / "runs.txt").read_text().splitlines())
+
+
+def test_an_extraction_that_wrote_everything_goes_on(tmp_path):
+    code, said, runs = extract(tmp_path, "good")
+    assert (code, runs) == (0, 1) and "whole: True" in said, said
+    assert (tmp_path / "legacy/.source.json").exists()
+
+
+def test_a_damaged_oodle_library_is_downloaded_again(tmp_path):
+    code, said, runs = extract(tmp_path, "cut", "online")
+    assert (code, runs) == (0, 2) and "whole: True" in said, said
+    assert (tmp_path / "oo2core_9_win64.dll.kept").read_text() == "cut"
+
+
+@pytest.mark.parametrize(("dll", "runs"), [(None, 1), ("cut", 2)])
+def test_a_file_that_could_not_be_extracted_stops_the_build_and_is_named(tmp_path, dll, runs):
+    code, said, ran = extract(tmp_path, dll)  # no internet: the library does not come
+    assert code != 0 and ran == runs, said
+    assert "B/two" in said and "A/one" not in said.split("could not be extracted:")[1], said
+    assert not (tmp_path / "legacy/.source.json").exists()
+    assert "Oodle library is not there" in said and "free space" in said, said
+
+
+def test_a_file_nobody_asked_for_by_name_does_not_stop_the_build(tmp_path):
+    code, said, runs = extract(tmp_path, "good", "other")
+    assert (code, runs) == (0, 1) and "whole: False" in said, said
+    assert not (tmp_path / "legacy/.source.json").exists()  # extracted again at the next install
+
+
+@pytest.mark.parametrize("name", ["mods/additive/build.ps1", "mods/stage/build.ps1"])
+def test_the_builds_extract_with_it(name):
+    text = (folders.BUILDER / name).read_text(encoding="utf-8")
+    assert "Expand-Vanilla $Retoc $paks $legacy" in text
