@@ -242,3 +242,34 @@ def test_a_file_nobody_asked_for_by_name_does_not_stop_the_build(tmp_path):
 def test_the_builds_extract_with_it(name):
     text = (folders.BUILDER / name).read_text(encoding="utf-8")
     assert "Expand-Vanilla $Retoc $paks $legacy" in text
+
+
+LOGO, TILE = "Data/UITextures/Tracks/T_RallyWales", "Data/UITextures/Tracks/T_WalesRally"
+
+
+@pytest.mark.parametrize(
+    ("location", "needed"),
+    [
+        ({"Template": "Alsace", "LogoPng": "logo.png"}, LOGO),  # an own logo alone (#767)
+        ({"Template": "Alsace", "GenLogo": True}, LOGO),
+        ({"Template": "Alsace", "TilePng": "tile.png"}, TILE),
+        ({"Template": "Alsace", "TileArt": "art"}, TILE),
+        ({"Template": "Alsace", "Logo": "Wales", "Tile": "Wales"}, None),
+        ({"Row": "Wales"}, None),
+    ],
+)
+def test_the_textures_a_locations_images_are_written_into_are_extracted(tmp_path, location, needed):
+    text = (folders.BUILDER / "mods/additive/build.ps1").read_text(encoding="utf-8")
+    start = text.index("$filters = @('Data/Database/Main/')")
+    filters = text[start : text.index("foreach ($s in $specs) {", start)]
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"Id": "A", "Location": location}), encoding="utf-8")
+    run = script(
+        tmp_path / "run.ps1",
+        "param([string]$Spec)\n$specs = @(Get-Content $Spec -Raw | ConvertFrom-Json)\n" + filters + "\n$filters\n",
+    )
+    r = pwsh("-File", str(run), str(spec))
+    asked = r.stdout.decode("utf-8").split()
+    assert r.returncode == 0, r.stderr
+    assert "Data/Database/Main/" in asked
+    assert (needed in asked) if needed else not {LOGO, TILE} & set(asked)
