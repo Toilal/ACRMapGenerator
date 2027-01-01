@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.15.3] - 2027-01-02
+
+### Fixed
+
+- **Install of a location with a logo of its own and no tile of its own** (#767): it stopped at "Could not find file ...
+  T_RallyWales.uasset", and no stage was installed.
+
 ## [0.15.2] - 2027-01-02
 
 ### Added
