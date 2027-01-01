@@ -926,6 +926,7 @@ STEPS: list[Step] = [
                 "export/road_marks.py",
                 "process/road_photos.py",
                 "export/scenery.py",
+                "export/far_sea.py",
                 "export/water.py",
                 "export/facades.py",
                 "process/scenery.py",
