@@ -90,6 +90,15 @@ def test_nothing_without_the_builds_scenery(tmp_path):
     }
 
 
+def test_a_stage_without_objects_has_no_scenery(tmp_path):
+    d = _scenery(tmp_path, [{"x": E0, "y": N0, "height": 12.0, "crown_r": 3.0, "kind": "conifer"}], [])
+    assert ir_scenery({**_ir(), "objects": None}, d) == {
+        "trees": [],
+        "buildings": [],
+        "models": {"meshes": [], "at": []},
+    }
+
+
 def test_the_games_models_where_the_ir_places_them(tmp_path):
     from acr_map_generator.export.game_assets import HOUSES
     from acr_map_generator.export.scenery import TREE_MESHES, house_template
