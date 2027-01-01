@@ -95,6 +95,7 @@ param(
     [switch]$Verify
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '..\common\english.ps1')
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $workRoot = if ($env:ACRXS_WORK) { $env:ACRXS_WORK } else { Join-Path $root 'work' }   # ACRXS_WORK: work folder elsewhere (on the game's drive)
 $work = Join-Path $workRoot 'acr'
