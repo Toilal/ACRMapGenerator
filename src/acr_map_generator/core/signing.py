@@ -244,19 +244,22 @@ def backed_up() -> bool:
 
 
 def restore(src: Path, password: str = "") -> bool:
-    """The key of a backup file as this PC's, with the file's password; False when it is this PC's already. Another one that was here is kept
-    beside it (author-<date>.pem), never lost. PasswordNeeded: ask for the password, then again."""
+    """The key of a backup file as this PC's, with the file's password; False when it is this PC's already and can be
+    used. Another one that was here, or the same one damaged or locked with another password, is kept beside it
+    (author-<date>.pem), never lost. PasswordNeeded: ask for the password, then again."""
     try:
         key, password = _read(Path(src)), ""  # it has none, whatever was given
     except PasswordNeeded:
         key = _read(Path(src), password)
     here = key_path()
     if has_key():
-        try:
-            if base64.b64decode(public_key()) == _public(key):
-                return False
-        except SigningError:
-            pass  # damaged: that is what the backup is for
+        for own in (_password, password):  # the backup's: this PC's may only not have been asked for yet
+            try:
+                if _public(_read(here, own)) == _public(key):
+                    unlock(own)
+                    return False
+            except SigningError:
+                pass  # damaged, or its password is not known: that is what the backup is for
         here.rename(here.with_name(f"author-{datetime.now(UTC):%Y%m%d-%H%M%S-%f}.pem"))
     _put(key, password)
     s = paths.load_settings()
