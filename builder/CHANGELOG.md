@@ -20,6 +20,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A location with a logo of its own and no tile of its own** (#767): the build stopped at "Could not find file ...
+  T_RallyWales.uasset", and nothing was installed. `mods/additive/build.ps1` did not ask for the game's logo texture, which
+  the own logo is written into (fork extension).
 - **A build when some of the game's files could not be extracted** (#741): the build stops there, names the files and says what to look at (retoc's Oodle library, the free space,
   an antivirus). Before, it went on and stopped later with "Could not find file ... T_RallyWales.uasset". A damaged Oodle
   library of retoc is put aside and downloaded again.
