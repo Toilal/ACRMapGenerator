@@ -615,6 +615,28 @@ def test_lengthening_a_side_road_follows_every_branch(tmp_path):
     assert got() == {"Rue": (20, "TarmacSmooth"), "Impasse": (18, "GravelFine"), "Chemin": (120, "TarmacSmooth")}
 
 
+def test_a_side_road_that_starts_on_a_side_road_is_saved(tmp_path):
+    """#748: only those within 30 m of the stage's line came back from the file, and the next Save left the rest out."""
+    kml, roads = _files(tmp_path)
+    s = Session(kml, roads_file=roads)
+    x, y = s.preview("SS1 Test")["route"][5][:2]
+    m = 1 / 110_540
+
+    def road(name, *points):
+        return {"name": name, "surface": "", "coords": [[x + dx * m, y + dy * m] for dx, dy in points]}
+
+    drawn = [
+        road("Third", (60, 160), (60, 82)),  # drawn towards the second, and before it in the list
+        road("First", (0, 0), (0, 100)),
+        road("Second", (0, 80), (100, 80)),
+        road("Far", (300, 400), (300, 500)),  # on nothing: the build leaves it out too
+    ]
+    s.set_side_roads("SS1 Test", drawn)
+    for _ in range(2):  # saved, read, saved again
+        s.save()
+        assert [r["name"] for r in s.preview("SS1 Test")["side_roads"]["roads"]] == ["Third", "First", "Second"]
+
+
 def test_the_apps_copy_of_a_route_file():
     from pathlib import Path
 
