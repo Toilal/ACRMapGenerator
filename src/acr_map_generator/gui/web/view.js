@@ -338,7 +338,28 @@ document.addEventListener("click", (e) => {
   const c = e.target instanceof Element && e.target.closest("button, input[type=checkbox], input[type=radio]");
   if (c && !c.closest("dialog")) c.blur();
 });
+// Space presses the button or checkbox that has the focus when the keyboard brought it there. A button pressed with the
+// mouse has it again once the dialog it opened closes: Space is the map's then. In a dialog there is no map: always
+let byMouse = false; // the page's focus outside the dialogs, last moved with the mouse
+document.addEventListener("pointerdown", (e) => !e.target.closest?.("dialog") && (byMouse = true), true);
+document.addEventListener("keydown", (e) => e.key === "Tab" && !document.querySelector("dialog[open]") && (byMouse = false), true);
+function spacePresses() {
+  const f = document.activeElement;
+  return !!f && f.matches("button, input, select, textarea, summary") && (!byMouse || !!f.closest("dialog"));
+}
 document.addEventListener("keydown", (e) => {
+  // no reload: it would lose unsaved edits (left on with ACRMG_GUI_DEBUG=1)
+  if ((e.key === "F5" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r")) && !(state.info && state.info.debug)) {
+    e.preventDefault();
+    return;
+  }
+  if (document.querySelector("dialog[open]")) {
+    // the keys are the dialog's: nothing behind it changes unseen, by the window's key handlers (terrain.js, rally.js,
+    // planting.js) neither
+    e.stopPropagation();
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") e.preventDefault(); // not the browser's "save page"
+    return;
+  }
   const f = document.activeElement; // the focus now (let go of above when the mouse is over the map)
   // typing in a field: not one hidden since (e.g. the 3D view's boxes, kept focused once the map is back)
   const inField = f instanceof Element && f.closest("input, select, textarea") && f.getClientRects().length > 0;
@@ -366,8 +387,9 @@ document.addEventListener("keydown", (e) => {
     }
     if (state.stepNo === STEP.notes) return notes.undoLast();
     if (state.stepNo === STEP.replay) return replay.undoLast();
+    if (state.stepNo !== STEP.route && !onTerrainStep()) return; // Menu and Install: no map there to see it on
     if (drawing.on) return drawing.undoChange();
-    if (isOn(() => edgeEdit.on)) return edgeEdit.undo();
+    if (isOn(() => edgeEdit.on)) return edgeEdit.undo(); // stays on when Route is left
     if (onTerrainStep() && !state.lineEdit) return terrain.undoLast();
     undoEdit();
     return;
@@ -389,7 +411,7 @@ document.addEventListener("keydown", (e) => {
   }
   if ((e.ctrlKey || e.metaKey) && e.key === ",") {
     e.preventDefault();
-    if (!e.repeat && !document.querySelector("dialog[open]")) $("settings").click();
+    if (!e.repeat) $("settings").click();
     return;
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
@@ -397,14 +419,10 @@ document.addEventListener("keydown", (e) => {
     saveFile();
     return;
   }
-  // no reload: it would lose unsaved edits (left on with ACRMG_GUI_DEBUG=1)
-  if ((e.key === "F5" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r")) && !(state.info && state.info.debug)) {
-    e.preventDefault();
-    return;
-  }
   const k = e.key.toLowerCase();
   // Esc ends a tool from its card's fields too
   if ((inField && !(k === "escape" && f.closest(".rally-card"))) || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (k === " " && spacePresses()) return;
   if (state.stepNo === STEP.notes && !notes.drive && k === " " && !e.repeat) {
     e.preventDefault();
     return notes.playToggle(); // Map: play / pause the calls along the road
@@ -552,7 +570,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 document.addEventListener("keyup", (e) => {
-  if (e.key === " ") e.preventDefault();
+  if (e.key === " " && !spacePresses()) e.preventDefault();
   if (e.key === " " && peek) {
     // a group goes back only while its view still shows (a redraw meanwhile draws it anew)
     for (const [g, from] of peek) if (from === map || (peekGroups().includes(g) && !from.hasLayer(g))) from.addLayer(g);

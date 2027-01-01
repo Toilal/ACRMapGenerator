@@ -432,7 +432,7 @@ async function moveStart(o, p) {
   else ms.push({ name: word, lat: p.lat, lon: p.lon });
   try {
     await api("set_marks", o.label, ms);
-    (state.undo[o.label] = state.undo[o.label] || []).push({ marks: before });
+    pushUndo(o, { marks: before });
     await refreshOutline(o);
     state.preview = null;
     await refreshStates();
@@ -483,7 +483,7 @@ async function changeSurfaceMark(o, i, p) {
   else ms.splice(i, 1);
   try {
     await api("set_marks", o.label, ms);
-    (state.undo[o.label] = state.undo[o.label] || []).push({ marks: before });
+    pushUndo(o, { marks: before });
     await refreshOutline(o);
     state.preview = null;
     await refreshStates();
@@ -1764,8 +1764,7 @@ async function drawCanopy(v) {
     legendRow("rgb(18,92,34)", t("build.canopy.tall", { full: cv.full_m })),
     el("div", { className: "legend-sep" }),
     ...roadRows(v),
-    legendRow("#9be15d", underKm ? t("build.canopy.roadUnderKm", { km: underKm.toFixed(2) }) : t("build.canopy.roadUnder"), true),
-    ...roadRows(v)
+    legendRow("#9be15d", underKm ? t("build.canopy.roadUnderKm", { km: underKm.toFixed(2) }) : t("build.canopy.roadUnder"), true)
   );
 }
 
