@@ -48,6 +48,7 @@ if (-not $Retoc) { $Retoc = Join-Path $workRoot 'bin\bin\retoc.exe' }
 if (-not (Test-Path $Retoc)) { throw "retoc not found at $Retoc" }
 . (Join-Path $root 'mods\common\vanilla.ps1')
 . (Join-Path $root 'mods\common\exit-hint.ps1')   # fork extension
+. (Join-Path $root 'mods\common\container.ps1')   # fork extension: Build-Container
 . (Join-Path $root 'scripts\native-ground-lib.ps1')   # fork extension: the spec's NativeGround
 
 function Run([string]$exe) {
@@ -336,8 +337,7 @@ foreach ($s in $specs) {
             foreach ($p in $s.Clone.Objects.PSObject.Properties) { $relArgs += @('--object', "$($p.Name)=$($p.Value)") }
             Run $tool @relArgs
         }
-        Remove-Item (Join-Path $dist "${Prefix}_s_${id}_P.*") -ErrorAction SilentlyContinue
-        Run $Retoc to-zen --version UE5_6 $outMod (Join-Path $dist "${Prefix}_s_${id}_P.utoc")
+        Build-Container $Retoc $outMod $dist "${Prefix}_s_${id}_P" (Join-Path $work 'new-container')
         $builtSpecs += $s
     }
     finally {

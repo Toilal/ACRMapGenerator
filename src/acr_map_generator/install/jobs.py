@@ -31,6 +31,9 @@ PS_LINE = re.compile(r"^\s*(?:Line|\d+)?\s*\|(?: (.*))?$")
 # play's when the game's files are not the ones the session was checked with (scripts/play-session.ps1)
 OUT_OF_DATE, NOT_CHECKED = 3, (4, 5)
 ANSWERS = {("check", "check"): (OUT_OF_DATE,), ("play", "prepare"): NOT_CHECKED}
+# the steps that replace the files in ~mods: once started they are let finish, and so are the steps after them, which make
+# the work folder agree with what is in the game
+IN_GAME = ("install", "uninstall")
 
 
 def failure_reasons(lines: list[str]) -> list[str]:
@@ -90,7 +93,8 @@ def pwsh_call(script: str, *args: str, stages: list[Path] | None = None) -> list
     """The script run through -Command, for a list (-Stages a, b) that -File cannot pass: each value in single quotes."""
 
     def q(v: str) -> str:
-        return "'" + str(v).replace("'", "''") + "'"
+        # PowerShell ends the text at a typographic single quote too
+        return "'" + re.sub("(['\u2018-\u201b])", r"\1\1", str(v)) + "'"
 
     line = "& " + q(folders.BUILDER / script) + "".join(f" {a}" if a.startswith("-") else f" {q(a)}" for a in args)
     if stages is not None:
@@ -157,8 +161,9 @@ def _decode(raw: bytes) -> str:
 class InstallJob(Job):
     """Runs the builder's steps one after the other in a background thread: (stage, step name, command line or a
     Python callable; a callable that returns a command line has it run, made when the step starts). A failed step
-    ends the job. With the package's finished tools (prebuilt.py) these are put into the work folder first. Cancel stops the step running (the install step itself, once started, is let finish: it replaces
-    the files in ~mods)."""
+    ends the job. With the package's finished tools (prebuilt.py) these are put into the work folder first. Cancel
+    stops the step running, but not once the files in ~mods are being replaced (IN_GAME): from there on the job goes on
+    to its end, and says how it ended."""
 
     thread_name = "acrmg-install"
 
@@ -177,6 +182,7 @@ class InstallJob(Job):
         self.env = env
         self.cwd = cwd
         self._proc: subprocess.Popen | None = None
+        self._in_game = False  # a step of IN_GAME has started
         self.steps: list[dict] = [{"stage": s, "step": n, "status": "waiting"} for s, n, _ in steps]
         self.error: str | None = None
         self.exit_code: int | None = None  # the last command's
@@ -193,8 +199,8 @@ class InstallJob(Job):
     def cancel(self) -> None:
         super().cancel()
         with self._lock:
-            proc, step = self._proc, self.step
-        if proc and proc.poll() is None and step != "install":  # pwsh, and the dotnet / retoc it started
+            proc, finish = self._proc, self._in_game
+        if proc and proc.poll() is None and not finish:  # pwsh, and the dotnet / retoc it started
             if needs._run(["taskkill", "/T", "/F", "/PID", str(proc.pid)]) is None:  # no taskkill (CI on Linux)
                 proc.kill()
 
@@ -243,10 +249,11 @@ class InstallJob(Job):
             if prebuilt.READY in self.env and prebuilt.there():
                 prebuilt.place(Path(self.env["ACRXS_WORK"]), self.log)
             for i, (stage, name, what) in enumerate(self.plan):
-                if self._cancel.is_set():
+                if self._cancel.is_set() and not self._in_game:
                     raise Cancelled()
                 with self._lock:
                     self.stage, self.step = stage, name
+                    self._in_game = self._in_game or name in IN_GAME
                     self.steps[i]["status"] = "running"
                 self.log(f"{stage + ': ' if stage else ''}{name}")
                 t0 = time.time()
@@ -257,7 +264,7 @@ class InstallJob(Job):
                     code = self._command(command)
                     with self._lock:
                         self.exit_code = code
-                if self._cancel.is_set() and code != 0:
+                if self._cancel.is_set() and code != 0 and not self._in_game:
                     raise Cancelled()
                 ok = code == 0 or code in ANSWERS.get((self.kind, name), ())
                 with self._lock:
