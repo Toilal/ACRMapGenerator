@@ -881,6 +881,7 @@ STEPS: list[Step] = [
             "menu_images": _menu_fingerprint(st),
             "roadside": st.config.roadside.model_dump(),
             "road_lines": st.config.road_lines.model_dump(),
+            "water": st.config.water.model_dump(),
             # the conifers' share is the tree_heights step's, which this one waits for
             "scenery": st.config.scenery.model_dump(exclude={"conifer_pct"}),
             **({"planting": st.config.planting.model_dump()} if st.config.planting.trees else {}),
@@ -921,6 +922,7 @@ STEPS: list[Step] = [
                 "export/road_marks.py",
                 "process/road_photos.py",
                 "export/scenery.py",
+                "export/water.py",
                 "export/facades.py",
                 "process/scenery.py",
                 "process/pointcloud.py",
