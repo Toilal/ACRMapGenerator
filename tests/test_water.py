@@ -1,8 +1,11 @@
 """export/water.py: the water beside a stage, on ground made up here."""
 
+from typing import get_args
+
 import numpy as np
 import pytest
 
+from acr_map_generator.core.stage import WaterConfig
 from acr_map_generator.export import water as w
 
 SLOPE = 0.001  # of the river, along x
@@ -53,11 +56,12 @@ def test_the_ground_is_not_put_down_under_a_road_that_is_not_on_a_bridge():
     assert w.WateredGround(_Ground(), _water(), 1.5).sample(*here) < 98.3
 
 
-def test_the_surface_lies_at_the_level_over_all_the_water():
+@pytest.mark.parametrize("look", get_args(WaterConfig.model_fields["look"].annotation))
+def test_the_surface_lies_at_the_level_over_all_the_water(look):
     water = _water()
-    objects, meshes = w.build_objects(water, (400.0, 100.0))
+    objects, meshes = w.build_objects(water, (400.0, 100.0), look)
     assert objects["instances_total"] == len(meshes) == len(objects["templates"])
-    assert {t["acr_material"] for t in objects["templates"].values()} == {w.WATER}
+    assert {t["acr_material"] for t in objects["templates"].values()} == {w.LOOKS[look][0]}
     assert all(t["decor"] and not t["bodies"][0]["shapes"] for t in objects["templates"].values())
     covered = 0.0
     for i in objects["instances"]:
@@ -82,6 +86,6 @@ def test_what_stands_in_the_water_and_on_an_island():
 def test_no_water_without_shapes_nor_for_a_garden_pond():
     for shapes in ([], [_river(490.0, 500.0, 5.0)]):
         water = _water(shapes)
-        assert w.build_objects(water, (0.0, 0.0)) == (None, {})
+        assert w.build_objects(water, (0.0, 0.0), "river") == (None, {})
         here = np.array([495.0]), np.array([0.0])
         assert w.WateredGround(_Ground(), water, 1.5).sample(*here) == _Ground().sample(*here)

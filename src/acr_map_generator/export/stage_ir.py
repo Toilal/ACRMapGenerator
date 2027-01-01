@@ -684,7 +684,7 @@ def _objects(
         from .scenery import merge
         from .water import build_objects as water_objects
 
-        wa_obj, wa_mesh = water_objects(water, origin)
+        wa_obj, wa_mesh = water_objects(water, origin, stage.config.water.look)
         if wa_obj is not None:
             print(f"  water: {water.area_m2 / 1e4:.1f} ha, {wa_obj['render']['triangles']:,} triangles")
             objects = merge(objects, wa_obj)
