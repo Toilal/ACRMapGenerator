@@ -469,6 +469,19 @@ def test_side_roads_filled_from_osm_then_saved_into_a_sideroads_folder(tmp_path)
     assert t.side_roads == []
 
 
+def test_a_new_stage_removed_leaves_nothing_for_another_of_its_name(tmp_path):
+    kml, roads = _files(tmp_path)
+    s = Session(kml, roads_file=roads)
+    line = [[float(v) for v in _ll(x, 0).split(",")] for x in (0, 500, 1000)]
+    s.add_stage("SS9", line)
+    s.set_side_roads("SS9", [{"name": "Side", "surface": None, "coords": line[:2]}])
+    s.set_road_edges("SS9", [{"side": "left", "coords": line, "vertices": line}])
+    s.remove_stage("SS9")
+    assert s.edited == []
+    s.add_stage("SS9", line)
+    assert s.outline("SS9")["side_roads"] is None and s.road_edges("SS9") is None
+
+
 def test_side_road_zones_and_lengths(tmp_path):
     from acr_map_generator.core.trace import pick_trace, read_trace
 
@@ -508,6 +521,31 @@ def test_side_road_zones_and_lengths(tmp_path):
     t = pick_trace(read_trace(s.save_kml(tmp_path / "zones.kml")), pick="SS1 Test")
     assert [z.length_m for z in t.side_zones] == [75.0] and len(t.side_zones[0].coords) == 4  # a polygon "75 m"
     assert round(t.side_roads[0].length_m) == 20
+
+
+@pytest.mark.parametrize("project", [True, False])
+def test_saved_side_road_zones_stay_when_a_side_road_is_edited(tmp_path, project):
+    """In a project's route files and in a KML."""
+    from acr_map_generator.core.trace import pick_trace, read_trace
+
+    kml, roads = _files(tmp_path)
+    s = Session(kml, roads_file=roads)
+    s.preview("SS1 Test")
+    ring = [[float(v) for v in _ll(x, y).split(",")] for x, y in ((450, -50), (550, -50), (550, 50), (450, 50))]
+    s.set_side_zones("SS1 Test", [{"length_m": 75, "coords": ring}])
+    first = s.save() if project else s.save_kml(tmp_path / "zones.kml")
+
+    def zones(file):
+        tf = read_trace(file)
+        return [z.length_m for z in pick_trace(tf).side_zones]
+
+    assert zones(first) == [75.0]
+    label = s.stages[0].label
+    road = {"name": "By hand", "surface": None, "coords": ring[:2]}
+    s.set_side_roads(label, [road])
+    assert zones(s.save() if project else s.save_kml(tmp_path / "again.kml")) == [75.0]
+    s.restore_side_roads(label, [road], [])  # Ctrl+Z of drawing the zone: none again
+    assert zones(s.save() if project else s.save_kml(tmp_path / "none.kml")) == []
 
 
 def test_missing_side_road_branches_are_added_from_osm(tmp_path):

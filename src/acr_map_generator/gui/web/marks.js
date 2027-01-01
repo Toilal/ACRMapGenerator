@@ -237,13 +237,22 @@ async function refreshOutline(o) {
 
 // Delete stage (right-click in the tree): a new one at once; one in the project is struck through until Save, which
 // puts its folder into the recycle bin
+// a new stage dropped: what Ctrl+Z would go back to goes too, for another one drawn under the same name
+function forgetStage(o) {
+  delete state.undo[o.label];
+  delete state.redo[o.label];
+  if (edgeEdit.label === o.label) edgeEdit.label = null;
+}
 async function deleteStage(o) {
   const what = o.new ? t("route.stage.removeNew", { stage: shown(o) }) : t("route.stage.delete", { stage: shown(o) });
   if (!confirm(what)) return;
   try {
     const r = await api("delete_stage", o.label);
     state.file = r.file;
-    if (o.new) return await reloadStages(null);
+    if (o.new) {
+      forgetStage(o);
+      return await reloadStages(null);
+    }
     await refreshOutline(o);
     setStatus(t("route.stage.deleted", { stage: shown(o) }));
   } catch (e) {
@@ -268,6 +277,7 @@ async function revertStage() {
     try {
       const r = await api("remove_stage", o.label);
       state.file = r.file;
+      forgetStage(o);
       await reloadStages(null);
     } catch (e) {
       reportError(e.message);
