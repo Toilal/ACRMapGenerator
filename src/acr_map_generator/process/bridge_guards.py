@@ -6,9 +6,14 @@ road. A wall gives back far more points from its top than an open railing does, 
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import NamedTuple
 
 import numpy as np
+
+from ..core import manifest
+from ..core.files import read_feature
 
 CELL = 2.0  # m along the bridge: the pieces that are counted
 SHORTEST_M = 10.0  # a bridge
@@ -27,6 +32,12 @@ class Guard(NamedTuple):
     to_m: float
     height_m: float
     wall: bool
+    out_m: float = 0.0  # from the middle of the road to the middle of it
+    stands_m: float = 0.0  # what it stands on, over the road
+    # as the street photos show it (process/bridge_photos.py); None: not told
+    style: str | None = None  # core.stage.RoadsideRun's
+    color: str | None = None  # "#rrggbb"
+    wall_m: float | None = None  # the low wall of `wall_bars`
 
 
 def measure(s: np.ndarray, out: np.ndarray, z: np.ndarray, from_m: float, to_m: float) -> Guard | None:
@@ -67,4 +78,31 @@ def measure(s: np.ndarray, out: np.ndarray, z: np.ndarray, from_m: float, to_m: 
     top = (np.abs(out - middle) < 0.45) & (z - foot > height - 0.15) & (z - foot < height + 0.1)
     wide = np.ptp(np.percentile(out[top], [10, 90])) if top.sum() > 5 else 0.0
     wall = top.sum() / length >= WALL_TOP * density and wide >= WALL_WIDE_M and height < WALL_MOST_M
-    return Guard(float(from_m), float(to_m), round(float(height), 2), bool(wall))
+    return Guard(
+        float(from_m),
+        float(to_m),
+        round(float(height), 2),
+        bool(wall),
+        round(float(middle), 2),
+        round(max(0.0, float(foot)), 2),
+    )
+
+
+def line_print(area) -> str | None:
+    """What tells the centre line there is from another one: where it goes, whatever its heights and edges."""
+    path = manifest.layer_path(area, "centreline")
+    if path is None or not path.exists():
+        return None
+    plan = [p[:2] for p in read_feature(path)["geometry"]["coordinates"]]
+    return hashlib.sha256(json.dumps(plan).encode()).hexdigest()[:16]
+
+
+def measured_guards(area) -> dict[str, list[Guard]]:
+    """What the point cloud shows at the edges of the road's bridges, per side; nothing before the step ran along this line."""
+    path = manifest.layer_path(area, "pavements")
+    if path is None or not path.exists():
+        return {}
+    found = json.loads(path.read_text(encoding="utf-8"))
+    if found.get("line") != line_print(area):
+        return {}
+    return {side: [Guard(**g) for g in v] for side, v in found.get("guards", {}).items()}

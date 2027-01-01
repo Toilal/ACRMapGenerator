@@ -757,6 +757,13 @@ Stage IR folder (`VisualObjects.OwnTexture.cs`). Templates that name the same fi
 `objects:facade:<texture>`, and one generated MIC, as the façades do; without the MIC writer, or with the file missing,
 it is drawn in the flat concrete colour. Collision is the template's shapes as for any template.
 
+#### objects.templates.*.acr_material (fork extension)
+
+A template with `"acr_material": "/Game/.../MI_..."` (ACRMapGenerator's bridge railings) is drawn as its render mesh with the
+mesh's own UVs in that MaterialInstanceConstant of the game's, in its section `objects:acr:<material>`, shared with the game
+meshes drawn in it (`acr_render`). Like them it needs `--visuals-textured 1` without DR2 textures; else it is drawn in its
+class's flat colour. Collision is the template's shapes as for any template.
+
 ### pacenotes for non-DR2 IRs
 
 `stage-build --pacenote-map` reads only `pacenotes.tokens`, one object per call, in driving order:

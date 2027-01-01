@@ -21,7 +21,6 @@ place across the road, its height, the pavement's width and the lowered stretche
 
 from __future__ import annotations
 
-import hashlib
 import json
 from collections import Counter
 from dataclasses import dataclass, field, replace
@@ -34,10 +33,10 @@ from scipy.spatial import cKDTree
 
 from ..core import manifest, registry
 from ..core.curve import arc_length, left_normals, resample
-from ..core.files import read_feature
 from ..core.registry import BUILT, SEALED, UNSEALED
 from ..core.stage import Stage, pointcloud_cache
 from . import bridge_guards, pavement_surface
+from .bridge_guards import line_print
 
 GROUND, BUILDING, DECK = 2, 6, 17  # ASPRS classes
 NOT_THINGS = (7, 9, 18)  # noise, water
@@ -598,26 +597,6 @@ def _as_json(r: Run) -> dict:
         "kerb_m": np.round(r.kerb_m, 2).tolist(),
         "drops": [[round(v, 3) for v in d] for d in r.drops],
     }
-
-
-def line_print(area) -> str | None:
-    """What tells the centre line there is from another one: where it goes, whatever its heights and edges."""
-    path = manifest.layer_path(area, "centreline")
-    if path is None or not path.exists():
-        return None
-    plan = [p[:2] for p in read_feature(path)["geometry"]["coordinates"]]
-    return hashlib.sha256(json.dumps(plan).encode()).hexdigest()[:16]
-
-
-def load_guards(area) -> dict[str, list[bridge_guards.Guard]]:
-    """What was measured at the edges of the road's bridges, per side; nothing before the step ran along this line."""
-    path = manifest.layer_path(area, "pavements")
-    if path is None or not path.exists():
-        return {}
-    found = json.loads(path.read_text(encoding="utf-8"))
-    if found.get("line") != line_print(area):
-        return {}
-    return {side: [bridge_guards.Guard(**g) for g in v] for side, v in found.get("guards", {}).items()}
 
 
 def load_pavements(area) -> dict[str, list[Run]] | None:

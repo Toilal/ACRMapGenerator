@@ -1209,6 +1209,7 @@ terrain.runs = () =>
     ...(r.offset_m != null ? { offset_m: r.offset_m } : {}), // a fence's or crowd barrier's own distance from the road
     ...(r.height_m != null ? { height_m: r.height_m } : {}), // a pavement's own kerb and width, a railing's or a parapet's height
     ...(r.style ? { style: r.style } : {}), // a railing's
+    ...(r.wall_m != null ? { wall_m: r.wall_m } : {}), // the low wall's under it
     ...(r.width_m != null ? { width_m: r.width_m } : {}),
     ...(r.surface ? { surface: r.surface } : {}),
     ...(r.color ? { color: r.color } : {}), // a tape's
@@ -1554,7 +1555,8 @@ $("terrain-pavement-surface").onchange = (e) =>
 // what a bridge's side can have: a click on one of them changes it for another
 const BARRIERS = ["guardrail", "railing", "parapet"];
 const BARRIER_STYLES = [["guardrail"], ["railing", "bars"], ["railing", "guarded"], ["railing", "rails"], ["railing", "wall_bars"], ["parapet"]];
-const RAILING_COLOURS = { "": "#8b9298", white: "#e2e2dc", green: "#3e624e", blue: "#2c5ca0", turquoise: "#3496a0", red: "#9e342e", yellow: "#ceb04e" }; // export/railings.py COLOURS; none: the game's piece
+const PARAPETS = ["light_stone", "dark_stone", "concrete"]; // what a parapet is built of (export/railings.py WALLS)
+const RAILING_COLOURS = { "": "#b2b0ad", white: "#e2e2dc", green: "#3e624e", blue: "#2c5ca0", turquoise: "#3496a0", red: "#9e342e", yellow: "#ceb04e" }; // export/railings.py COLOURS; none: the game's own
 terrain.gap = {
   last: {}, // kind -> m, as last set: the next one put on the map has it too
   color: "", // a tape's, as last chosen ("": red and white)
@@ -1675,6 +1677,7 @@ terrain.gap = {
         change((x) => {
           x.kind = kind;
           x.style = style === "bars" ? undefined : style;
+          if (style !== "wall_bars") x.wall_m = undefined;
           if (kind !== "railing") x.color = undefined;
           if (kind === "guardrail") x.height_m = undefined;
         }, t("terrain.barrier.did", { name: b.textContent }));
@@ -1690,6 +1693,18 @@ terrain.gap = {
       b.onclick = () => change((x) => x.kind === "railing" && (x.color = color || undefined), t("terrain.barrier.coloured", { name }));
       return b;
     });
+    const mine = (r.color || "").startsWith("#"); // one of its own, as read in the street photos or chosen here
+    const custom = el("input", { type: "color", value: mine ? r.color : RAILING_COLOURS[r.color || ""], title: t("terrain.barrier.color.own"), ariaLabel: t("terrain.barrier.color.own"), style: `width:34px;height:24px;padding:0;outline:${mine ? "2px solid currentColor" : "none"};outline-offset:2px` });
+    custom.onchange = () => change((x) => x.kind === "railing" && (x.color = custom.value), t("terrain.barrier.coloured", { name: custom.value }));
+    const low = el("input", { type: "range", min: 0.2, max: 1, step: 0.05, value: r.wall_m ?? 0.45 });
+    const lowValue = el("span", { textContent: `${(+low.value).toFixed(2)} m` });
+    low.oninput = () => (lowValue.textContent = `${(+low.value).toFixed(2)} m`);
+    low.onchange = () => change((x) => x.style === "wall_bars" && (x.wall_m = +low.value), t("terrain.barrier.high", { m: lowValue.textContent }));
+    const built = PARAPETS.map((style) => {
+      const b = el("button", { textContent: t(`terrain.barrier.${style}`), disabled: style === r.style });
+      b.onclick = () => change((x) => x.kind === "parapet" && (x.style = style), t("terrain.barrier.did", { name: b.textContent }));
+      return b;
+    });
     const close = el("button", { className: "close", textContent: "×", title: t("props.card.close") });
     close.onclick = () => this.close();
     this.box.replaceChildren(
@@ -1697,7 +1712,9 @@ terrain.gap = {
       el("div", { className: "muted", textContent: `${terrain.sideName(r.side)} · ${along.text(terrain.view.line, r.from_m)} · ${Math.round(r.to_m - r.from_m)} m` }),
       el("div", { className: "row tight", style: "flex-wrap:wrap;max-width:380px" }, ...styles.flatMap((b) => [b, " "])),
       el("div", { className: "row tight gap-row", hidden: r.kind === "guardrail" }, el("span", { textContent: t("terrain.barrier.height") }), " ", range, " ", value),
-      el("div", { className: "row tight gap-row", hidden: r.kind !== "railing" }, el("span", { textContent: t("terrain.barrier.color") }), " ", ...colours.flatMap((b) => [b, " "])),
+      el("div", { className: "row tight gap-row", hidden: r.kind !== "parapet" }, ...built.flatMap((b) => [b, " "])),
+      el("div", { className: "row tight gap-row", hidden: r.style !== "wall_bars" }, el("span", { textContent: t("terrain.barrier.low") }), " ", low, " ", lowValue),
+      el("div", { className: "row tight gap-row", hidden: r.kind !== "railing" }, el("span", { textContent: t("terrain.barrier.color") }), " ", ...colours.flatMap((b) => [b, " "]), custom),
       el("label", { hidden: other < 0 }, both, " ", t("terrain.barrier.both"))
     );
     this.box.hidden = false;

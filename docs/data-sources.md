@@ -27,6 +27,7 @@ imagery serves. Other countries: [#38](https://github.com/icq4ever/ACRMapGenerat
 | Tree height elsewhere (about 1 m, estimated from satellite images, not measured) | Canopy Height Maps v2, Meta and World Resources Institute (AWS) | CC BY 4.0 |
 | Land cover in France (fields, meadows, vineyards, forest, scrub, wetland) | IGN BD TOPO, BD CARTO, BD Forêt V2, the farm parcels (RPG, by the ASP) and the protected wetlands (BCAE 2, by the ministry of agriculture) | Etalab Licence Ouverte 2.0 |
 | Sealed and unsealed ground in France (behind the kerbs of pavements, streets, car parks, squares) | IGN CoSIA, 20 cm, told from the aerial photos by a neural network | Etalab Licence Ouverte 2.0 (mainland France and Corsica; edition 2021-2023, else 2017-2020) |
+| The look of bridges' railings: their style and colour ([below](#street-photos-at-bridges)) | Panoramax, 360° street photos people and public bodies share | each photo its own: Etalab Licence Ouverte 2.0 or CC BY-SA 4.0 |
 | Land cover in Estonia (fields, meadows, forest, yards, wetland) | Estonian Topographic Database, ETAK (Maa- ja Ruumiamet) | the board's open data licence (commercial use allowed, with the source and date) |
 | Land cover in Spain (fields, orchards and vineyards, meadows, forest, scrub, yards, wetland) | SIOSE AR, reference year 2017 (IGN and the regions), and the crops farmers declare in SIGPAC (FEGA) | CC BY 4.0, both |
 | Roads (route finding only) | OpenStreetMap via Overpass | ODbL |
@@ -46,7 +47,32 @@ needs is listed in its `build/manifest.json` ([licensing.md](licensing.md)).
 - The data is also technically weak for driving surfaces. Panoramas are about 10 m apart, all shot from the
   road centre, and absent on rural forest roads. Photogrammetry or 3DGS reconstructions smear road camber and
   surface detail.
-- **Decision:** street-level imagery is a visual reference at most. Geometry comes from open LiDAR/DEM.
+- **Decision:** no geometry comes from street-level imagery: that is open LiDAR's and DEMs'. Openly licensed photos
+  (Panoramax) tell what something measured there looks like, and only at bridges.
+
+## Street photos at bridges
+
+The point cloud shows how high a bridge's railing is, where it stands and whether it is a wall, not its bars nor its
+colour. For each side it measured, `process/bridge_photos.py` asks [Panoramax](https://panoramax.fr)'s catalogue for the
+360° photos taken on the bridge and reads up to 12 of them, of the newest drives (about 0.5 MB each, kept in
+`build/bridge_photos/`). `process/railing_photos.py` draws the railing's upright plane flat, at the distance and height
+the point cloud gives, and reads there:
+
+- **the style:** evenly spaced bars (8 to 22 cm apart), lines along the railing (rails, or a guardrail before the bars),
+  how high the bars start (a low wall under them);
+- **the colour:** the hue the railing has and what is above and below it has not, else the grey of its handrail (or
+  wall), evened out for shade. For a wall it chooses between the game's light and dark stone.
+
+A side that does not tell looks as the other. Where there are no photos, or they do not tell, the point cloud's rules
+stay: upright bars in the metal of one of the game's railings. On 51 French bridges whose railings were named by eye, the style was
+right on 8 of 10 with plain bars, 7 of 11 with heavy rails, 5 of 8 with walls (the others: not told) and 5 of 8 with a
+guardrail before bars (2 taken for rails or bars alone). A low wall was recognised on 1 of 7: it has to show under
+upright bars, 35 cm high at least. The others have a tube or panels on it, a ledge lower than that, a guardrail before it,
+or a wall at the road's edge with the railing behind the pavement. Lattice girders are taken for rails. The thresholds were set on the same bridges. The colour is often
+duller than the real one. In Props, both can be changed.
+
+No photo goes into a stage, only the style, one colour and a height; the photos' authors are credited as Panoramax
+contributors in `CREDITS.md` of a stage that used some.
 
 ## Open LiDAR sources (WRC-relevant)
 

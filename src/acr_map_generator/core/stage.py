@@ -41,7 +41,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from pyproj import Transformer
@@ -465,10 +465,16 @@ class RoadsideRun(_Strict):
     width_m: float | None = Field(default=None, ge=0.8, le=4.3)
     # what a pavement is made of (None: as told from the aerial photo there, else asphalt)
     surface: Literal["slabs", "asphalt", "beige", "cobbles", "gravel", "grass"] | None = None
-    # the tape: all of it red or green (None: red and white); a railing: any of these (None: the game's piece's own)
-    color: Literal["red", "green", "white", "blue", "turquoise", "yellow"] | None = None
+    # the tape: all of it red or green (None: red and white); a railing: any of these, or its own (None: the game's)
+    color: (
+        Literal["red", "green", "white", "blue", "turquoise", "yellow"]
+        | Annotated[str, Field(pattern=r"^#[0-9a-f]{6}$")]
+        | None
+    ) = None
     # a railing only: upright bars (None), a heavy barrier of three rails, bars behind a guardrail or on a low wall
-    style: Literal["bars", "rails", "guarded", "wall_bars"] | None = None
+    # a parapet: what it is built of (None: light stone on a bridge)
+    style: Literal["bars", "rails", "guarded", "wall_bars", "light_stone", "dark_stone", "concrete"] | None = None
+    wall_m: float | None = Field(default=None, ge=0.2, le=1.0)  # `wall_bars` only: its wall's height (None: 0.45 m)
     poles: Literal["branch", "post"] | None = None  # the barbed wire only: what it is strung on (None: branches)
 
     @model_validator(mode="after")
@@ -487,8 +493,13 @@ class RoadsideRun(_Strict):
                 raise ValueError(f"{self.kind} has no height_m: only railing, parapet, pavement and dropped_kerb")
             elif self.height_m > 0.25:
                 raise ValueError(f"{self.kind}: height_m is 0.25 m at most")
-        if self.style is not None and self.kind != "railing":
-            raise ValueError(f"{self.kind} has no style: only railing")
+        if self.style is not None:
+            if self.kind not in ("railing", "parapet"):
+                raise ValueError(f"{self.kind} has no style: only railing and parapet")
+            if (self.kind == "parapet") != (self.style in ("light_stone", "dark_stone", "concrete")):
+                raise ValueError(f"{self.kind}: style is not {self.style}")
+        if self.wall_m is not None and self.style != "wall_bars":
+            raise ValueError("wall_m is the low wall's under a railing of style wall_bars")
         if self.kind == "pavement" and self.height_m is not None and self.height_m < 0.03:
             raise ValueError("pavement: height_m is 0.03 m at least")
         if self.width_m is not None and self.kind != "pavement":

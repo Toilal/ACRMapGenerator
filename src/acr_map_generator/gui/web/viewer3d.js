@@ -935,14 +935,16 @@ const ROADSIDE_COLOURS = {
   guardrail_metal: 0xb4b9be,
   retaining_wall_stone: 0x9e9384,
   parapet_stone: 0xcbb68f,
-  railing_grey: 0x8b9298, // export/railings.py COLOURS
+  parapet_light_stone: 0xb3aca4,
+  parapet_dark_stone: 0x676056,
+  parapet_concrete: 0x807a70,
+  railing_metal: 0xb2b0ad, // export/railings.py METAL, then COLOURS
   railing_white: 0xe2e2dc,
   railing_green: 0x3e624e,
   railing_blue: 0x2c5ca0,
   railing_turquoise: 0x3496a0,
   railing_red: 0x9e342e,
   railing_yellow: 0xceb04e,
-  railing_dark: 0x3c3b3c, // the game's panel (export/railings.py stand_in)
   concrete_block: 0xdad8d0, // white paint, worn
   concrete_block_bare: 0x98948b,
   rockface_rock: 0x6f6658,
@@ -1014,7 +1016,8 @@ async function roadsidePieces(rs, loader, offset) {
     } catch (e) {
       console.error(tpl, e); // its box then
     }
-    const colour = ROADSIDE_COLOURS[node.material?.name] ?? 0x9a9a9a;
+    const painted = /^railing_([0-9a-f]{6})$/.exec(node.material?.name); // a railing's own colour
+    const colour = painted ? parseInt(painted[1], 16) : ROADSIDE_COLOURS[node.material?.name] ?? 0x9a9a9a;
     shape = shape || [{ geometry: node.geometry, material: new THREE.MeshLambertMaterial({ color: colour, side: THREE.DoubleSide }) }];
     const placed = ([x, y, z, qx, qy, qz, qw, sx, sy, sz]) => m.compose(p.set(x, y, z), q.set(qx, qy, qz, qw), k.set(sx, sy, sz));
     const meshes = shape.map(({ geometry, material }) => {
@@ -1027,12 +1030,13 @@ async function roadsidePieces(rs, loader, offset) {
     });
     const model = rs.models?.[tpl];
     if (!model) continue;
-    const within = placed(model.at).clone();
+    const own = model.mesh ? null : { name: tpl, geometry: node.geometry },
+      within = placed(model.at).clone();
     pieces.forEach((piece, i) => {
       const matrix = placed(piece).clone().multiply(within);
       matrix.premultiply(new THREE.Matrix4().makeTranslation(offset));
       const at = new THREE.Vector3().setFromMatrixPosition(matrix);
-      places[rally ? "rally" : "roadside"].push({ ...model, path: modelKey(model), x: at.x, y: at.y, z: at.z, matrix, house: true, shapes: meshes.map((mesh) => ({ mesh, i })) });
+      places[rally ? "rally" : "roadside"].push({ ...model, own, path: modelKey({ ...model, own }), x: at.x, y: at.y, z: at.z, matrix, house: true, shapes: meshes.map((mesh) => ({ mesh, i })) });
     });
   }
   return [group, day, places];

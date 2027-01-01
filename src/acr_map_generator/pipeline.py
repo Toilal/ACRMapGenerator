@@ -362,6 +362,12 @@ def _pavements(st: Stage):
     return build_pavements(st)
 
 
+def _bridge_photos(st: Stage):
+    from .process.bridge_photos import build_bridge_photos
+
+    return build_bridge_photos(st)
+
+
 def _pavements_params(st: Stage) -> dict:
     from .core.road_edges import read_edges
 
@@ -757,6 +763,19 @@ STEPS: list[Step] = [
         optional=lambda st: _provider(st, "pointcloud") is not None,  # Terrain places them whatever is on
     ),
     Step(
+        "bridge_photos",
+        ("centreline", "pavements"),
+        lambda st: {"provider": _provider(st, "streetphoto")},
+        _bridge_photos,
+        _layer("bridge_photos"),
+        code=_code(
+            ("process/bridge_photos.py", "process/railing_photos.py", "process/bridge_guards.py", "{streetphoto}"),
+            CENTRELINE_CODE,
+        ),
+        doc="street photos of the route's bridges, where the look and colour of their railings are read",
+        optional=lambda st: _provider(st, "pointcloud") is not None and _provider(st, "streetphoto") is not None,
+    ),
+    Step(
         "road_photos",
         ("reach", "junctions"),
         lambda st: {"provider": _provider(st, "imagery"), "index": "wanted"},
@@ -850,6 +869,7 @@ STEPS: list[Step] = [
             "surface",
             "junctions",
             "pavements",
+            "bridge_photos",
             "road_marks",
             "scenery",
             "tree_heights",
@@ -883,6 +903,8 @@ STEPS: list[Step] = [
                 "export/roadside.py",
                 "process/pavements.py",
                 "process/bridge_guards.py",
+                "process/bridge_photos.py",
+                "process/railing_photos.py",
                 "process/pavement_surface.py",
                 "process/groundcover.py",
                 "process/landuse.py",
@@ -956,6 +978,7 @@ FETCH_STEPS = (
     "ground_classes",
     "centreline",
     "pavements",
+    "bridge_photos",
     "road_photos",
     "scenery",
     "tree_heights",
@@ -1029,7 +1052,7 @@ def _imagery_fallback(st: Stage) -> dict | None:
     return fallback(st.area)
 
 
-# the landuse, structures, groundcover and road_photos steps' while their provider's server failed: run again, what is not
+# the landuse, structures, groundcover, bridge_photos and road_photos steps' while their provider's server failed: run again, what is not
 # there is asked for again. Nothing waits for them, so the app does not count it as something to fetch or build (status:
 # "waiting"), and a build runs the step only where it is asked for by name (Fetch, --to landuse): each time, it could wait
 # for the server
@@ -1037,27 +1060,32 @@ SERVER_FAILED = "{failed} failed at the last Fetch"
 
 
 def _waiting(st: Stage, step: Step) -> str | None:
-    """Why a step is out of date only because its server failed (landuse, structures, groundcover, road_photos), else None."""
-    from .process import groundcover, landuse, road_photos, road_structures
+    """Why a step is out of date only because its server failed (landuse, structures, groundcover,
+    bridge_photos, road_photos), else None."""
+    from .process import bridge_photos, groundcover, landuse, road_photos, road_structures
 
     down = None
     if step.name in ("landuse", "road_photos"):
         down = ({"landuse": landuse, "road_photos": road_photos}[step.name].failed(st.area) or {}).get("failed")
     elif step.name == "structures":
         down = road_structures.failed(st.area)
+    elif step.name == "bridge_photos":
+        down = bridge_photos.failed(st.area)
     elif step.name == "groundcover":
         down = _provider(st, "groundcover") if groundcover.failed(st.area) else None
     return SERVER_FAILED.format(failed=down) if down else None
 
 
 def _unused(st: Stage, step: Step) -> bool:
-    """The pavements of a stage that has none in its build: nothing in the build reads them, and measuring them can need the
+    """The bridges' photos of a stage whose railings are placed by hand, or off; the pavements of a stage that has none in its build: nothing in the build reads them, and measuring them can need the
     point cloud's download again. Out of date or not there, they are a Fetch's to measure, for Terrain to place."""
-    if step.name != "pavements":
+    if step.name not in ("pavements", "bridge_photos"):
         return False
     from .export.roadside import EXACT_KINDS
 
     rs = st.config.roadside
+    if step.name == "bridge_photos":
+        return rs.runs is not None or not (rs.enabled and rs.railings)
     return not rs.built or not (rs.pavements if rs.runs is None else any(r.kind in EXACT_KINDS for r in rs.runs))
 
 

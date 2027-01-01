@@ -26,6 +26,7 @@ USES = {
     "imagery": "ground colour",
     "landcover": "ground cover",
     "groundcover": "pavements and paved ground",
+    "bridge_photos": "the look of the bridges' railings",
     "landuse": "fields, meadows and forest on the ground",
     "roads": "finding the route",
     "structures": "telling the bridges and tunnels",
