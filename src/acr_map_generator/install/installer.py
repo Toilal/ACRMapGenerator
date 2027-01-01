@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import folders, jobs, needs, play, stage_spec, status
+from . import folders, game_textures, jobs, needs, play, stage_spec, status
 from . import project as projects
 
 Log = Callable[[str], None]
@@ -104,6 +104,13 @@ class Installer:
 
     def read_cars(self) -> list[dict]:
         return play.read_cars()
+
+    def game_textures(self, wanted: list[str]) -> game_textures.Found:
+        """Files of the game, for the 3D view or the command line, read from it when they are not kept."""
+        return game_textures.read(wanted)
+
+    def find_files(self, text: str) -> game_textures.Names:
+        return game_textures.find(text)
 
     def play_job(self, project: Project, label: str, choice: dict, log: Log) -> jobs.InstallJob:
         return play.play_job(project.stage_id(label), project.acr_id(label), choice, log)

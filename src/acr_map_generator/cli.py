@@ -17,7 +17,7 @@ acr-map-generator pack <project> [stage ...] [--out DIR]   a stage pack to share
 acr-map-generator stage-ir <id> [--fit-host | --from-m A --to-m B] [--id ID]   one-off IR export
 acr-map-generator preview <id>               hillshade PNG with roads, route and centreline
 acr-map-generator sources [kind]             data providers
-acr-map-generator game-files find WORD ... | extract PATH ... [--out DIR]   files of your installed game
+acr-map-generator game-files find WORD ... | extract PATH ... [--out DIR]   files of the installed game, here or on the other PC
 acr-map-generator --remote [--port N] [--regenerate-pairing-key] [--refresh-game-data] [--game DIR] [--work DIR]
                                              remote mode: installs the stages of an app on another PC (remote/)
 """
@@ -231,8 +231,8 @@ def _run_job(make, as_json: bool) -> None:
         raise SystemExit(130 if job.state == "cancelled" else 1)
 
 
-def _other_pc(log):
-    """The PC with the game, when Settings has 8 · Install put the stages there; None: this one."""
+def _other_pc(log, answers: bool = True):
+    """The PC with the game, when Settings has 8 · Install put the stages there; None: this one. answers: it must."""
     from .remote.client import machine
     from .remote.installer import RemoteInstaller
 
@@ -241,7 +241,8 @@ def _other_pc(log):
         return None
     log(f"on {there.name} (Settings, The game on another PC)")
     installer = RemoteInstaller(there)
-    installer.check_link()
+    if answers:
+        installer.check_link()
     return installer
 
 
@@ -282,26 +283,30 @@ def cmd_install(args: argparse.Namespace) -> None:
 NOT_READ = {  # game_textures.Found.why, said
     "game": "the game was not found",
     "prepare": "8 · Install has to get the builder ready for this version of the game first",
+    "noAnswer": "the PC with the game does not answer",
+    "unpaired": "this app is no longer paired with the PC with the game",
+    "version": "the PC with the game has another version of the app",
 }
 
 
 def cmd_game_files(args: argparse.Namespace) -> None:
-    from .install import game_textures
+    from .install.installer import Installer
 
     def log(line: str) -> None:
         print(line, file=sys.stderr, flush=True)
 
     try:
+        installer = _other_pc(log, answers=args.action == "find") or Installer()  # what is kept here needs no answer
         if args.action == "find":
             with redirect_stdout(sys.stderr):  # what the reading says is not a result
-                found = game_textures.find(" ".join(args.what))
+                found = installer.find_files(" ".join(args.what))
             for name, size in found.files:
                 print(f"{name}\t{size}")
             if found.total > len(found.files):
                 log(f"the first {len(found.files)} of {found.total}: add a word")
         else:
             with redirect_stdout(sys.stderr):
-                found = game_textures.read(args.what)
+                found = installer.game_textures(args.what)
             for path, file in found.files.items():
                 if args.out:
                     to = Path(args.out) / (path.strip("/") + ("" if file.suffix in (".raw", ".json") else file.suffix))
@@ -621,7 +626,7 @@ def main() -> None:
 
     p = sub.add_parser(
         "game-files",
-        help="files of your installed game: find them by name, extract them",
+        help="files of the installed game, here or on the PC with the game: find them by name, extract them",
         description="find WORD...: the files of the game with each of these words in their path (* and ? allowed), with "
         "their bytes. extract PATH...: a package (/Game/...) as the 3D view has it, a texture as .dds, a mesh or a material as "
         ".model; /Game/....json: all that is read in it; any other path, as acr/Content/....uasset: its bytes. They are "
