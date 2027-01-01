@@ -47,3 +47,37 @@ def test_nothing_without_points_or_on_a_culvert():
     none = np.zeros(0)
     assert bg.measure(none, none, none, 0.0, LONG) is None
     assert bg.measure(*_side(1.05), 0.0, 6.0) is None
+
+
+def _wall(from_m, to_m, high=0.8, out_m=5.0, seed=2, per_m=9, over=0):
+    rng = np.random.default_rng(seed)
+    n = int((to_m - from_m) * per_m)
+    s, out = rng.uniform(from_m, to_m, n), out_m + rng.uniform(-0.25, 0.25, n)
+    z = high + rng.normal(0, 0.01, n)
+    m = n * over
+    return np.r_[s, rng.uniform(from_m, to_m, m)], np.r_[out, np.full(m, out_m)], np.r_[z, np.full(m, high + 1.0)]
+
+
+def _joined(*parts):
+    return tuple(np.concatenate(p) for p in zip(*parts, strict=True))
+
+
+ON_BRIDGE = bg.Guard(100.0, 120.0, 0.8, True, 5.0, 0.0)
+
+
+def test_a_guard_goes_on_past_the_bridge_as_far_as_it_is_seen():
+    g = bg.followed(ON_BRIDGE, *_joined(_wall(60, 160), _wall(20, 180, high=0.0, seed=3)))
+    assert g.from_m == pytest.approx(60, abs=4.1) and g.to_m == pytest.approx(160, abs=4.1)
+    assert g._replace(from_m=100.0, to_m=120.0) == ON_BRIDGE
+
+
+def test_a_guard_is_followed_over_a_short_gap_only():
+    g = bg.followed(ON_BRIDGE, *_joined(_wall(100, 124), _wall(128, 148), _wall(70, 88)))
+    assert (g.from_m, g.to_m) == (100.0, pytest.approx(148, abs=0.5))
+
+
+@pytest.mark.parametrize("beyond", [{"high": 1.3}, {"out_m": 6.2}, {"per_m": 2}, {"over": 1}])
+def test_what_is_not_the_same_guard_is_not_followed(beyond):
+    """Another height, further out, a few points only, or under a hedge."""
+    g = bg.followed(ON_BRIDGE, *_joined(_wall(100, 120), _wall(120, 160, **beyond)))
+    assert (g.from_m, g.to_m) == (100.0, 120.0)

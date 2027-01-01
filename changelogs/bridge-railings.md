@@ -1,7 +1,8 @@
 ### Added
 
 - **Railings and parapets on bridges:** what stands at each side of a bridge is measured in the point cloud, and an open
-  railing or a wall as high as the real one takes the place of the guardrail. In Props, click a bridge's railing to
+  railing or a wall as high as the real one takes the place of the guardrail. One
+  that goes on past the bridge is followed up to 100 m further. In Props, click a bridge's railing to
   choose a guardrail, a railing, a railing behind a guardrail, a heavy barrier, a low wall with a railing or a parapet,
   its height and its colour, for one side or both. Parapets
   are built of the game's light stone, dark stone or concrete. The railings and the heavy barrier, which the game has

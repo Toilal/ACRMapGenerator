@@ -124,6 +124,20 @@ def _read(shots, guards: dict[str, Guard]) -> dict[str, railing_photos.Look]:
     return railing_photos.looks(readings, {k: g.wall for k, g in guards.items()})
 
 
+def _bridges(measured: dict[str, list[Guard]]) -> list[tuple[float, float, dict[str, Guard]]]:
+    """(from, to, guard per side) of each bridge: where it has both its guards, when they are not equally long."""
+    out = []
+    for side, found in measured.items():
+        for g in found:
+            for i, (a, b, guards) in enumerate(out):
+                if side not in guards and min(b, g.to_m) > max(a, g.from_m):
+                    out[i] = (max(a, g.from_m), min(b, g.to_m), {**guards, side: g})
+                    break
+            else:
+                out.append((g.from_m, g.to_m, {side: g}))
+    return sorted(out, key=lambda x: x[:2])
+
+
 def build_bridge_photos(stage: Stage) -> Path:
     from .centreline import centreline_inputs
 
@@ -134,12 +148,8 @@ def build_bridge_photos(stage: Stage) -> Path:
     if c is None:
         raise FileNotFoundError(f"needs a centreline; run: build {stage.name}")
     road = _Road(area, c["cl"], c["s"])
-    bridges: dict[tuple[float, float], dict[str, Guard]] = {}
-    for side, found in measured_guards(area).items():
-        for g in found:
-            bridges.setdefault((g.from_m, g.to_m), {})[side] = g
     sides, used, missing, in_a_row = {"left": [], "right": []}, {}, 0, 0
-    for (a, b), guards in sorted(bridges.items()):
+    for a, b, guards in _bridges(measured_guards(area)):
         shots = []
         try:
             if in_a_row >= GIVE_UP:
@@ -168,7 +178,7 @@ def build_bridge_photos(stage: Stage) -> Path:
         seen = _read(shots, guards) if shots else {}
         for side, look in seen.items():
             if look.photos:
-                sides[side].append({"from_m": a, "to_m": b, **asdict(look)})
+                sides[side].append({"from_m": guards[side].from_m, "to_m": guards[side].to_m, **asdict(look)})
                 used |= {p.id: p.licence for p, *_ in shots}
         what = ", ".join(f"{k} {v.style or 'not told'} {v.color or ''}".strip() for k, v in seen.items())
         print(f"  bridge at {a:.0f} m: {len(shots)} street photos{': ' + what if what else ''}")

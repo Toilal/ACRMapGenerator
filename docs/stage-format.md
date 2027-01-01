@@ -563,6 +563,18 @@ limits: in towns the rules can mistake a street for a cut; a pavement level with
 parked cars, is not found; tracks that are not in
 `[junctions]` or OSM are not left open.
 
+### `[water]` (optional, off unless enabled; prototype)
+
+Rivers, lakes and ponds of the land cover's map (France: BD TOPO), drawn in the game's own water material within 250 m of
+the road and under its bridges. The level is the terrain model's, which is filled over water there; what stands 40 cm
+above it, a sandbank or an island, stays dry. The ground is put down under the water, and is what a car drives on there.
+
+```toml
+[water]
+enabled = true
+# depth_m = 1.5   # the bed under the water's level (up to 10)
+```
+
 ### `[road_lines]` (optional, on by default)
 
 The road's painted lines. Only the stage IR uses them. Two ways:

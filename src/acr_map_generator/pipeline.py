@@ -737,6 +737,8 @@ STEPS: list[Step] = [
     Step(
         "pavements",
         (
+            "terrain",
+            "corridor",
             "centreline",
             "junctions",
             "groundcover",
@@ -750,6 +752,7 @@ STEPS: list[Step] = [
             (
                 "process/pavements.py",
                 "process/bridge_guards.py",
+                "process/bridge_spans.py",
                 "process/pavement_surface.py",
                 "process/groundcover.py",
                 "process/landuse.py",
@@ -881,6 +884,7 @@ STEPS: list[Step] = [
             "menu_images": _menu_fingerprint(st),
             "roadside": st.config.roadside.model_dump(),
             "road_lines": st.config.road_lines.model_dump(),
+            "water": st.config.water.model_dump(),
             # the conifers' share is the tree_heights step's, which this one waits for
             "scenery": st.config.scenery.model_dump(exclude={"conifer_pct"}),
             **({"planting": st.config.planting.model_dump()} if st.config.planting.trees else {}),
@@ -904,6 +908,7 @@ STEPS: list[Step] = [
                 "process/pavements.py",
                 "process/bridge_guards.py",
                 "process/bridge_photos.py",
+                "process/bridge_spans.py",
                 "process/railing_photos.py",
                 "process/pavement_surface.py",
                 "process/groundcover.py",
@@ -921,6 +926,7 @@ STEPS: list[Step] = [
                 "export/road_marks.py",
                 "process/road_photos.py",
                 "export/scenery.py",
+                "export/water.py",
                 "export/facades.py",
                 "process/scenery.py",
                 "process/pointcloud.py",
@@ -928,6 +934,7 @@ STEPS: list[Step] = [
                 "export/game_assets.py",
                 "export/terrain_mesh.py",
                 "export/bridge_gap.py",
+                "export/bridge_under.py",
                 "export/road_outline.py",
                 "export/banks.py",
                 "export/gltf.py",

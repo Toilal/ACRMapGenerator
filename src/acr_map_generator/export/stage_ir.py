@@ -43,7 +43,7 @@ from .ground_bake import write_ground_bake
 from .land_cover import write_land_cover
 from .pacenotes import make_pacenotes, road_grip
 from .pacenotes import summary as pacenote_summary
-from .terrain_mesh import ZONES_LIGHT, ZONES_LONG, Frame, build_tiles, least_triangles
+from .terrain_mesh import VERGE, ZONES_LIGHT, ZONES_LONG, Frame, build_tiles, least_triangles
 from .vista import build_vista
 
 SCHEMA, VERSION = "acrxs/stage-ir", 2
@@ -373,6 +373,20 @@ def start_line(stage: Stage) -> float | None:
         return None
 
 
+def _water(stage: Stage, road: _Road, dtm):
+    """The ground with the bed of the water beside the stage, and that water (export/water.py); None with [water] off."""
+    if not stage.config.water.enabled:
+        return dtm, None
+    from .water import Water, WateredGround, water_shapes
+
+    bridged = np.zeros(len(road.s), dtype=bool)
+    for b in road.props.get("structures", []):
+        bridged |= (road.s >= b["from_m"]) & (road.s <= b["to_m"])
+    clear = float(max(np.max(road.hl), np.max(road.hr))) + VERGE + 1.0
+    water = Water(water_shapes(stage.area), dtm, road.cl, bridged, CORRIDOR, clear)
+    return WateredGround(dtm, water, stage.config.water.depth_m), water
+
+
 def _roadside_and_ground(stage: Stage, road: _Road, dtm, rock_at, surface: np.ndarray, start: float):
     """The procedural roadside ([roadside]: ditches shape the verge in the mesh; guardrails, parapets, walls and
     rockfaces become objects), or None; and the ground beside the road as the mesh draws it: smooth along the road
@@ -594,6 +608,7 @@ def _objects(
     menu_surface: str,
     drives=(),
     say_part=lambda part: None,
+    water=None,
 ) -> tuple[dict | None, dict[str, list[dict]]]:
     """The IR's objects: the roadside's (guardrails, parapets, walls, rockfaces) and the scenery's (trees, buildings,
     ground cover found in the point cloud), the loose stones of its gravel (runs: the road's stretches; menu_surface:
@@ -637,7 +652,7 @@ def _objects(
         sc_obj, sc_proto, sc_placed = scenery_objects(
             stage, ground, cl, hw, origin, sec.s0, sec.s1, rs_plan, MeshGround(*mesh, origin),
             lambda m: ~paved[np.clip(np.searchsorted(road.s, m, side="right") - 1, 0, len(paved) - 1)],
-            MeshGround(mesh[0], {k: v for k, v in mesh[1].items() if k in codes}, origin),
+            MeshGround(mesh[0], {k: v for k, v in mesh[1].items() if k in codes}, origin), water,
         )  # fmt: skip
         if sc_placed is None or (stage.config.scenery.enabled and not sc_placed["found"]):
             print(
@@ -665,6 +680,33 @@ def _objects(
                 print(
                     f"  facades: {sc_obj['scenery']['facades']} building pieces, atlas render/facades.dds ({kb:.0f} KB)"
                 )
+    if water is not None:
+        from .scenery import merge
+        from .water import build_objects as water_objects
+
+        wa_obj, wa_mesh = water_objects(water, origin)
+        if wa_obj is not None:
+            print(f"  water: {water.area_m2 / 1e4:.1f} ha, {wa_obj['render']['triangles']:,} triangles")
+            objects = merge(objects, wa_obj)
+            glb = {**(glb or {}), **wa_mesh}
+    if rs_plan is not None:
+        from ..process.bridge_photos import load_guards
+        from ..process.bridge_spans import load_spans
+        from .bridge_under import build_objects as bridge_objects
+        from .scenery import merge
+
+        spans = load_spans(stage.area)
+        walls = [g for v in load_guards(stage.area).values() for g in v if g.wall] if spans else []
+        styles = [
+            next((g.style for g in walls if g.style and g.from_m < b.to_m and g.to_m > b.from_m), None) for b in spans
+        ]
+        br_obj, br_mesh = bridge_objects(
+            spans, styles, cl, hw, road.cf, road.s, dtm, origin, sec.s0, sec.s1, rs_plan.pavement
+        )
+        if br_obj is not None:
+            print(f"  under the bridges: {br_obj['instances_total']} with piers or arches")
+            objects = merge(objects, br_obj)
+            glb = {**(glb or {}), **br_mesh}
     say_part("loose stones")
     pe_obj, pe_mesh = _pebbles(stage, road, rs_plan, origin, mesh, runs, menu_surface)
     if pe_obj is not None:
@@ -848,6 +890,7 @@ def export_stage_ir(
     dtm = load_terrain(area)
     rock_at = rock_at_of(stage)  # bare rock the scenery step found (None: none): drawn as rock, rockfaces on it
     surface = stage.surface_at(s, cl[:, :2], s)  # per centreline vertex (mixed stages)
+    dtm, water = _water(stage, road, dtm)
     rs_plan, ground = _roadside_and_ground(stage, road, dtm, rock_at, surface, start)
     say_part("terrain mesh")
     runs = stage.surface_runs(s0, s1, cl[:, :2], s)
@@ -876,7 +919,7 @@ def export_stage_ir(
     render = _vista(area, out, frame, st, tree, g.c3)
     objects, own = _objects(
         stage, out, road, sec, dtm, ground, rs_plan, (ox, oy), (pos, prims), runs, menu_surface["category"], drives,
-        say_part,
+        say_part, water,
     )  # fmt: skip
     say_part("ground colour and land cover")
     # Ground colour from aerial imagery (optional: needs the imagery layer)

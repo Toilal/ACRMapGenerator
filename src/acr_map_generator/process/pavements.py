@@ -21,6 +21,7 @@ place across the road, its height, the pavement's width and the lowered stretche
 
 from __future__ import annotations
 
+import itertools
 import json
 from collections import Counter
 from dataclasses import dataclass, field, replace
@@ -35,8 +36,8 @@ from ..core import manifest, registry
 from ..core.curve import arc_length, left_normals, resample
 from ..core.registry import BUILT, SEALED, UNSEALED
 from ..core.stage import Stage, pointcloud_cache
-from . import bridge_guards, pavement_surface
-from .bridge_guards import line_print
+from . import bridge_guards, bridge_spans, pavement_surface
+from .bridge_guards import FOLLOW_M, line_print
 
 GROUND, BUILDING, DECK = 2, 6, 17  # ASPRS classes
 NOT_THINGS = (7, 9, 18)  # noise, water
@@ -501,7 +502,7 @@ def _points(stage: Stage, line: np.ndarray, spans=()) -> tuple[np.ndarray, np.nd
     lo, hi = pts.min(axis=0) - BUILT_REACH, pts.max(axis=0) + BUILT_REACH
     tree, ground, built, decks, bridges = cKDTree(pts), [], [], [], []
     m = arc_length(pts)
-    on = pts[np.any([(m >= a) & (m <= b) for a, b in spans], axis=0)] if spans else pts[:0]
+    on = pts[np.any([(m >= a - FOLLOW_M) & (m <= b + FOLLOW_M) for a, b in spans], axis=0)] if spans else pts[:0]
     on = cKDTree(on) if len(on) else None
     for tile in provider.tiles((*lo, *hi), cache):
         p, _ = provider.read_near(tile["url"], pts, BUILT_REACH, cache)
@@ -535,8 +536,40 @@ def _guards(points: np.ndarray, c: dict, spans) -> dict[str, list[bridge_guards.
     s, lat, z = _located(points, c["cl"], arc_length(c["cl"]), c["cf"], REACH)
     for name, sign in SIDES:
         found = (bridge_guards.measure(s, lat * sign, z, a, b) for a, b in spans)
-        out[name] = [g for g in found if g is not None]
+        out[name] = _apart([bridge_guards.followed(g, s, lat * sign, z) for g in found if g is not None], spans)
     return out
+
+
+def _carried(stage: Stage, points: np.ndarray, c: dict, spans, guards) -> list[bridge_spans.Spans]:
+    """The piers and arches under the road's bridges."""
+    from ..core.raster import load_terrain
+
+    if not len(points):
+        return []
+    cl, t = c["cl"], arc_length(c["cl"])
+    s, lat, z = _located(points, cl, t, c["cf"], REACH)
+    high = cl[:, 2] - load_terrain(stage.area).sample(cl[:, 0], cl[:, 1])
+    out = []
+    for a, b in spans:
+        there = [next((g.out_m for g in guards[n] if g.from_m < b and g.to_m > a), None) for n, _ in SIDES]
+        if there == [None, None]:
+            continue
+        left, right = (v if v is not None else there[1 - i] for i, v in enumerate(there))
+        found = bridge_spans.measure(s, lat, z, lambda x: np.interp(x, t, high), (left, right), a, b)
+        out += [found] if found else []
+    return out
+
+
+def _apart(guards: list[bridge_guards.Guard], spans) -> list[bridge_guards.Guard]:
+    """Those of two bridges close together each end half-way between the bridges, where they would overlap."""
+    guards = sorted(guards, key=lambda g: g.from_m)
+    for i, (g, after) in enumerate(itertools.pairwise(guards)):
+        if g.to_m > after.from_m:
+            end = max(b for a, b in spans if a >= g.from_m and b <= g.to_m and a < after.to_m)
+            start = min(a for a, b in spans if a >= after.from_m and b <= after.to_m and b > g.from_m)
+            m = (end + start) / 2
+            guards[i], guards[i + 1] = g._replace(to_m=m), after._replace(from_m=m)
+    return guards
 
 
 def build_pavements(stage: Stage) -> Path:
@@ -566,7 +599,11 @@ def build_pavements(stage: Stage) -> Path:
     sides = {k: [_as_json(r) for r in v] for k, v in found.items()}
     guards = _guards(near, c, spans)
     as_json = {k: [g._asdict() for g in v] for k, v in guards.items()}
-    out.write_text(json.dumps({"line": line_print(stage.area), "sides": sides, "guards": as_json}), encoding="utf-8")
+    carried = [bridge_spans.as_json(b) for b in _carried(stage, near, c, spans, guards)]
+    out.write_text(
+        json.dumps({"line": line_print(stage.area), "sides": sides, "guards": as_json, "spans": carried}),
+        encoding="utf-8",
+    )
     if spans:
         high = [g.height_m for v in guards.values() for g in v]
         stats["bridge_guards"] = len(high)
@@ -574,6 +611,9 @@ def build_pavements(stage: Stage) -> Path:
             f"  bridge edges: {len(high)} of {2 * len(spans)} measured"
             + (f", {min(high)} to {max(high)} m high" if high else "")
         )
+        if carried:
+            n = [sum(len(b[k]) for b in carried) for k in ("piers", "arches")]
+            print(f"  under the bridges: {n[0]} piers and {n[1]} arches seen")
     print(
         f"  pavements: {stats['left_m']} m left, {stats['right_m']} m right; "
         f"{stats['left_lowered'] + stats['right_lowered']} lowered kerbs; "
