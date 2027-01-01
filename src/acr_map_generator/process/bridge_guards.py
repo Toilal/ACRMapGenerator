@@ -25,6 +25,11 @@ EVEN_M = 0.12  # m between the quarter points of its height along the bridge: mo
 HEIGHTS = (0.5, 1.5)  # m: others are a screen, a girder, or not the guard
 # a wall: points on its top per m of bridge, against those per m² of the deck beside it, how wide the top is, and how high
 WALL_TOP, WALL_WIDE_M, WALL_MOST_M = 0.37, 0.33, 1.0
+# past a bridge's ends its guard is followed as far as it goes on: FOLLOW_M at most, in pieces of FOLLOW_CELL m, each with
+# this share of the bridge's points at its top, no more than that share of them over it (a hedge, trees), its height within
+# FOLLOW_EVEN_M and its middle within FOLLOW_ASIDE_M of the piece before; over one piece without, as a gap
+FOLLOW_M, FOLLOW_CELL, FOLLOW_SHARE, FOLLOW_OVER = 100.0, 4.0, 0.4, 0.5
+FOLLOW_EVEN_M, FOLLOW_ASIDE_M = 0.15, 0.25
 
 
 class Guard(NamedTuple):
@@ -86,6 +91,33 @@ def measure(s: np.ndarray, out: np.ndarray, z: np.ndarray, from_m: float, to_m: 
         round(float(middle), 2),
         round(max(0.0, float(foot)), 2),
     )
+
+
+def followed(g: Guard, s: np.ndarray, out: np.ndarray, z: np.ndarray) -> Guard:
+    """The guard with what goes on of it past both ends of the bridge (points as measure's, FOLLOW_M further)."""
+    top, near = g.stands_m + g.height_m, np.abs(out - g.out_m) < 2.0
+    s, out, z = s[near], out[near], z[near]
+
+    def at(a: float, b: float, middle: float, high: float) -> tuple[np.ndarray, int]:
+        k = (s >= a) & (s < b) & (np.abs(out - middle) < 0.4)
+        return np.flatnonzero(k & (np.abs(z - high) < FOLLOW_EVEN_M)), int((k & (z > high + 0.3)).sum())
+
+    usual = len(at(g.from_m, g.to_m, g.out_m, top)[0]) / (g.to_m - g.from_m) * FOLLOW_CELL
+    ends = []
+    for end, way in ((g.from_m, -1), (g.to_m, 1)):
+        reached, middle, high = end, g.out_m, top
+        for n in range(int(FOLLOW_M / FOLLOW_CELL)):
+            a = end + way * n * FOLLOW_CELL
+            if abs(a - reached) > FOLLOW_CELL:
+                break
+            k, over = at(min(a, a + way * FOLLOW_CELL), max(a, a + way * FOLLOW_CELL), middle, high)
+            if len(k) < max(3, FOLLOW_SHARE * usual) or over > FOLLOW_OVER * len(k):
+                continue
+            middle += float(np.clip(np.median(out[k]) - middle, -FOLLOW_ASIDE_M, FOLLOW_ASIDE_M))
+            high += float(np.median(z[k]) - high) / 2
+            reached = a + way * FOLLOW_CELL
+        ends.append(round(float(np.clip(reached, s.min(), s.max())), 1) if reached != end else end)
+    return g._replace(from_m=ends[0], to_m=ends[1])
 
 
 def line_print(area) -> str | None:

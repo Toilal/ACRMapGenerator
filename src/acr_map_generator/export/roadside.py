@@ -755,19 +755,22 @@ def plan_roadside(
             for st in structures:
                 on = (s >= st["from_m"]) & (s <= st["to_m"])
                 there = [g for g, k in measured if (k & on).any()]
+                goes_on = np.any([on, *(k for _, k in measured if (k & on).any())], axis=0)
                 walked_on = (
                     on.any() and (np.maximum(paved[side], seen[side])[on] >= RAILING_PAVED).mean() >= RAILING_SHARE
                 )
                 if any(g.wall for g in there):
                     continue
                 if walked_on or any(g.height_m >= RAILING_FROM or g.style in SEEN_LOW for g in there):
-                    rail |= on & ~taken & ~ex
+                    rail |= goes_on & ~taken & ~ex
         railing[side] = rail
         looks[side] = {key: np.full(n, None, dtype=object) for key in ("height_m", "style", "color", "wall_m")}
         for g, on in measured:
             look = looks[side]
             look["height_m"][on] = None if g.style == "guarded" and g.height_m < RAILING_FROM else g.height_m
             look["style"][on], look["color"][on], look["wall_m"][on] = g.style, g.color, g.wall_m
+            if g.wall and g.style is None:
+                look["style"][on] = "light_stone"
 
         bridge_guard = np.zeros(n, dtype=bool)
         for st in structures:
@@ -1388,7 +1391,9 @@ def build_objects(
 
     def back(t, sg, thick: float) -> float | None:
         """m beyond the road's edge of the middle of what stands at the back of a pavement there, on the deck where it is on
-        a bridge; None without a pavement."""
+        a bridge (its pavement, for what goes on past it); None without a pavement."""
+        if on_bridge(t).any():
+            t = t[on_bridge(t)]
         wide = np.zeros(1) if plan.pavement is None else plan.pavement[0 if sg > 0 else 1].at(t)[2]
         if (wide >= RAILING_PAVED).mean() < RAILING_SHARE:
             return None
@@ -1398,7 +1403,7 @@ def build_objects(
         return np.zeros(len(t), bool) if plan.bridge is None else np.interp(t, s, plan.bridge.astype(float)) > 0.5
 
     pieces_of = [
-        part for r in plan.runs for part in _parts(r, bool(on_bridge(np.linspace(r["from_m"], r["to_m"], 50)).all()))
+        part for r in plan.runs for part in _parts(r, bool(on_bridge(np.linspace(r["from_m"], r["to_m"], 50)).any()))
     ]
     for r in pieces_of:
         if r["kind"] in ("ditch", *EXACT_KINDS):  # in the terrain's own mesh
@@ -1565,12 +1570,12 @@ def build_objects(
                 lift = r.get("lift", 0.0)  # it stands on a wall: over its middle
                 o = back(t, sg, PARAPET_THICK if lift else deep)
                 if o is None:
-                    o = VERGE - AT_BACK - deep / 2 if on_bridge(t).mean() > 0.5 else GUARD_OFFSET
+                    o = VERGE - AT_BACK - deep / 2 if on_bridge(t).any() else GUARD_OFFSET
                     o = PARAPET_FOOT + PARAPET_THICK / 2 if lift else o
                 en, z_edge, away = point(t, sg, o)
                 z = z_edge + shoulder_dz(t, sg, o) + lift
             else:  # parapet: its top following the road, down to the lowest ground under and just behind it
-                o = back(t, sg, PARAPET_THICK) if on_bridge(t).mean() > 0.5 else None
+                o = back(t, sg, PARAPET_THICK) if on_bridge(t).any() else None
                 face = PARAPET_FOOT if o is None else o - PARAPET_THICK / 2
                 en, z_edge, away = point(t, sg, face)
                 stands = shoulder_dz(t, sg, face)
