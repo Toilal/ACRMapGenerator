@@ -374,7 +374,8 @@ def start_line(stage: Stage) -> float | None:
 
 
 def _water(stage: Stage, road: _Road, dtm):
-    """The ground with the bed of the water beside the stage, and that water (export/water.py); None with [water] off."""
+    """The ground with the bed of the water beside the stage, and that water (export/water.py); None without any, or with
+    [water] off."""
     if not stage.config.water.enabled:
         return dtm, None
     from .water import Water, WateredGround, water_shapes
@@ -384,6 +385,8 @@ def _water(stage: Stage, road: _Road, dtm):
         bridged |= (road.s >= b["from_m"]) & (road.s <= b["to_m"])
     clear = float(max(np.max(road.hl), np.max(road.hr))) + VERGE + 1.0
     water = Water(water_shapes(stage.area), dtm, road.cl, bridged, CORRIDOR, clear)
+    if not water.mask.any():
+        return dtm, None
     return WateredGround(dtm, water, stage.config.water.depth_m), water
 
 
