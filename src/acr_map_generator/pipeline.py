@@ -951,6 +951,7 @@ KEPT_BY_PLACE = {
     "corridor": ("terrain_fine", ("*tile_*.tif",)),
     "pointcloud": ("pointcloud", ("int_*.tif", "old_int_*.tif")),
     "imagery": ("imagery", ("*/*.jpg",)),
+    "road_photos": ("road_photos", ("*/*.jpg",)),
     "landuse": ("landuse", ("*/sq_*.json",)),
     "scenery": ("scenery", ("lc_*.tif",)),
     "tree_heights": ("scenery", ("h_*.tif",)),
