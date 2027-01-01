@@ -8,7 +8,7 @@ namespace AcrRef;
 /// ACRMapGenerator's concrete blocks) is drawn as its render mesh with the mesh's own UVs (TEXCOORD_0) in that texture. It
 /// goes into the section of that texture, as the façades do ("facade:" + texture: Visuals.Facades.cs gives it the texture
 /// through a generated MIC); templates that name the same file share it. With `acr_material` instead (a `/Game/...`
-/// MaterialInstanceConstant: ACRMapGenerator's bridge railings) it goes into that game material's section, as a game mesh's
+/// MaterialInstanceConstant) it goes into that game material's section, as a game mesh's
 /// does (AcrPrefix).
 internal static partial class VisualObjects
 {
@@ -47,6 +47,14 @@ internal static partial class VisualObjects
             if (drawn != game || sec.Count != (game ? 1 : 0)) return "acr_material: whether it is drawn";
             if (game && !(sec[AcrPrefix + "/Game/X/MI_X"] is { Idx.Count: 3 } g && g.Uv.SequenceEqual(uv))) return "acr_material: the section's triangle";
         }
+        var water = JsonNode.Parse("{\"w\": {\"decor\": true, \"acr_material\": \"/Game/X/MI_W\", \"bodies\": [{\"shapes\": []}]},"
+            + "\"solid\": {\"decor\": true, \"acr_material\": \"/Game/X/MI_W\", \"bodies\": [{\"shapes\": [{}]}]},"
+            + "\"grass\": {\"decor\": true, \"bodies\": [{\"shapes\": []}]}, \"rail\": {\"acr_material\": \"/Game/X/MI_W\"}}")!.AsObject();
+        sec.Clear();
+        var decor = new OwnTextures(water, sec, true);
+        foreach (var (name, drawn) in new[] { ("w", true), ("solid", false), ("grass", false), ("rail", false) })
+            if (decor.DrawDecor(name, water[name], mesh, Matrix4x4.Identity, sec, Ue) != drawn) return $"decor: whether {name} is drawn";
+        if (sec[AcrPrefix + "/Game/X/MI_W"].Idx.Count != 3) return "decor: the section's triangle";
         return null;
     }
 
@@ -72,5 +80,11 @@ internal static partial class VisualObjects
             AddMeshSplit(_ => sec[key], _ => false, mesh, m, ue);
             return true;
         }
+
+        /// The same for an instance without a collider (`decor: true`, no shapes: ACRMapGenerator's water, and the piers
+        /// and arches under a bridge). It is drawn wherever it is, over or under the road, and whatever [objects] decor is.
+        public bool DrawDecor(string tname, JsonNode? tpl, Mesh? mesh, Matrix4x4 m, Dictionary<string, ProcMesh.Section> sec, Func<Vector3, V3> ue) =>
+            mesh is { Game: false } && tpl?["decor"] is JsonValue v && v.TryGetValue<bool>(out var on) && on
+            && tpl["bodies"]?.AsArray().Any(b => b?["shapes"]?.AsArray().Count > 0) != true && Draw(tname, mesh, m, sec, ue);
     }
 }

@@ -540,7 +540,7 @@ materials, vertex colours and UV0..UV3, sections matching `game_mesh_skip_materi
 
 - `[objects] decor` is true (false: none drawn, `decor_not_drawn_off`);
 - the stage is built with `--visuals-textured 1` (no game mesh otherwise: `decor_without_game_mesh`; the glb mesh of a
-  decor template is never drawn);
+  decor template is drawn only with an `acr_material` or `acr_texture`, below);
 - the mesh has at most `max_game_mesh_triangles` triangles (else `decor_dropped_too_heavy`);
 - placed, it reaches no further into the road corridor than a solid render mesh may (`road_overlap_tolerance_m` past
   `max_penetration_m`, car height up): else it is dropped (`decor_dropped_road`), never drawn as a proxy;
@@ -763,6 +763,10 @@ A template with `"acr_material": "/Game/.../MI_..."` (ACRMapGenerator's bridge r
 mesh's own UVs in that MaterialInstanceConstant of the game's, in its section `objects:acr:<material>`, shared with the game
 meshes drawn in it (`acr_render`). Like them it needs `--visuals-textured 1` without DR2 textures; else it is drawn in its
 class's flat colour. Collision is the template's shapes as for any template.
+
+With `"decor": true` and no shapes (ACRMapGenerator's water, piers and arches), its render mesh is drawn in that material,
+or in its `acr_texture`, without a collider: wherever it is, and with `[objects] decor` false too. `stage-check` refuses it
+in the road, from 0.5 m under it: a pier may come up to the underside of a deck 0.8 m thick.
 
 ### pacenotes for non-DR2 IRs
 

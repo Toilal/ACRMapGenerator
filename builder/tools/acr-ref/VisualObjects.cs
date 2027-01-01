@@ -153,6 +153,7 @@ internal static partial class VisualObjects
             if (!inPhysicsBounds(pl.ToPhysics(origin.X, origin.Y, origin.Z))) { outside++; continue; }
             if (strips.Draw(tname, m, sec, Ue)) { perTemplate.TryAdd(tname, "strip"); continue; }   // fork extension: VisualObjects.Strips.cs
             meshes.TryGetValue(tname, out var mesh);
+            if (ownTextures.DrawDecor(tname, templates[tname], mesh, m, sec, Ue)) { perTemplate.TryAdd(tname, $"decor in its own material: render mesh ({mesh!.Idx.Length / 3} triangles)"); continue; }   // fork extension: VisualObjects.OwnTexture.cs
             // fork extension: decor is collected here and drawn after the loop, within its byte budget
             if (decor.Collect(tname, mesh, m, Ue(origin), inst["id"]!.GetValue<string>(), maxGameTris, x => MeshDepth(x, m, Ue, objs.Probe, overhang), meshPenLimit)) continue;
             var shapes = kept.GetValueOrDefault(inst["id"]!.GetValue<string>()) ?? [];
