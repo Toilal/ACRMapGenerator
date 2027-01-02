@@ -763,8 +763,11 @@ MaterialInstanceConstant of the game's, in its section `objects:acr:<material>`,
 (`acr_render`). Like them it needs `--visuals-textured 1` without DR2 textures; else it is drawn in its class's flat
 colour. Collision is the template's shapes as for any template.
 
-With `"decor": true` and no shapes (ACRMapGenerator's water), its render mesh is drawn in that material,
-or in its `acr_texture`, without a collider: wherever it is, over or under the road, and with `[objects] decor` false too.
+With `"decor": true` and no shapes (ACRMapGenerator's water, and the piers and arches under a bridge), its render mesh is
+drawn in that material, or in its `acr_texture`, without a collider: wherever it is, over or under the road, and with
+`[objects] decor` false too.
+In an IR stage `stage-check` refuses what is drawn in the road (any object, not decor alone) from 0.3 m under its
+centreline's height up to car height: a pier may come up to the underside of a deck 0.8 m thick, a banked one too.
 
 ### pacenotes for non-DR2 IRs
 

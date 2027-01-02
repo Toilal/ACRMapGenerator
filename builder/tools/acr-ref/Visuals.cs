@@ -679,6 +679,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
                 .Select(x => (at: new Splines.V3(x!["at_cm"]![0]!.GetValue<double>(), x["at_cm"]![1]!.GetValue<double>(), x["at_cm"]![2]!.GetValue<double>()),
                               reach: x["reach_cm"]!.GetValue<double>())).ToList();
             var placed = new OnRoad(ir.Objects, pl);   // fork extension
+            double low = probe.DrawnFrom(ir.FromProducer);   // fork extension
             for (int i = 0; i < n; i++)
             {
                 var name = names[i]!.GetValue<string>();
@@ -698,7 +699,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
                         if (d > 0.5) over++;
                         continue;
                     }
-                    double car = probe.TriangleDepth(P(0), P(1), P(2), 50, probe.HMin, probe.HMax);
+                    double car = probe.TriangleDepth(P(0), P(1), P(2), 50, low, probe.HMax);
                     deepest = Math.Max(deepest, car);
                     if (car > limit + 0.5) over++;
                     double up = probe.TriangleDepth(P(0), P(1), P(2), 50, probe.HMax, overhang);
@@ -711,7 +712,7 @@ internal static partial class Visuals   // fork extension: partial (Visuals.IrOb
                     C(over == 0, $"visuals road corridor: crowns {s.Idx.Count / 3} triangles, deepest {deepest / 100:0.00} m inside the corridor in plan, {over} inside");
                 else
                     C(over == 0 && unexplained == 0,
-                      $"visuals road corridor: {name} {s.Idx.Count / 3} triangles; at car height {probe.HMin / 100:0.#}..{probe.HMax / 100:0.#} m deepest {deepest / 100:0.00} m " +
+                      $"visuals road corridor: {name} {s.Idx.Count / 3} triangles; at car height {low / 100:0.#}..{probe.HMax / 100:0.#} m deepest {deepest / 100:0.00} m " +
                       $"(limit {limit / 100:0.00} m), {over} over; above it to {overhang / 100:0.#} m {high} triangles in the corridor (deepest {deepestHigh / 100:0.0} m), " +
                       $"{unexplained} not inside a reported overhead collider");
             }
